@@ -30,7 +30,7 @@
 ```powershell
 git lfs install
 git lfs pull                     # 新工作区的 Content 只有 LFS 指针
-# 在根目录 .env 写 LD_UE_ROOT="<UE 5.8.4 安装目录>"（已忽略）
+# 在根目录 .env 写 LD_UE_ROOT="<UE 5.9.0 安装目录>"（已忽略）
 .\Scripts\Preflight.ps1
 .\Scripts\BuildEditor.ps1        # 编辑器、规则测试与 -game 都只需要它
 .\Scripts\OpenStandalone.ps1     # 前端；-HostRoom 直接以房主进入 L_Demo

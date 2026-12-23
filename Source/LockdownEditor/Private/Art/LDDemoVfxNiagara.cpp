@@ -435,9 +435,8 @@ namespace
         Material->TwoSided = true;
         Material->bDisableDepthTest = bTop;
         Material->SetShadingModel(MSM_Unlit);
-        bool bNeedsRecompile = false;
-        Material->SetMaterialUsage(bNeedsRecompile, MATUSAGE_NiagaraSprites);
-        Material->SetMaterialUsage(bNeedsRecompile, MATUSAGE_NiagaraRibbons);
+        Material->SetMaterialUsage(MATUSAGE_NiagaraSprites);
+        Material->SetMaterialUsage(MATUSAGE_NiagaraRibbons);
         Material->PostEditChange();
         Material->MarkPackageDirty();
         return Save(*Material, Error) ? Material : nullptr;
@@ -532,8 +531,7 @@ namespace
         Material->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Push);
         Material->BlendMode = BLEND_Additive;
         Material->SetShadingModel(MSM_Unlit);
-        bool bNeedsRecompile = false;
-        Material->SetMaterialUsage(bNeedsRecompile, MATUSAGE_SkeletalMesh);
+        Material->SetMaterialUsage(MATUSAGE_SkeletalMesh);
         Material->PostEditChange();
         Material->MarkPackageDirty();
         return Save(*Material, Error) ? Material : nullptr;
@@ -5022,9 +5020,8 @@ namespace
         Material->BlendMode = BLEND_Translucent;
         Material->TwoSided = true;
         Material->SetShadingModel(MSM_Unlit);
-        bool bNeedsRecompile = false;
-        Material->SetMaterialUsage(bNeedsRecompile, MATUSAGE_NiagaraSprites);
-        Material->SetMaterialUsage(bNeedsRecompile, MATUSAGE_NiagaraRibbons);
+        Material->SetMaterialUsage(MATUSAGE_NiagaraSprites);
+        Material->SetMaterialUsage(MATUSAGE_NiagaraRibbons);
         Material->PostEditChange();
         Material->MarkPackageDirty();
         return Save(*Material, Error) ? Material : nullptr;

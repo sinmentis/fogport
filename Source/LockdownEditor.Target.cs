@@ -7,8 +7,8 @@ public class LockdownEditorTarget : TargetRules
     {
         Type = TargetType.Editor;
         DisablePlugins.Add("Fab"); // Optional marketplace plugin has unavailable FabToolset rules in this installed engine.
-        DefaultBuildSettings = BuildSettingsVersion.V7;
-        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
+        DefaultBuildSettings = BuildSettingsVersion.V8;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
         ExtraModuleNames.AddRange(new[] { "Lockdown", "LockdownEditor", "LockdownTests" });
     }
 }

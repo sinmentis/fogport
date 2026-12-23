@@ -4965,9 +4965,9 @@ bool FLDHUDStatSheetTest::RunTest(const FString& Parameters)
             if(TestTrue(TEXT("A hit on that resistance evaluates"),Dealt.IsSuccess()))
             {
                 TestEqual(TEXT("The damage cut is the one LDTactical::EvaluateDamage applies"),Resist->PermanentSub,
-                    FString::Printf(TEXT("受到伤害 −%d%%"),FMath::RoundToInt(100.*(1.-double(Dealt.Value->DamageP2)/1000000.))));
+                    FString::Printf(TEXT("受到伤害 −%d%%"),int32(FMath::RoundToInt(100.*(1.-double(Dealt.Value->DamageP2)/1000000.)))));
                 TestTrue(TEXT("The resistance note states the current cut: ")+Resist->Note,
-                    Resist->Note.EndsWith(FString::Printf(TEXT("，现在 %d%%"),FMath::RoundToInt(100.*(1.-double(Dealt.Value->DamageP2)/1000000.)))));
+                    Resist->Note.EndsWith(FString::Printf(TEXT("，现在 %d%%"),int32(FMath::RoundToInt(100.*(1.-double(Dealt.Value->DamageP2)/1000000.))))));
             }
         }
         if(const LDHUD::FStatSheetRow* Haste=RowOf(Sheet,A::CooldownHaste))

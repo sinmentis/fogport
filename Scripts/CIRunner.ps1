@@ -16,7 +16,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
-$runnerLabel = 'lockdown-ue58'
+$runnerLabel = 'lockdown-ue59'
 $localSettingsPath = Join-Path (Get-LDProjectRoot) 'Config/Local/Environment.json'
 
 function Get-LocalSettings {

@@ -1570,7 +1570,7 @@ void ULDControlsPanel::NativeTick(const FGeometry& Geometry,float Delta)
         if(Left<=0.){RevertDisplayTrial();}
         else
         {
-            const FString Prompt=FString::Printf(TEXT("保留这些设置？%d 秒后恢复"),FMath::CeilToInt(Left));
+            const FString Prompt=FString::Printf(TEXT("保留这些设置？%d 秒后恢复"),int32(FMath::CeilToInt(Left)));
             if(TrialPrompt&&!TrialPrompt->GetText().ToString().Equals(Prompt)){TrialPrompt->SetText(FText::FromString(Prompt));}
         }
     }

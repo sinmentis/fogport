@@ -6094,7 +6094,7 @@ void ULDHUD::RefreshResult(ALDPlayerController& PC,const ALDGameState& Public)
         }
     }
     FString Line=FString::Printf(TEXT("%d/%d 想再来"),Votes,bRoomOfResult?int32(Room.RematchHumans):0);
-    if(ReturnLeft>=0.){Line+=FString::Printf(TEXT(" · %d 秒后回房间"),FMath::Max(0,FMath::CeilToInt(ReturnLeft)));}
+    if(ReturnLeft>=0.){Line+=FString::Printf(TEXT(" · %d 秒后回房间"),int32(FMath::Max(0,FMath::CeilToInt(ReturnLeft))));}
     HudSetText(RematchLine,Line);
     HudSetText(Cast<UTextBlock>(RematchButton->GetContent()),bVoted?TEXT("撤回再来"):TEXT("再来一局"));
     RematchButton->SetIsEnabled(bRoomOfResult);

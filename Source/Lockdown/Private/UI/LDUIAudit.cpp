@@ -429,7 +429,7 @@ void LDUIAudit::FCollector::Gather(const FSlateWindowElementList& List,TArray<FT
         FTarget& Panel=OutTargets.AddDefaulted_GetRef();
         Panel.Rect=Rect;
         Panel.Visible=Seen;
-        Panel.Name=FString::Printf(TEXT("<panel %dx%d>"),FMath::RoundToInt(Width(Rect)),FMath::RoundToInt(Height(Rect)));
+        Panel.Name=FString::Printf(TEXT("<panel %dx%d>"),int32(FMath::RoundToInt(Width(Rect))),int32(FMath::RoundToInt(Height(Rect))));
         Panel.Surface=Entry.Surface;
         Panel.Owner=Entry.Owner;
         Panel.Kind=ETarget::Panel;
@@ -443,7 +443,7 @@ void LDUIAudit::FCollector::Gather(const FSlateWindowElementList& List,TArray<FT
         FTarget& Icon=OutTargets.AddDefaulted_GetRef();
         Icon.Rect=Rect;
         Icon.Visible=Seen;
-        Icon.Name=FString::Printf(TEXT("<icon %dx%d>"),FMath::RoundToInt(Width(Rect)),FMath::RoundToInt(Height(Rect)));
+        Icon.Name=FString::Printf(TEXT("<icon %dx%d>"),int32(FMath::RoundToInt(Width(Rect))),int32(FMath::RoundToInt(Height(Rect))));
         Icon.Surface=Entry.Surface;
         Icon.Owner=Entry.Owner;
         Icon.Layer=Element.GetLayer();
@@ -546,8 +546,8 @@ namespace
     }
     FString RectText(const FBox2D& Box)
     {
-        return FString::Printf(TEXT("%d,%d,%d,%d"),FMath::RoundToInt(Box.Min.X),FMath::RoundToInt(Box.Min.Y),
-            FMath::RoundToInt(Box.Max.X-Box.Min.X),FMath::RoundToInt(Box.Max.Y-Box.Min.Y));
+        return FString::Printf(TEXT("%d,%d,%d,%d"),int32(FMath::RoundToInt(Box.Min.X)),int32(FMath::RoundToInt(Box.Min.Y)),
+            int32(FMath::RoundToInt(Box.Max.X-Box.Min.X)),int32(FMath::RoundToInt(Box.Max.Y-Box.Min.Y)));
     }
 
     class FRuntime
@@ -559,7 +559,7 @@ namespace
             EndWindow=FSlateDebugging::EndWindow.AddRaw(this,&FRuntime::OnEndWindow);
             Debug=FSlateDebugging::PaintDebugElements.AddRaw(this,&FRuntime::OnPaintDebug);
             UE_LOG(LogLDUI,Display,TEXT("LD_UI_AUDIT_ON persist_ms=%d max_reports=%d max_shots=%d shots=%s"),
-                FMath::RoundToInt(LDUIAudit::FTracker::PersistSec*1000.),MaxReports,MaxShots,*Quoted(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir())));
+                int32(FMath::RoundToInt(LDUIAudit::FTracker::PersistSec*1000.)),MaxReports,MaxShots,*Quoted(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir())));
         }
         ~FRuntime()
         {
@@ -587,7 +587,7 @@ namespace
             const auto PerFrame=[this](uint64 Seen){return Frames?double(Seen)/double(Frames):0.;};
             UE_LOG(LogLDUI,Display,TEXT("LD_UI_AUDIT frames=%llu texts_per_frame=%.1f icons_per_frame=%.1f buttons_per_frame=%.1f panels_per_frame=%.1f problem_frames=%llu reports=%d shots=%d res=%dx%d"),
                 Frames,PerFrame(TextsSeen),PerFrame(IconsSeen),PerFrame(ButtonsSeen),PerFrame(PanelsSeen),ProblemFrames,Reports,Shots,
-                FMath::RoundToInt(LastWindow.X),FMath::RoundToInt(LastWindow.Y));
+                int32(FMath::RoundToInt(LastWindow.X)),int32(FMath::RoundToInt(LastWindow.Y)));
         }
         static bool IsGameWindow(const FSlateWindowElementList& List)
         {
@@ -648,7 +648,7 @@ namespace
                 const FString BName=B?Quoted(B->Text):Target?Quoted(Target->Name):FString(TEXT("-"));
                 const FString BRect=B?RectText(B->Rect):Target?RectText(Target->Rect):FString(TEXT("-"));
                 UE_LOG(LogLDUI,Display,TEXT("LD_UI_OVERLAP kind=%s frame=%llu res=%dx%d a_surface=%s a=%s a_rect=%s a_visible=%s b_surface=%s b=%s b_rect=%s shot=%s"),
-                    LDUIAudit::KindName(Report.Kind),GFrameCounter,FMath::RoundToInt(Window.X),FMath::RoundToInt(Window.Y),*Report.A.Surface,*Quoted(Report.A.Text),
+                    LDUIAudit::KindName(Report.Kind),GFrameCounter,int32(FMath::RoundToInt(Window.X)),int32(FMath::RoundToInt(Window.Y)),*Report.A.Surface,*Quoted(Report.A.Text),
                     *RectText(Report.A.Rect),*RectText(Report.A.Visible),*BSurface,*BName,*BRect,*Quoted(Shot));
             }
         }

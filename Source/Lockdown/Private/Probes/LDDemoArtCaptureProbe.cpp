@@ -40,6 +40,7 @@
 #include "Framework/LDPlayerController.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "CascadeFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
 #include "NiagaraEmitterHandle.h"
@@ -2400,7 +2401,7 @@ namespace
                                 Info->SetArrayField(TEXT("material_parameters"), Names);
                                 Info->SetNumberField(TEXT("emitters"), System->Emitters.Num());
                             }
-                            Spawned = UGameplayStatics::SpawnEmitterAtLocation(CatalogueWorld, System, Floor, FRotator::ZeroRotator, FVector(1.f), false, EPSCPoolMethod::None, true);
+                            Spawned = UCascadeFunctionLibrary::SpawnEmitterAtLocation(CatalogueWorld, System, Floor, FRotator::ZeroRotator, FVector(1.f), false, EPSCPoolMethod::None, true);
                         }
                         else
                         {

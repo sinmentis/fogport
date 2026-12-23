@@ -1,4 +1,4 @@
-# GizmoFree for Unreal Engine 5.8
+# GizmoFree for Unreal Engine 5.9
 
 按用户提供的 GizmoFree README 独立重写的编辑器插件，版本 3.0.0。原始概念作者为 liwenhao12；不包含、不加载原 UE 5.6 的两个 DLL，也不是原作者源码的升级版。
 

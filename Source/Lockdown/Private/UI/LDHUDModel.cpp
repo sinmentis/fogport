@@ -3203,7 +3203,7 @@ LDHUD::FStatHoverPreview LDHUD::StatHoverPreview(const FLDDemoStatDefinition& St
         case ELDProjectedAttribute::CritChance:
             return TEXT("+")+HudDecimal(DeltaD*100.)+TEXT("%");
         case ELDProjectedAttribute::AttackSpeed:
-            return FString::Printf(TEXT("+%d 次/分钟"),FMath::Max(0,FMath::RoundToInt(AfterD*60.)-FMath::RoundToInt(BeforeD*60.)));
+            return FString::Printf(TEXT("+%d 次/分钟"),int32(FMath::Max(0,FMath::RoundToInt(AfterD*60.)-FMath::RoundToInt(BeforeD*60.))));
         case ELDProjectedAttribute::AttackRange:
             return TEXT("+")+HudMeters(DeltaD)+TEXT(" 米");
         case ELDProjectedAttribute::MoveSpeed:
@@ -5343,7 +5343,7 @@ LDHUD::FCardFormula LDHUD::CardFormula(const FLDDemoContentDefinitions* Content,
             break;
         }
         case ELDDemoEffectOp::CreationBurst:
-            Out.Lines.Add(FString::Printf(TEXT("摆件结束：最多 %d 个敌人 · 每个结算技能载荷的 %s · 范围 %s 米"),
+            Out.Lines.Add(FString::Printf(TEXT("摆件结束：最多 %lld 个敌人 · 每个结算技能载荷的 %s · 范围 %s 米"),
                 N*Effect.Count,*HudPercent(Effect.RatioBp),*HudRationalMeters(Effect.RadiusCm)));
             break;
         case ELDDemoEffectOp::Demolish:
@@ -7576,7 +7576,7 @@ LDHUD::FStatSheet LDHUD::StatSheet(const FLDDemoContentSnapshot& Content,const F
             case A::Resist:
             {
                 const double Points=FMath::Max(0.,Shown),ScalePoints=double(Definitions.Formulas.ResistanceScaleP2)/100.;
-                if(ScalePoints>0.){Sub=FString::Printf(TEXT("受到伤害 −%d%%"),FMath::RoundToInt(100.*Points/(ScalePoints+Points)));}
+                if(ScalePoints>0.){Sub=FString::Printf(TEXT("受到伤害 −%d%%"),int32(FMath::RoundToInt(100.*Points/(ScalePoints+Points))));}
                 break;
             }
             case A::CritChance:
@@ -7695,7 +7695,7 @@ LDHUD::FStatSheet LDHUD::StatSheet(const FLDDemoContentSnapshot& Content,const F
                 *HudPoints(Definitions.Formulas.ResistanceScaleP2),LDTerms::Resist);
             // The cut the current resistance gives, as the row's own figure reads it (LDTactical::EvaluateDamage's scale).
             const double ResistNow=FMath::Max(0.,Row.Current),ResistScale=double(Definitions.Formulas.ResistanceScaleP2)/100.;
-            if(ResistScale>0.){Row.Note+=FString::Printf(TEXT("，现在 %d%%"),FMath::RoundToInt(100.*ResistNow/(ResistScale+ResistNow)));}
+            if(ResistScale>0.){Row.Note+=FString::Printf(TEXT("，现在 %d%%"),int32(FMath::RoundToInt(100.*ResistNow/(ResistScale+ResistNow))));}
             break;
         }
         case A::HPRegen: Row.Note=Range(HudValue(P.HPRegen.Min),HudValue(P.HPRegen.Max));break;

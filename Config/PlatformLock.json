@@ -3,11 +3,11 @@
   "project": "Lockdown",
   "engine": {
     "major": 5,
-    "minor": 8,
-    "patch": 4,
-    "changelist": 58902052,
+    "minor": 9,
+    "patch": 0,
+    "changelist": 61469031,
     "distribution": "Epic installed build",
-    "branch": "++UE5+Release-5.8"
+    "branch": "++UE5+Release-5.9"
   },
   "target": "Win64",
   "configuration": "Development",

@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "Lockdown competitive arena game",
 	"Modules": [
@@ -147,10 +147,7 @@
 		},
 		{
 			"Name": "Cascade",
-			"Enabled": true,
-			"TargetAllowList": [
-				"Editor"
-			]
+			"Enabled": true
 		},
 		{
 			"Name": "ChaosVD",

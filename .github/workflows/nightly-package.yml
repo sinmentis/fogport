@@ -34,7 +34,7 @@ env:
 jobs:
   package:
     if: github.repository == 'rlsn/Lockdown-alpha'
-    runs-on: [self-hosted, Windows, X64, lockdown-ue58]
+    runs-on: [self-hosted, Windows, X64, lockdown-ue59]
     timeout-minutes: 180
     defaults:
       run:

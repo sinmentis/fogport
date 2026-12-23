@@ -5,6 +5,8 @@ public class LockdownEditor : ModuleRules
     public LockdownEditor(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        // BuildSettingsVersion.V8 (UE 5.9) stops compiling Private/Tests by default; the editor automation tests live there.
+        bForceIncludeTestsFolder = true;
         PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "UnrealEd", "EditorSubsystem", "AssetRegistry", "Lockdown", "EnhancedInput", "InputCore", "Json", "NavigationSystem", "UMG", "UMGEditor", "MeshDescription", "StaticMeshDescription", "PhysicsCore" });
         // Audio: Demo cue import through the engine sound factory.
         PrivateDependencyModuleNames.Add("AudioEditor");

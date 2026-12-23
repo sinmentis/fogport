@@ -22,7 +22,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGizmoFree, Log, All);
 class FGizmoFreeInputProcessor final : public IInputProcessor
 {
 public:
-    virtual const TCHAR* GetDebugName() const override { return TEXT("GizmoFree UE5.8"); }
+    virtual const TCHAR* GetDebugName() const override { return TEXT("GizmoFree UE5.9"); }
     virtual void Tick(float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
     {
         if (bTracking && (!GEditor || GEditor->PlayWorld || !GetDefault<UGizmoFreeSettings>()->bEnabled ||
@@ -193,7 +193,7 @@ public:
         FSlateApplication::Get().RegisterInputPreProcessor(Processor, 0);
         PrePIE = FEditorDelegates::PreBeginPIE.AddLambda([this](bool) { Processor->Finish(false); });
         MapChanged = FEditorDelegates::MapChange.AddLambda([this](uint32) { Processor->Finish(false); });
-        UE_LOG(LogGizmoFree, Display, TEXT("GizmoFree 3.0 loaded for UE5.8: one Slate input processor registered."));
+        UE_LOG(LogGizmoFree, Display, TEXT("GizmoFree 3.0 loaded for UE5.9: one Slate input processor registered."));
     }
     virtual void ShutdownModule() override
     {
