@@ -58,6 +58,11 @@ CARD_PLACEHOLDER = re.compile(r"\[([a-z_]+)\.([A-Za-z_]+)\]")
 # A placeholder whose number cannot be read offline counts as this many characters (four narrow figures, "17.5").
 UNRESOLVED_PLACEHOLDER_CHARS = 4
 
+# 淫人王改造方案 step 0: the one-shot contracts (Scripts/BrawlModel.py BURST_CONTRACTS). They are red under today's card
+# rules (the plan expects it: step 3 changes stacking), so until step 3 lands they print as NOTE lines and do not fail the
+# gate. Step 3 flips this to True; the rules it checks then are the step-3 rules.
+BURST_CONTRACT_ENFORCED = False
+
 AUTOMATION_TEST = re.compile(r'IMPLEMENT_\w*AUTOMATION_TEST\(\s*\w+\s*,\s*"([^"]+)"')
 TRIAL = re.compile(r'\bTrial\(\s*TEXT\("([^"]+)"\)')
 PYTHON_TEST = re.compile(r'^\s*def (test_\w+)\(')
@@ -380,6 +385,18 @@ def check_removed_tests(root, base):
             for name in sorted(removed_tests(diff.stdout) - set(ALLOWED_REMOVED_TESTS))]
 
 
+def check_brawl_burst(content):
+    """The plan's one-shot contracts as lines ("kind: card + card = share"); empty when every pair is under its line."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from BrawlModel import BrawlModel  # noqa: E402 (Scripts is not a package)
+    model_content = dict(content)
+    model_content["parameters"] = dict(content["parameters"], progression_max=content["progression"]["max_level"])
+    model = BrawlModel(model_content)
+    rules = "step3" if BURST_CONTRACT_ENFORCED else "step1"
+    return [f"brawl one-shot ({rules}) {kind}: {a} + {b} = {share * 100:.0f}% of a kill"
+            for kind, a, b, share in model.burst_contract_violations(rules)]
+
+
 def run(root, base, skip_git=False):
     content = load_json(root, CONTENT)
     world = load_json(root, WORLD)
@@ -390,6 +407,8 @@ def run(root, base, skip_git=False):
     errors += check_economy(content, world) + check_objectives(content, world) + check_grammar(content, sources)
     errors += check_card_faces(content) + check_balance(content) + check_stat_value(content)
     errors += check_runtime_labels(runtime_sources(root))
+    if BURST_CONTRACT_ENFORCED:
+        errors += check_brawl_burst(content)
     if not skip_git:
         errors += check_removed_tests(root, base)
     return errors
@@ -403,6 +422,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     started = time.perf_counter()
     errors = run(args.root, args.base, args.skip_git)
+    if not BURST_CONTRACT_ENFORCED:
+        notes = check_brawl_burst(load_json(args.root, CONTENT))
+        if notes:
+            print(f"NOTE {len(notes)} brawl one-shot pairs over the line (not enforced until step 3; first: {notes[0]})")
     for error in errors:
         print("FAIL " + error)
     elapsed = time.perf_counter() - started
