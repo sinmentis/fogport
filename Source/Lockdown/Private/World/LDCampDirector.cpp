@@ -353,6 +353,14 @@ void ALDCampDirector::ApplyCampPlan(uint8 Segment)
     const ALDGameMode* Mode = AuthorityMode();
     const TArray<FName>* Active = Mode && !bTestField ? Mode->ActiveCampsOf(Segment) : nullptr;
     const FLDCampRoster* Roster = State.GetRoster();
+    // 淫人王: the arena has no camps; every camp sleeps the whole match.
+    if (Mode && Mode->IsBrawl() && Roster)
+    {
+        TArray<bool> Asleep;
+        Asleep.Init(true, Roster->Camps.Num());
+        State.SetDormant(Asleep);
+        return;
+    }
     if (!Active || !Roster)
     {
         State.SetDormant({});

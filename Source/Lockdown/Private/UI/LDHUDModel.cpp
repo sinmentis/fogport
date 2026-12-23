@@ -307,7 +307,8 @@ int32 LDHUD::CampStageOf(const FLDDemoContentDefinitions* Content,const FLDDemoM
 }
 int32 LDHUD::StandingCampStage(const FLDDemoContentParameters* Parameters,const FLDTimelineView& Timeline)
 {
-    if(!Parameters||Timeline.Stage!=ELDMatchStage::Field||Timeline.FieldSegment>=FLDTimelineParameters::TimedSegments){return INDEX_NONE;}
+    if(!Parameters||Timeline.Stage!=ELDMatchStage::Field||Timeline.FieldSegment>=FLDTimelineParameters::TimedSegments
+        ||Timeline.Segments!=FLDTimelineParameters::TimedSegments){return INDEX_NONE;}
     return int32(LDCampGrowth::SegmentStage(*Parameters,Timeline.FieldSegment));
 }
 LDHUD::FCommissionStrip LDHUD::CommissionStrip(const FLDCommissionView& Own,int64 LeftMs)
@@ -374,14 +375,16 @@ FString LDHUD::LifeStatus(const FLDOwnerState& Own,bool bClock,int64 NowMs)
     default: return TEXT("生命状态未知");
     }
 }
-LDHUD::FDeathView LDHUD::Death(const FLDOwnerState& Own,bool bClock,int64 NowMs,bool bFinalEliminated,const FLDCombatOwnerView* Combat)
+LDHUD::FDeathView LDHUD::Death(const FLDOwnerState& Own,bool bClock,int64 NowMs,bool bFinalEliminated,const FLDCombatOwnerView* Combat,
+    bool bBrawl)
 {
     FDeathView View;
     if(Own.LifePhase!=ELDLifePhase::Dead){return View;}
     View.bVisible=true;View.Title=LDTerms::DeathTitle;
     if(bFinalEliminated)
     {
-        View.Countdown=TEXT("终局出局 · 本局不再回场");
+        // 淫人王: a timed round's last seconds respawn nobody; the deciding round's last life is out for the match.
+        View.Countdown=bBrawl?TEXT("本回合不再复活 · 等下一回合"):TEXT("终局出局 · 本局不再回场");
         return View;
     }
     const FString Wait(LDTerms::RespawnWait);
@@ -445,6 +448,40 @@ FString LDHUD::RestReturnCountdown(const FLDPublicMatchView& Public,bool bClock,
     if(bField&&NowMs>=Timeline.FieldStartedAtMs&&NowMs-Timeline.FieldStartedAtMs<CountdownGoShowMs){return LDTerms::CountdownGo;}
     return FString();
 }
+LDHUD::FTimelineView LDHUD::BrawlBanner(const FLDPublicMatchView& Public,const FGuid& Self,bool bClock,int64 NowMs)
+{
+    FTimelineView View;
+    const FLDBrawlView& Brawl=Public.Brawl;
+    const FLDTimelineView& Timeline=Public.Timeline;
+    const auto Left=[bClock,NowMs](int64 EndsAtMs){return !bClock?FString(TEXT("同步中")):Clock(FMath::Max<int64>(0,EndsAtMs-NowMs));};
+    const FLDBrawlSeatView* Own=Brawl.Seat(Self);
+    // The own place by score (ties share the better place).
+    int32 Place=1;
+    for(const FLDBrawlSeatView& Seat:Brawl.Seats){if(Own&&Seat.Score>Own->Score){++Place;}}
+    const FString Crown=Brawl.Crown.IsValid()?(Brawl.Crown==Self?FString(TEXT(" · 你戴着冠冕")):FString(TEXT(" · 冠冕在场"))):FString();
+    if(Timeline.Stage==ELDMatchStage::Rest)
+    {
+        View.Headline=FString::Printf(TEXT("第 %u/%u 回合 · %s · "),uint32(Brawl.Round),uint32(Brawl.Rounds),
+            Timeline.Step==ELDRestStep::Build?TEXT("三选一，定流派"):TEXT("入场"))+Left(Timeline.StepEndsAtMs);
+        View.Detail=FString::Printf(TEXT("本回合 %u 级%s"),uint32(Brawl.Level),Brawl.Round==Brawl.Rounds?TEXT(" · 下一回合是决胜局：按积分发命"):TEXT(""));
+    }
+    else if(Brawl.bDeciding)
+    {
+        int32 Standing=0;
+        for(const FLDBrawlSeatView& Seat:Brawl.Seats){Standing+=Seat.Lives>0?1:0;}
+        View.Headline=FString::Printf(TEXT("决胜局 · 你剩 %d 命 · 场上 %d 人 · "),Own?FMath::Max(0,int32(Own->Lives)):0,Standing)+Left(Brawl.CapAtMs);
+        View.Detail=TEXT("最后站着的人是淫人王");
+    }
+    else
+    {
+        const bool bOvertime=Brawl.RespawnsStopAtMs>0&&NowMs>=Brawl.RespawnsStopAtMs;
+        View.Headline=FString::Printf(TEXT("第 %u/%u 回合 · "),uint32(Brawl.Round),uint32(Brawl.Rounds))
+            +(bOvertime?FString(TEXT("加时，不再复活")):Left(Brawl.RespawnsStopAtMs));
+        View.Detail=FString::Printf(TEXT("你 %d 分（第 %d）· 本回合 %d 分%s"),Own?Own->Score:0,Place,Own?Own->RoundScore:0,*Crown);
+    }
+    if(Timeline.bCountdownPaused){View.Headline+=TEXT(" · 计时已暂停");}
+    return View;
+}
 FString LDHUD::RestStepText(ELDRestStep Step)
 {
     switch(Step)
@@ -462,6 +499,7 @@ LDHUD::FTimelineView LDHUD::TimelineBanner(const FLDPublicMatchView& Public,cons
     if(Public.Generation==0||Timeline.Generation!=Public.Generation){return View;}
     // Whole seconds rounded up, so a running step never reads 0 while it lasts.
     const auto Seconds=[](int64 Ms){return Ms>0?(Ms+999)/1000:int64(0);};
+    if(Public.Brawl.bActive){return BrawlBanner(Public,Self,bClock,NowMs);}
     switch(Timeline.Stage)
     {
     case ELDMatchStage::Field:
@@ -472,7 +510,7 @@ LDHUD::FTimelineView LDHUD::TimelineBanner(const FLDPublicMatchView& Public,cons
             return View;
         }
         const FString Left=bClock?Clock(Timeline.FieldEndT-LDMatchTimeline::FieldNowFromView(Timeline,NowMs)):FString(TEXT("同步中"));
-        View.Headline=LDTerms::FieldSegmentLine(int32(Timeline.FieldSegment)+1,int32(FLDTimelineParameters::TimedSegments),Left);
+        View.Headline=LDTerms::FieldSegmentLine(int32(Timeline.FieldSegment)+1,int32(Timeline.Segments),Left);
         if(Timeline.bCountdownPaused){View.Headline+=TEXT(" · 计时已暂停");}
         return View;
     }
@@ -489,7 +527,7 @@ LDHUD::FTimelineView LDHUD::TimelineBanner(const FLDPublicMatchView& Public,cons
     View.Headline=LDTerms::RestLabel(Timeline.RestIndex)+TEXT(" · ")+RestStepText(Timeline.Step)+TEXT(" · ")
         +(!bClock?FString(TEXT("时间同步中"))
         :FString::Printf(TEXT("剩 %lld 秒"),Seconds(Timeline.StepEndsAtMs-NowMs)));
-    if(Timeline.RestIndex==FLDTimelineParameters::TimedSegments)
+    if(Timeline.RestIndex==Timeline.Segments)
     {
         View.Headline=FString(TEXT("最终休息 · "))+RestStepText(Timeline.Step)+TEXT(" · ")
             +(bClock?Clock(Timeline.StepEndsAtMs-NowMs):FString(TEXT("时间同步中")));
@@ -501,7 +539,8 @@ LDHUD::FTimelineView LDHUD::TimelineBanner(const FLDPublicMatchView& Public,cons
 bool LDHUD::TimelineDetailVisible(const FLDPublicMatchView& Public,const FTimelineView& Timeline,bool bChoicesRestOpen)
 {
     const bool bFieldPhase=Public.Phase==ELDMatchPhase::Development||Public.Phase==ELDMatchPhase::CaptureOpen;
-    const bool bShowdown=bFieldPhase&&Public.Showdown.bStarted&&Public.Timeline.Stage==ELDMatchStage::FinalField;
+    // 淫人王: the field banner carries the own score and place, so its detail shows in every round.
+    const bool bShowdown=bFieldPhase&&((Public.Showdown.bStarted&&Public.Timeline.Stage==ELDMatchStage::FinalField)||Public.Brawl.bActive);
     const bool bRestPlanning=Public.Phase==ELDMatchPhase::Rest&&Public.Timeline.Step==ELDRestStep::Build;
     return (!bFieldPhase||bShowdown)&&!bChoicesRestOpen&&!Timeline.Detail.IsEmpty()
         &&(Public.Phase!=ELDMatchPhase::Rest||bRestPlanning);

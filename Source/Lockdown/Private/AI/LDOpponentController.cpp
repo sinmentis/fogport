@@ -854,6 +854,7 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
         { return Place.Kind == ELDOpponentPOIKind::Camp && Public.CampActivation.IsDormant(Place.Id); });
     // P6 spec §10.3: the public mid-field objective, as every participant reads it.
     Frame.Public.Objectives = Public.Objectives;
+    Frame.Public.bBrawl = Public.Brawl.bActive;
     // The own claim comes from the owner view; the public view never names the claimer.
     Reads.ClaimedAirdrop = Own.Growth.AirdropClaimedSerial;
     Frame.Public.Daily = Public.Daily.Active;

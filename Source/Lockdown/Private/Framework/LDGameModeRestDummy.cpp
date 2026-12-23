@@ -78,7 +78,7 @@ bool ALDGameMode::PlaceRestDummy(const FGuid& Holder, const FVector& HolderFootC
 bool ALDGameMode::AdvanceRestDummies(const FLDGameplayWritePermit& Permit, FString& Error)
 {
     using namespace LDGameModeRestDummyDetail;
-    if (!IsRestPhase(MatchContext) || Timeline.GetRestIndex() == 0 || !Camps || !Combat || !DemoContent || IsVFXTestMode())
+    if (!IsRestPhase(MatchContext) || Timeline.GetRestIndex() == 0 || !Camps || !Combat || !DemoContent || IsVFXTestMode() || IsBrawl())
     {
         Error.Reset();
         return true;

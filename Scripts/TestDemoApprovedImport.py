@@ -387,6 +387,8 @@ class ApprovedDemoData(unittest.TestCase):
             ("SHOWDOWN.RespawnGateGuardCm", "cm", "1400"), ("TURF.DeliverKillAdvanceSec", "ms", ".8"),
             ("COMBAT.DashCancelRecastSec", "ms", "1"),
             ("LIFE.RespawnBaseSec", "ms", "6"), ("LIFE.RespawnPerLevelSec", "ms", "0.8"), ("LIFE.SpawnChoiceSec", "ms", "6"),
+            # 淫人王 (docs/brawl): the seven-round arena mode's clocks, assist share and arena.
+            ("BRAWL.PickSec", "ms", "40"), ("BRAWL.EntrySec", "ms", "5"), ("BRAWL.RoundSec", "ms", "70"), ("BRAWL.OvertimeSec", "ms", "5"), ("BRAWL.FinalCapSec", "ms", "180"), ("BRAWL.AssistWindowSec", "ms", "8"), ("BRAWL.AssistMaxHPRatio", "ratio", "0.2"), ("BRAWL.RespawnSec", "ms", "3"), ("BRAWL.RespawnProtectSec", "ms", "2"), ("BRAWL.ArenaRadiusCm", "cm", "900"), ("BRAWL.SpawnRingCm", "cm", "750"),
             ("OBJECTIVE.StartSec", "ms", "100"), ("OBJECTIVE.AnnounceLeadSec", "ms", "10"), ("OBJECTIVE.FlagWindowSec", "ms", "30"),
             ("OBJECTIVE.FlagRadiusCm", "cm", "200"), ("OBJECTIVE.FlagSpraySec", "ms", "3"), ("OBJECTIVE.ArenaSec", "ms", "40"),
             ("OBJECTIVE.ArenaRadiusCm", "cm", "900"), ("DAILY.VoteSec", "ms", "20"),
@@ -617,6 +619,8 @@ class ApprovedDemoData(unittest.TestCase):
             ("REWARD.BountyAssistXPPerPoint", 65), ("REWARD.CatchupXPMinLevelGap", 3),
             # Issue #287 spec §10-§11 (P6) counts.
             ("LIFE.SpawnChoiceCount", 3), ("OBJECTIVE.FlagPoints", 2), ("OBJECTIVE.ArenaPoints", 3),
+            # 淫人王 (docs/brawl): the seven-round arena mode's counts.
+            ("BRAWL.Rounds", 7), ("BRAWL.FirstLevel", 4), ("BRAWL.LevelsPerRound", 2), ("BRAWL.OffersPerRound", 2), ("BRAWL.KillPoints", 2), ("BRAWL.AssistPoints", 1), ("BRAWL.CrownKillPoints", 4), ("BRAWL.FinalLeaderLives", 3), ("BRAWL.FinalLeaderSeats", 2), ("BRAWL.FinalLives", 2), ("BRAWL.DefaultOpponents", 5),
             ("OBJECTIVE.ArenaEntrantsPerPoint", 2),
             ("DAILY.VoteCandidates", 3), ("COMBAT.CreationLiveCap", 3), ("DAILY.PinballBounceCount", 1), ("DAILY.GrowMaxStacks", 10), ("AFFIX.FridgePoints", 1),
             ("AFFIX.BonusPoints", 2), ("AFFIX.AuditSkillPointsMax", 1), ("AFFIX.AuditPoints", 1), ("EXPLORE.LockerCount", 4),

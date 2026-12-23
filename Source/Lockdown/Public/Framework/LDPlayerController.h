@@ -54,6 +54,8 @@ public:
     void SetDemoReady(bool Ready);
     void SetDemoAICount(uint8 Count);
     void SetPracticeMode(bool bEnabled);
+    // 淫人王: the Host's room switch for the next match (ELDSessionCommand::SetBrawlMode).
+    void SetBrawlMode(bool bEnabled);
     void ReturnFromPractice();
     void StartDemoMatch();
     // Host only: end the running match without a winner / take the room back to a new Lobby.

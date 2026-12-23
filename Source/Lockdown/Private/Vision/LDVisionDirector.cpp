@@ -2145,7 +2145,8 @@ bool ALDVisionDirector::SampleObserver(FObserver& Observer, const TArray<FLDObse
     const ALDGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ALDGameMode>() : nullptr;
     const ALDCombatDirector* Combat = Mode ? Mode->Combat.Get() : nullptr;
     const uint8 RuneFlags = bLiving && Combat ? Combat->ActiveRunes(Observer.ContenderId, Mode->GetAuthorityNowMs()) : 0;
-    const bool bRuneSight = (RuneFlags & LDObservation::RuneSightFlag) != 0;
+    // 淫人王: the whole arena is in plain sight of every living contender (it is wider than VISION.RadiusCm).
+    const bool bRuneSight = (RuneFlags & LDObservation::RuneSightFlag) != 0 || (bLiving && Mode && Mode->IsBrawl());
     if (bAlive)
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDVisionObserverTargets);

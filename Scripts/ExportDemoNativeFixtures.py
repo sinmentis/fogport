@@ -555,6 +555,30 @@ def parameter_projection(parameters):
         "EscortDockPushMinCm": rational(o("EscortDockPushMinCm")), "EscortDockPushMaxCm": rational(o("EscortDockPushMaxCm")),
         "EscortDockPushStepCm": rational(o("EscortDockPushStepCm")), "EscortDockCoreClearCm": rational(o("EscortDockCoreClearCm")),
     }
+    result["Brawl"] = {
+        "Rounds": parameters["BRAWL.Rounds"],
+        "PickMs": scalar(parameters["BRAWL.PickSec"]),
+        "EntryMs": scalar(parameters["BRAWL.EntrySec"]),
+        "RoundMs": scalar(parameters["BRAWL.RoundSec"]),
+        "OvertimeMs": scalar(parameters["BRAWL.OvertimeSec"]),
+        "FinalCapMs": scalar(parameters["BRAWL.FinalCapSec"]),
+        "FirstLevel": parameters["BRAWL.FirstLevel"],
+        "LevelsPerRound": parameters["BRAWL.LevelsPerRound"],
+        "OffersPerRound": parameters["BRAWL.OffersPerRound"],
+        "KillPoints": parameters["BRAWL.KillPoints"],
+        "AssistPoints": parameters["BRAWL.AssistPoints"],
+        "CrownKillPoints": parameters["BRAWL.CrownKillPoints"],
+        "AssistWindowMs": scalar(parameters["BRAWL.AssistWindowSec"]),
+        "AssistMaxHPBp": scalar(parameters["BRAWL.AssistMaxHPRatio"]),
+        "RespawnMs": scalar(parameters["BRAWL.RespawnSec"]),
+        "RespawnProtectMs": scalar(parameters["BRAWL.RespawnProtectSec"]),
+        "FinalLeaderLives": parameters["BRAWL.FinalLeaderLives"],
+        "FinalLeaderSeats": parameters["BRAWL.FinalLeaderSeats"],
+        "FinalLives": parameters["BRAWL.FinalLives"],
+        "ArenaRadiusCm": rational(parameters["BRAWL.ArenaRadiusCm"]),
+        "SpawnRingCm": rational(parameters["BRAWL.SpawnRingCm"]),
+        "DefaultOpponents": parameters["BRAWL.DefaultOpponents"],
+    }
     c = lambda key: parameters["CHASE." + key]
     result["Chase"] = {
         "SonarPulseMs": scalar(c("SonarPulseSec")), "SonarDelayMs": scalar(c("SonarDelaySec")),

@@ -449,6 +449,12 @@ void ALDGameMode::NoteContenderDamage(const FGuid& Attacker, const FGuid& Victim
 
 const FLDObjectiveView* ALDGameMode::ArenaFenceFor(const FLDCombatBodyRef& Body) const
 {
+    // 淫人王: every contender body stays inside the arena, in the rounds and in the pick windows.
+    if (bBrawlMatch)
+    {
+        return Body.Victim.Kind == ELDVictimKind::Contender && IsGameplayWriteOpen(MatchContext)
+            && (MatchPhase == ELDMatchPhase::Rest || IsFieldRunning()) ? &BrawlArenaView : nullptr;
+    }
     const FLDObjectiveView* Arena = Objective.ArenaView();
     return Arena && Arena->IsOpenArena() && Body.Victim.Kind == ELDVictimKind::Contender && IsFieldRunning() && !IsShowdown()
         && !RestLives.Contains(Body.Victim.EntityId) ? Arena : nullptr;
@@ -753,7 +759,7 @@ bool ALDGameMode::CloseDailyVote(FString& Error)
 bool ALDGameMode::AdvanceDailyVote(FString& Error)
 {
     Error.Reset();
-    if (!bDailyArmed || !DemoContent || !IsRestPhase(MatchContext)) { return true; }
+    if (bBrawlMatch || !bDailyArmed || !DemoContent || !IsRestPhase(MatchContext)) { return true; }
     const uint8 Segment = Timeline.GetRestIndex();
     if (Timeline.IsRestBuildOpen() && (!DailyVote.bHeld || DailyVote.Segment != Segment) && SegmentDaily.IsValidIndex(Segment)
         && SegmentDaily[Segment] == ELDDailyModifier::None)
@@ -770,7 +776,7 @@ bool ALDGameMode::AdvanceDailyVote(FString& Error)
 
 int64 ALDGameMode::NextDailyVoteDueMs() const
 {
-    if (!bDailyArmed || !IsRestPhase(MatchContext)) { return MAX_int64; }
+    if (bBrawlMatch || !bDailyArmed || !IsRestPhase(MatchContext)) { return MAX_int64; }
     const uint8 Segment = Timeline.GetRestIndex();
     if (Timeline.IsRestBuildOpen() && (!DailyVote.bHeld || DailyVote.Segment != Segment) && SegmentDaily.IsValidIndex(Segment)
         && SegmentDaily[Segment] == ELDDailyModifier::None)

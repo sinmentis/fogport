@@ -23,6 +23,7 @@
 #include "Core/LDLog.h"
 #include "Framework/LDTurfRush.h"
 #include "Navigation/LDBodyUnstuck.h"
+#include "Framework/LDBrawl.h"
 #include "LDGameMode.generated.h"
 
 class ALDVisionDirector;
@@ -76,6 +77,17 @@ class LOCKDOWN_API ALDGameMode : public AGameModeBase, public ILDLifeAuthority
 public:
     ALDGameMode();
     virtual bool IsVFXTestMode() const { return false; }
+    // 淫人王 (docs/brawl, Framework/LDGameModeBrawl.cpp): this match is the seven-round arena brawl (the room's choice when it
+    // started). The classic match's pacing, camps, acts, airdrops, shops and final turf stay off; the timeline runs the
+    // rounds, every rest is a pick window and the final field is the deciding round of lives.
+    bool IsBrawl() const { return bBrawlMatch; }
+    const FLDBrawlState& GetBrawl() const { return Brawl; }
+    // The brawl arena: an always-open arena row around the flagpole (BRAWL.ArenaRadiusCm); null outside a brawl.
+    const FLDObjectiveView* BrawlArena() const { return bBrawlMatch ? &BrawlArenaView : nullptr; }
+    // The room's next match is a brawl (the lobby switch; a new room starts with -LDBrawl or ?LDBrawl=1).
+    bool bBrawlRoomSelected = false;
+    // The next instant the brawl must stop at (the deciding round's cap); MAX_int64 otherwise.
+    int64 NextBrawlDueMs() const;
     // The opponent AI names of Slots against the humans in this room (LDMatchLifecycle::ResolveOpponentAINames).
     TArray<FString> OpponentAINames(TConstArrayView<FGuid> Slots) const;
     virtual void InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage) override;
@@ -108,7 +120,8 @@ public:
     // Field progress T (ms) at the current authority instant; frozen outside the field, 0 before the first field.
     int64 GetFieldNowMs() const;
     bool IsFieldRunning() const;
-    virtual bool IsShowdown() const override { return Timeline.GetStage() == ELDMatchStage::FinalField; }
+    // The classic final (Turf Rush). 淫人王's deciding round is a final field without the turf.
+    virtual bool IsShowdown() const override { return !bBrawlMatch && Timeline.GetStage() == ELDMatchStage::FinalField; }
     int64 NextShowdownDueMs() const;
     // The authority ms at which T reaches FieldAtMs inside the running segment; MAX_int64 when the field is not running,
     // it is already reached, or it lies after this segment's end. For driver step planning.
@@ -1099,4 +1112,33 @@ private:
     TMap<FGuid, int64> LoggedAbilityCasts;
     void LogPlaytestCasts();
     TMap<FGuid, double> LastMarkAt;
+    // ---- 淫人王 (Framework/LDGameModeBrawl.cpp) ----
+    bool bBrawlMatch = false;
+    FLDBrawlState Brawl;
+    FLDObjectiveView BrawlArenaView;
+    // The last round whose level and offers were granted (-1 before the first).
+    int32 BrawlRoundGrown = -1;
+    // StartDemoMatch, once the roster is locked: the rules, the arena and the off switches of the classic world.
+    bool BeginBrawl(FString& Error);
+    // Every rest and round start: Order stands spread on the BRAWL.SpawnRingCm ring.
+    bool PlanBrawlSpots(TConstArrayView<FGuid> Order, TMap<FGuid, FLDLegalGround>& Out, FString& Error) const;
+    // A brawl respawn stands at the ring point farthest from every living opponent.
+    bool BrawlRespawnSpot(const FGuid& Contender, FLDLegalGround& Out) const;
+    void EnterBrawlPick(uint8 RestIndex);
+    void EnterBrawlRound(uint8 Segment, int64 FieldT);
+    // Transactions: the round's level and offers once, then the points follow the cards.
+    bool GrowBrawlRound(const FLDGameplayWritePermit& Permit, FString& Error);
+    // The brawl rules of one death: score, crown, lives, the telemetry line; false (no respawn) when it stays down.
+    bool NoteBrawlDeath(const FLDCommittedDeath& Fact, const FVector& VictimFootCm, FLDCaptureEligibilityEvent& Died);
+    // Every present contender has resolved its offers (AI picks before the window closes early).
+    bool BrawlOffersResolved() const;
+    bool CloseBrawlIfDue(const FLDGameplayWritePermit& Permit, FString& Error);
+    // The brawl part of a locked result (places, scores).
+    void FillBrawlResult(FLDResultView& View) const;
+    // Skill outcome telemetry (LD_BRAWL_CAST, once a second): each contender's Q/W/E releases and damage to contenders since
+    // the last sample, so the log reads how often a release connects.
+    TMap<FGuid, TPair<int64, int64>> BrawlCastsSeen;
+    LDLog::FPeriodicGate BrawlCastGate{1000};
+    void LogBrawlCasts();
+    FVector BrawlCentreCm = FVector::ZeroVector;
 };

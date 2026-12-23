@@ -345,6 +345,9 @@ bool ALDDevelopmentDirector::BeginMatch(const FLDMatchContext& InMatch, const TA
     }
     TMap<FGuid, FRecord> NewRecords;
     NewRecords.Reserve(Roster.Num());
+    // 淫人王: no opening offer; every round's offers come with its level (BrawlEnterRound).
+    const ALDGameMode* BrawlMode = Mode();
+    const bool bBrawl = BrawlMode && BrawlMode->IsBrawl();
     for (const FGuid& Id : Roster)
     {
         FRecord& Record = NewRecords.Add(Id);
@@ -352,7 +355,7 @@ bool ALDDevelopmentDirector::BeginMatch(const FLDMatchContext& InMatch, const TA
         Record.Progression.Revision = 1;
         // Spec §6.4: the R0 opening card offer and the match's free rerolls.
         uint16 First = 0, Last = 0;
-        if (LDProgression::QueueCardOffers(Record.Progression, ELDCardOfferSource::Opening, 1, First, Last) != ELDGrowthReason::None)
+        if (!bBrawl && LDProgression::QueueCardOffers(Record.Progression, ELDCardOfferSource::Opening, 1, First, Last) != ELDGrowthReason::None)
         {
             Error = TEXT("The opening card offer could not be queued.");
             return false;
@@ -693,6 +696,12 @@ FLDBuildReceipt ALDDevelopmentDirector::CommitPendingBuild(const FGuid& Contende
     {
         return Reject(ELDGrowthReason::BuildStale);
     }
+    // 淫人王: the points follow the held cards (BrawlAllocate) and the arena has no shop.
+    if (GameMode->IsBrawl() && (Command.Kind == ELDBuildCommandKind::AllocatePoints || Command.Kind == ELDBuildCommandKind::Respec
+        || Command.Kind == ELDBuildCommandKind::ShopBuy || Command.Kind == ELDBuildCommandKind::ShopRefresh))
+    {
+        return Reject(ELDGrowthReason::InvalidRequest);
+    }
     const FLDDemoContentDefinitions& Definitions = Content->Get();
     const FLDGrowthBuild& Build = Record->Build;
     const FLDProgressionState& Progression = Record->Progression;
@@ -832,6 +841,15 @@ FLDBuildReceipt ALDDevelopmentDirector::CommitPendingBuild(const FGuid& Contende
         if (CardReason != ELDGrowthReason::None)
         {
             return Reject(CardReason);
+        }
+        // 淫人王 step 1 telemetry: every resolved offer, its candidates and the choice (skip / reroll name no card).
+        if (GameMode->IsBrawl() && Command.Kind != ELDBuildCommandKind::RerollCards)
+        {
+            UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_PICK t=%lld round=%d contender=%s ai=%d offer=%u level=%u options=%s choice=%s"),
+                GameMode->GetAuthorityNowMs(), GameMode->GetBrawl().GetRound() + 1, *LDLog::Id(ContenderId),
+                GameMode->IsOpponentAI(ContenderId) ? 1 : 0, uint32(Named->Ordinal), uint32(Build.Level),
+                *FString::JoinBy(Named->Options, TEXT(","), [](const FName& Option) { return Option.ToString(); }),
+                Command.Kind == ELDBuildCommandKind::PickCard ? *Definition.ToString() : TEXT("skip"));
         }
         bProgressionChanged = true;
         break;
@@ -1214,6 +1232,147 @@ bool ALDDevelopmentDirector::OpenRestSlots(uint8 RestIndex, const FLDGameplayWri
             uint32(RestIndex), uint32(Wanted));
     }
     Error.Reset();
+    return true;
+}
+
+TArray<int32> ALDDevelopmentDirector::BrawlSpread(const FLDGrowthBuild& Build, int64 Points) const
+{
+    const FLDDemoContentDefinitions& Definitions = Content->Get();
+    const TArray<const FLDDemoStatDefinition*> Stats = Definitions.StatsInDesignOrder();
+    const int32 Count = Stats.Num();
+    TArray<int32> Out;
+    Out.Init(0, Count);
+    if (Count == 0 || Points <= 0) { return Out; }
+    TArray<int64> Weights;
+    Weights.Init(0, Count);
+    int64 Total = 0;
+    for (const FLDCardInstance& Card : Build.Cards)
+    {
+        const FLDDemoCardDefinition* Definition = Definitions.FindCard(Card.Id.ToString());
+        if (!Definition) { continue; }
+        for (int32 Index = 0; Index < Count; ++Index)
+        {
+            if (Stats[Index]->NativeId == Definition->StatNativeId) { ++Weights[Index]; ++Total; break; }
+        }
+    }
+    // Without a card every stat weighs the same (an even spread).
+    if (Total == 0)
+    {
+        for (int64& Weight : Weights) { Weight = 1; }
+        Total = Count;
+    }
+    // Largest remainder: whole shares first, the rest one each to the largest fractions (design order on ties).
+    int64 Placed = 0;
+    TArray<int64> Remainders;
+    Remainders.Init(0, Count);
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        Out[Index] = int32(Points * Weights[Index] / Total);
+        Remainders[Index] = Points * Weights[Index] % Total;
+        Placed += Out[Index];
+    }
+    TArray<int32> Order;
+    for (int32 Index = 0; Index < Count; ++Index) { Order.Add(Index); }
+    Order.StableSort([&Remainders](int32 A, int32 B) { return Remainders[A] > Remainders[B]; });
+    for (int32 Rank = 0; Placed < Points && Rank < Order.Num(); ++Rank, ++Placed) { ++Out[Order[Rank]]; }
+    return Out;
+}
+
+bool ALDDevelopmentDirector::BrawlEnterRound(int32 Round, int32 Level, int32 Offers, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    ALDGameMode* GameMode = Mode();
+    if (!GameMode || !GameMode->Growth || !Content.IsValid() || Permit.GetBoundary().Match != Match
+        || GameMode->ValidateWritePermit(Permit, ELDCommitPhase::Transactions) != ELDCommitReject::None)
+    {
+        Error = TEXT("A brawl round grows under the Transactions permit of the growth domain.");
+        return false;
+    }
+    const FLDDemoContentDefinitions& Definitions = Content->Get();
+    const int32 Target = FMath::Clamp(Level, 1, Definitions.Progression.MaxLevel);
+    for (TPair<FGuid, FRecord>& Pair : Records)
+    {
+        FRecord& Record = Pair.Value;
+        FLDGrowthBuild NewBuild = Record.Build;
+        FLDProgressionState NewProgression = Record.Progression;
+        if (NewBuild.Level < Target)
+        {
+            NewBuild.Level = uint8(Target);
+            if (Definitions.Progression.XPThresholds.IsValidIndex(Target - 1))
+            { NewProgression.CumulativeXP = FMath::Max(NewProgression.CumulativeXP, Definitions.Progression.XPThresholds[Target - 1]); }
+        }
+        uint16 First = 0, Last = 0;
+        ELDGrowthReason Reason = Offers > 0
+            ? LDProgression::QueueCardOffers(NewProgression, ELDCardOfferSource::Rest, Offers, First, Last) : ELDGrowthReason::None;
+        int64 Unspent = 0, Spent = 0;
+        if (Reason == ELDGrowthReason::None)
+        {
+            NewBuild.StatPoints.Init(0, NewBuild.StatPoints.Num());
+            Reason = LDProgression::UnspentPoints(Definitions, NewBuild, NewProgression.CumulativeXP, Unspent);
+        }
+        if (Reason == ELDGrowthReason::None)
+        {
+            NewBuild.StatPoints = BrawlSpread(NewBuild, Unspent);
+            Reason = InstallBuild(Pair.Key, Record, MoveTemp(NewBuild), MoveTemp(NewProgression), true, Permit);
+        }
+        if (Reason != ELDGrowthReason::None)
+        {
+            Error = FString::Printf(TEXT("Brawl round %d could not grow %s to level %d: %s."), Round + 1, *LDLog::Id(Pair.Key), Target,
+                LDGrowthWire::ReasonName(Reason));
+            return false;
+        }
+        Record.Build.SpentPoints(Spent);
+        GameMode->Growth->MarkDirty(Pair.Key);
+        UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_GROW round=%d contender=%s level=%u points=%lld offers=%u-%u"), Round + 1,
+            *LDLog::Id(Pair.Key), uint32(Record.Build.Level), Spent, uint32(First), uint32(Last));
+    }
+    Error.Reset();
+    return true;
+}
+
+bool ALDDevelopmentDirector::BrawlAllocate(const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    ALDGameMode* GameMode = Mode();
+    if (!GameMode || !GameMode->Growth || !Content.IsValid() || Permit.GetBoundary().Match != Match
+        || GameMode->ValidateWritePermit(Permit, ELDCommitPhase::Transactions) != ELDCommitReject::None)
+    {
+        Error = TEXT("Brawl points follow the cards under the Transactions permit of the growth domain.");
+        return false;
+    }
+    const FLDDemoContentDefinitions& Definitions = Content->Get();
+    for (TPair<FGuid, FRecord>& Pair : Records)
+    {
+        FRecord& Record = Pair.Value;
+        int64 Unspent = 0, Spent = 0;
+        if (LDProgression::UnspentPoints(Definitions, Record.Build, Record.Progression.CumulativeXP, Unspent) != ELDGrowthReason::None
+            || !Record.Build.SpentPoints(Spent)) { continue; }
+        const TArray<int32> Spread = BrawlSpread(Record.Build, Spent + Unspent);
+        if (Spread == Record.Build.StatPoints) { continue; }
+        FLDGrowthBuild NewBuild = Record.Build;
+        NewBuild.StatPoints = Spread;
+        FLDProgressionState NewProgression = Record.Progression;
+        const ELDGrowthReason Reason = InstallBuild(Pair.Key, Record, MoveTemp(NewBuild), MoveTemp(NewProgression), false, Permit);
+        // A skill winding up keeps its terms: the spread follows at a later boundary.
+        if (Reason == ELDGrowthReason::SkillWindingUp) { continue; }
+        if (Reason != ELDGrowthReason::None)
+        {
+            Error = FString::Printf(TEXT("The brawl points of %s did not follow its cards: %s."), *LDLog::Id(Pair.Key),
+                LDGrowthWire::ReasonName(Reason));
+            return false;
+        }
+        GameMode->Growth->MarkDirty(Pair.Key);
+        UE_LOG(LogLDGrowth, Log, TEXT("LD_BRAWL_POINTS contender=%s points=%s"), *LDLog::Id(Pair.Key),
+            *FString::JoinBy(Spread, TEXT(","), [](int32 Value) { return FString::FromInt(Value); }));
+    }
+    Error.Reset();
+    return true;
+}
+
+bool ALDDevelopmentDirector::OffersResolved(TConstArrayView<FGuid> Ids) const
+{
+    for (const FGuid& Id : Ids)
+    {
+        if (const FRecord* Record = Records.Find(Id); Record && !Record->Progression.CardQueue.IsEmpty()) { return false; }
+    }
     return true;
 }
 

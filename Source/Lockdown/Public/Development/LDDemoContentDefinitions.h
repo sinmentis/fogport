@@ -252,6 +252,42 @@ struct FLDDemoShopParameters
 // Spec §10.3 (P6) mid-field objectives: StartMs of segment-local field time after each timed segment starts, announced
 // AnnounceLeadMs earlier. Segments 1 and 3 hold a spray mini flag (FlagRadiusCm disk, FlagSprayMs of solo spray inside
 // FlagWindowMs); segment 2 holds the arena (ArenaRadiusCm around the flagpole for ArenaMs).
+// 淫人王 (docs/brawl/STEP0_MODEL.md, BRAWL.*): the seven-round arena mode. Rounds - 1 timed rounds of RoundMs + OvertimeMs
+// (respawns stop at RoundMs), each after a pick window of PickMs and an entry of EntryMs, then the deciding round of lives,
+// capped at FinalCapMs. Round r (from 0) plays at level FirstLevel + r x LevelsPerRound with OffersPerRound card offers.
+// A kill pays KillPoints (CrownKillPoints on the crowned top scorer), an assist (AssistMaxHPBp of the victim's max HP dealt
+// within AssistWindowMs) AssistPoints. A death respawns after RespawnMs with RespawnProtectMs of protection. The deciding
+// round gives the FinalLeaderSeats top scorers FinalLeaderLives lives and everyone else FinalLives. The arena is the
+// ArenaRadiusCm circle around the flagpole; rounds start on the SpawnRingCm ring. A new room seats DefaultOpponents AI.
+USTRUCT()
+struct FLDDemoBrawlParameters
+{
+    GENERATED_BODY()
+
+    UPROPERTY() int32 Rounds = 0;
+    UPROPERTY() int64 PickMs = 0;
+    UPROPERTY() int64 EntryMs = 0;
+    UPROPERTY() int64 RoundMs = 0;
+    UPROPERTY() int64 OvertimeMs = 0;
+    UPROPERTY() int64 FinalCapMs = 0;
+    UPROPERTY() int32 FirstLevel = 0;
+    UPROPERTY() int32 LevelsPerRound = 0;
+    UPROPERTY() int32 OffersPerRound = 0;
+    UPROPERTY() int32 KillPoints = 0;
+    UPROPERTY() int32 AssistPoints = 0;
+    UPROPERTY() int32 CrownKillPoints = 0;
+    UPROPERTY() int64 AssistWindowMs = 0;
+    UPROPERTY() int64 AssistMaxHPBp = 0;
+    UPROPERTY() int64 RespawnMs = 0;
+    UPROPERTY() int64 RespawnProtectMs = 0;
+    UPROPERTY() int32 FinalLeaderLives = 0;
+    UPROPERTY() int32 FinalLeaderSeats = 0;
+    UPROPERTY() int32 FinalLives = 0;
+    UPROPERTY() FLDDemoRational ArenaRadiusCm;
+    UPROPERTY() FLDDemoRational SpawnRingCm;
+    UPROPERTY() int32 DefaultOpponents = 0;
+};
+
 USTRUCT()
 struct FLDDemoObjectiveParameters
 {
@@ -1217,6 +1253,7 @@ struct FLDDemoContentParameters
     UPROPERTY() FLDDemoCardParameters Cards;
     UPROPERTY() FLDDemoShopParameters Shop;
     UPROPERTY() FLDDemoObjectiveParameters Objective;
+    UPROPERTY() FLDDemoBrawlParameters Brawl;
     UPROPERTY() FLDDemoEconomyParameters Economy;
     UPROPERTY() FLDDemoChaseParameters Chase;
     UPROPERTY() FLDDemoMilestoneParameters Milestone;

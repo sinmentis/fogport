@@ -142,6 +142,16 @@ public:
     // succeeds; false with Error only when the commit is refused.
     bool RollElementDrop(const FGuid& ContenderId, int64 ChanceBp, uint64 Key, const TCHAR* Cause, const FLDGameplayWritePermit& Permit,
         FString& Error);
+    // 淫人王 (Transactions): every contender plays the round at Level (XP set to its threshold, never lowered), Offers card
+    // offers join its queue, and its points follow the held cards (BrawlAllocate). Idempotent per round: the caller asks once.
+    bool BrawlEnterRound(int32 Round, int32 Level, int32 Offers, const FLDGameplayWritePermit& Permit, FString& Error);
+    // 淫人王 (Transactions): every contender's points are spread over the stats of the cards it owns, by count (largest
+    // remainder, design order on ties), or evenly without cards. Installs only a changed spread; a skill winding up waits.
+    bool BrawlAllocate(const FLDGameplayWritePermit& Permit, FString& Error);
+    // The spread BrawlAllocate installs for Build with Points to place (one count per stat in design order).
+    TArray<int32> BrawlSpread(const FLDGrowthBuild& Build, int64 Points) const;
+    // Whether every contender in Ids has resolved its card offers.
+    bool OffersResolved(TConstArrayView<FGuid> Ids) const;
     bool ReadResultGrowth(const FGuid& ContenderId,TArray<FLDResultGrowthPhase>& Out) const;
     const FLDGrowthBuild* FindBuild(const FGuid& ContenderId) const;
     const FLDProgressionState* FindProgression(const FGuid& ContenderId) const;

@@ -484,7 +484,9 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
     const FLDGrowthBuild* DeadBuild = Development ? Development->FindBuild(Id) : nullptr;
     const auto* TestMode = Cast<ALDVFXTestGameMode>(this);
     const bool bTestDummy = TestMode && TestMode->IsDummy(Id);
-    const int64 WaitMs = bTestDummy ? ALDVFXTestGameMode::DummyRespawnWaitMs : bRestLife ? 0 : bFinal
+    // 淫人王: a field death waits BRAWL.RespawnSec, or stays down (the round's last seconds, the deciding round's last life).
+    const bool bBrawlField = bBrawlMatch && !bRestLife;
+    const int64 WaitMs = bTestDummy ? ALDVFXTestGameMode::DummyRespawnWaitMs : bRestLife ? 0 : bBrawlField ? Brawl.GetRules().RespawnMs : bFinal
         ? ShowdownRules.RespawnMs
         : TestMode ? TestMode->PracticeRespawnWaitMs(Id, FieldRespawnWaitMs(DeadBuild ? DeadBuild->Level : 1))
         : FieldRespawnWaitMs(DeadBuild ? DeadBuild->Level : 1);
@@ -524,10 +526,11 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
     {
         return false;
     }
+    if (bBrawlField && !NoteBrawlDeath(Fact, Life->MotionLastFoot, Died)) { RespawnAt = 0; }
     auto* Controller = FindContenderController(Fact.Key.Victim.EntityId);
     // 接盘 on a field objective: a holder of the physique top tier takes a share of the progress of a contender he killed
     // inside the open mini flag or arena.
-    if (!bRestLife && !bFinal && Died.KillCause == ELDKillCause::Contender && Died.CreditContender.IsValid()
+    if (!bRestLife && !bFinal && !bBrawlMatch && Died.KillCause == ELDKillCause::Contender && Died.CreditContender.IsValid()
         && Combat->MilestoneTierOf(Died.CreditContender, ELDMilestoneStat::Physique) >= LDMilestones::TopTier)
     {
         if (Objective.NoteTakeover(Id, Died.CreditContender, Life->MotionLastFoot, DemoContent->Get().Parameters.Milestone.TakeoverSprayBp))
@@ -556,7 +559,7 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
     if (bRestLife) { PendingPhasePlacement.Add(Fact.Key.Victim.EntityId); }
     // Spec §10.4: a field death chooses its next spot among the drawn candidates on the death screen.
     // App Spec §2.2: a final death chooses among the route respawns the same way.
-    if (!TestMode && !bRestLife && RespawnAt > 0) { OpenSpawnChoice(Id, Life->Life, Fact.OccurredAtMs, RespawnAt); }
+    if (!TestMode && !bRestLife && !bBrawlMatch && RespawnAt > 0) { OpenSpawnChoice(Id, Life->Life, Fact.OccurredAtMs, RespawnAt); }
     // Spec §10.4: a trending contender's death pays its killer and assisters the bounty (latched before LeaderDied clears LeaderNotice).
     if (bTrendingDeath)
     {
@@ -1094,7 +1097,9 @@ bool ALDGameMode::RespawnDueContenders(const FLDGameplayWritePermit& Permit, FSt
     }
     Due.Sort();
     int64 ProtectedUntil = 0;
-    if (!LDMatchLifecycle::AddDurationMs(AuthorityNowMs, DemoContent->Get().Parameters.ProtectionMs, ProtectedUntil, Error))
+    // 淫人王: a respawn is protected BRAWL.RespawnProtectSec (any aggressive intent still ends it).
+    const int64 ProtectionMs = bBrawlMatch ? Brawl.GetRules().RespawnProtectMs : DemoContent->Get().Parameters.ProtectionMs;
+    if (!LDMatchLifecycle::AddDurationMs(AuthorityNowMs, ProtectionMs, ProtectedUntil, Error))
     {
         return false;
     }
@@ -1135,7 +1140,15 @@ bool ALDGameMode::RespawnDueContenders(const FLDGameplayWritePermit& Permit, FSt
                 if (Pair.Value.State.ContenderId == Id && Pair.Value.Kind != ELDContenderKind::Human) { ChooseSpawnForAI(Id); }
             }
         }
-        if (const FLDSpawnChoice* Choice = SpawnChoices.Find(Id); Choice && Choice->Life == Life.Life && !Choice->Resolved().IsNone())
+        FLDLegalGround BrawlSpot;
+        if (bBrawlMatch && BrawlRespawnSpot(Id, BrawlSpot))
+        {
+            // 淫人王: the ring point farthest from every living opponent.
+            Target.Kind = FLDPlacementTarget::EKind::Exact;
+            Target.FootCm = BrawlSpot.FootCm;
+            Target.Surface = BrawlSpot.SurfaceId;
+        }
+        else if (const FLDSpawnChoice* Choice = SpawnChoices.Find(Id); Choice && Choice->Life == Life.Life && !Choice->Resolved().IsNone())
         {
             // Spec §10.4 and App Spec §2.2: the spot the dead contender chose on its death screen (else the first candidate).
             Target.Kind = FLDPlacementTarget::EKind::Anchor;
@@ -1309,6 +1322,8 @@ void ALDGameMode::RemoveLifeBinding(const FGuid& EntityId)
     auto* Life = Lives.Find(EntityId);
     if (!Life || Life->Phase == ELDLifePhase::Left) { return; }
     Life->Phase = ELDLifePhase::Left;
+    // 淫人王: a seat that leaves keeps its score; in the deciding round it is out at once.
+    if (bBrawlMatch && Life->Kind == ELDVictimKind::Contender) { Brawl.NoteLeft(EntityId, AuthorityNowMs); bPublicMatchDirty = true; }
     Life->RetiredThroughLife = Life->Life;
     if (Life->Revision == MAX_uint64) { FaultAuthority(TEXT("Life revision exhausted while leaving.")); }
     else { ++Life->Revision; }

@@ -321,7 +321,8 @@ FLDRewardReceipt ALDGrowthDirector::CommitDeathReward(const FLDCommittedDeath& D
     // App Spec §8: the test field's monster dummies are for watching; their deaths pay nothing. P4-C: neither does a practice
     // room human's 好友斗牛 death, so the L8 / L16 check keeps the level the strip set.
     const auto* PracticeMode = Cast<ALDVFXTestGameMode>(M);
-    if ((!bContenderVictim && M->IsVFXTestMode())
+    // 淫人王: growth follows the rounds (BrawlEnterRound), never a kill; the brawl score pays for KOs.
+    if ((!bContenderVictim && M->IsVFXTestMode()) || M->IsBrawl()
         || (bContenderVictim && PracticeMode && PracticeMode->IsPracticeHuman(Death.VictimContender)))
     {
         Receipt.Recipient = Recipient;

@@ -571,6 +571,7 @@ FLDLobbyView ALDGameMode::ReadLobby() const
     if (MatchPhase == ELDMatchPhase::Lobby) { View.PreviousResultId = PreviousLobbyResultId; }
     View.AICount = uint8(LobbyAISlots.Num());
     View.PracticeSelected = bPracticeRoomSelected;
+    View.BrawlSelected = bBrawlRoomSelected;
     bool AllReady = !Contenders.IsEmpty();
     for (const FGuid& Id : RosterOrder)
     {
@@ -805,7 +806,7 @@ FLDSessionReceipt ALDGameMode::ProcessSessionCommand(ALDPlayerController* Contro
         bool PublishOutcome = false;
         const bool LobbyCommand = Request.Command == ELDSessionCommand::SetReady
             || Request.Command == ELDSessionCommand::SetAICount || Request.Command == ELDSessionCommand::StartMatch
-            || Request.Command == ELDSessionCommand::SetPracticeMode;
+            || Request.Command == ELDSessionCommand::SetPracticeMode || Request.Command == ELDSessionCommand::SetBrawlMode;
         if (bRoomTravelPending) { Receipt.Reason = ELDSessionReject::RequestInFlight; }
         else if (!IsDemoRoom()) { Receipt.Reason = ELDSessionReject::WrongPhase; }
         else if (Request.ExpectedRosterRevision != RosterRevision) { Receipt.Reason = ELDSessionReject::StaleRoster; }
@@ -839,6 +840,19 @@ FLDSessionReceipt ALDGameMode::ProcessSessionCommand(ALDPlayerController* Contro
                 Receipt.Outcome = ELDSessionOutcome::Committed;
                 Receipt.Reason = ELDSessionReject::None;
                 Receipt.Detail = bPracticeRoomSelected ? TEXT("已开启特效测试。") : TEXT("已关闭特效测试。");
+            }
+            else { Receipt.Reason = ELDSessionReject::AuthorityFault; }
+        }
+        else if (Request.Command == ELDSessionCommand::SetBrawlMode)
+        {
+            // The choice is the Host's and holds for the room's next match; a change re-asks every member's ready.
+            if ((Changed = bBrawlRoomSelected != Request.Ready) == false || AdvanceRoster(Receipt.Detail))
+            {
+                bBrawlRoomSelected = Request.Ready;
+                Receipt.Outcome = ELDSessionOutcome::Committed;
+                Receipt.Reason = ELDSessionReject::None;
+                Receipt.Detail = bBrawlRoomSelected ? TEXT("下一局：淫人王擂台。") : TEXT("下一局：普通对局。");
+                UE_LOG(LogLDMatch, Display, TEXT("LD_ROOM_MODE brawl=%d"), bBrawlRoomSelected ? 1 : 0);
             }
             else { Receipt.Reason = ELDSessionReject::AuthorityFault; }
         }

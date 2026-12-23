@@ -47,7 +47,10 @@
 bool ALDGameMode::InitializeTimeline(FString& Error)
 {
     FLDTimelineParameters Parameters;
-    if (!DemoContent || !FLDTimelineParameters::FromContent(DemoContent->Get().Parameters, Parameters, Error)
+    const bool bParameters = DemoContent && (IsBrawl()
+        ? FLDTimelineParameters::FromBrawl(DemoContent->Get().Parameters, Parameters, Error)
+        : FLDTimelineParameters::FromContent(DemoContent->Get().Parameters, Parameters, Error));
+    if (!bParameters
         || !Timeline.Begin(Parameters, AuthorityNowMs, Error, IsVFXTestMode()))
     {
         if (Error.IsEmpty()) { Error = TEXT("The timeline needs the approved content parameters."); }
@@ -212,7 +215,8 @@ bool ALDGameMode::AdvanceTimeline(const FLDGameplayWritePermit& Permit, FString&
     {
         int32 Humans = 0;
         bool bChanged = false;
-        if (RestReadyAgreed(Humans))
+        // 淫人王: the pick window also ends once every human is ready, after the AI resolved its offers.
+        if (RestReadyAgreed(Humans) && (!IsBrawl() || BrawlOffersResolved()))
         {
             if (!Timeline.FinishBuildEarly(AuthorityNowMs, bChanged, Error)) { return false; }
             if (bChanged) { PublishTimeline(); }
@@ -262,7 +266,7 @@ bool ALDGameMode::LockTimelineBuild(const FLDGameplayWritePermit& Permit, FStrin
         return false;
     }
     const int64 AtMs = Permit.GetBoundary().AtMs;
-    // R0..R2 each open the next skill slot (Q, W, E) in their first Transactions; R3 only adjusts.
+    // R0..R2 each open the next skill slot (Q, W, E) in their first Transactions; R3 only adjusts (淫人王: the same three).
     if (IsRestPhase(MatchContext) && (!Development || !Development->OpenRestSlots(Timeline.GetRestIndex(), Permit, Error)))
     {
         if (Error.IsEmpty()) { Error = TEXT("A rest has no development domain to open its skill slot."); }
@@ -296,13 +300,26 @@ bool ALDGameMode::ApplyTimelineEvents(const TArray<FLDTimelineEvent>& Events, co
             UE_LOG(LogLDMatch, Display, TEXT("LD_REST_ENTER generation=%u rest=%u at_ms=%lld field_t_ms=%lld"),
                 MatchContext.Generation, Event.RestIndex, Event.AtMs, Event.Value);
             TRACE_BOOKMARK(TEXT("LD rest %u"), uint32(Event.RestIndex));
+            // 淫人王: the round's field ended; the pick window for the next round opens.
+            if (IsBrawl())
+            {
+                Brawl.EndRound();
+                UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_ROUND_SCORE generation=%u round=%d crown=%s seats=%s"), MatchContext.Generation,
+                    Brawl.GetRound() + 1, *LDLog::Id(Brawl.GetCrown()), *Brawl.RoundScoresText());
+                EnterBrawlPick(Event.RestIndex);
+            }
             // The phase changes first: the retiring field lives leave the spray roster as a rest boundary.
             MatchPhase = ELDMatchPhase::Rest;
             if (!MoveContendersToRest(Permit, Error) || !EnterRestWorld(Permit, Error)) { return false; }
             // The workshop of this rest shows what each installed card did so far.
             SendBuildStats();
             // Spec §6.4: every rest after the opening one adds its card rerolls.
-            if (Event.RestIndex > 0)
+            if (Event.RestIndex > 0 && IsBrawl())
+            {
+                // 淫人王: the round's offers come with its level (GrowBrawlRound); no shop.
+                if (!Development || !Development->GrantRestRerolls(Permit, Error)) { if (Error.IsEmpty()) { Error = TEXT("rest without a development domain"); } return false; }
+            }
+            else if (Event.RestIndex > 0)
             {
                 if (!Development) { Error = TEXT("rest without a development domain"); return false; }
                 if (!Development->GrantRestRerolls(Permit, Error)) { return false; }
@@ -328,16 +345,17 @@ bool ALDGameMode::ApplyTimelineEvents(const TArray<FLDTimelineEvent>& Events, co
             if (!CloseDailyVote(Error)) { return false; }
             // Phase 2B: the rest sandbags leave with the rest.
             if (!RetireRestDummies(Permit, Error)) { return false; }
-            const bool bFinal = Event.FieldSegment >= FLDTimelineParameters::TimedSegments;
+            const bool bFinal = Event.FieldSegment >= Timeline.GetParameters().Segments;
             // Every field body was prepared jointly before the timeline entered the field; they stand together now, while
-            // the phase is still Rest (the R0 return is every contender's spray-roster join).
-            if (bFinal)
+            // the phase is still Rest (the R0 return is every contender's spray-roster join). 淫人王's deciding round has no turf.
+            if (bFinal && !IsBrawl())
             {
                 if (!BeginShowdown(Permit, Error)) { return false; }
             }
             else if (!ExitRestWorld(Permit, Error)) { return false; }
             if (!CommitFieldReturn(bFinal, Permit, Error)) { return false; }
-            if (bFinal)
+            if (IsBrawl()) { EnterBrawlRound(Event.FieldSegment, Event.AtMs); }
+            else if (bFinal)
             {
                 if (!Development) { Error = TEXT("final field without a development domain"); return false; }
                 if (!Development->StockRestShops(Permit, Error)) { return false; }
@@ -652,6 +670,8 @@ bool ALDGameMode::StandSpotNear(const FVector& FootCm, TConstArrayView<FVector> 
 
 bool ALDGameMode::PlanStandSpots(uint8 Segment, TConstArrayView<FGuid> Order, TMap<FGuid, FLDLegalGround>& Out, FString& Error) const
 {
+    // 淫人王: every phase change stands the roster spread on the arena ring.
+    if (IsBrawl()) { return PlanBrawlSpots(Order, Out, Error); }
     Out.Reset();
     TArray<FVector> Taken;
     TArray<FGuid> Planned;
@@ -818,7 +838,9 @@ bool ALDGameMode::PrepareFieldReturn(const FLDGameplayWritePermit& Permit, bool&
         return false;
     }
     const uint8 Segment = Timeline.GetRestIndex();
-    const bool bFinal = Segment == FLDTimelineParameters::TimedSegments;
+    const bool bFinal = Segment == Timeline.GetParameters().Segments;
+    // 淫人王: every round, the deciding one included, starts spread on the arena ring (PlanStandSpots).
+    const bool bBrawl = IsBrawl();
     TArray<FGuid> Order = RosterOrder;
     Order.RemoveAll([this](const FGuid& Id) { return !IsMemberPresent(Id); });
     Order.Sort();
@@ -827,8 +849,9 @@ bool ALDGameMode::PrepareFieldReturn(const FLDGameplayWritePermit& Permit, bool&
         // A static scene error must be reported while the current bodies still exist.
         auto* Registry = GetWorld()->GetSubsystem<ULDMapRegistry>();
         // Each timed field life stands where its rest life stands now.
-        if (!Registry || (bFinal && !Registry->ValidateFieldSpawnPaths(true, Error))
-            || (!bFinal && (!PlanStandSpots(Segment, Order, PendingFieldSpawns, Error)
+        if (!Registry || (bBrawl && !PlanStandSpots(Segment, Order, PendingFieldSpawns, Error))
+            || (!bBrawl && bFinal && !Registry->ValidateFieldSpawnPaths(true, Error))
+            || (!bBrawl && !bFinal && (!PlanStandSpots(Segment, Order, PendingFieldSpawns, Error)
                 || !PlanMapRecoveryPacks(Segment, PendingMapRecoveryPacks, Error))))
         {
             if (Error.IsEmpty()) { Error = TEXT("入场检查失败：地图未就绪，角色保留在原处"); }
@@ -843,7 +866,7 @@ bool ALDGameMode::PrepareFieldReturn(const FLDGameplayWritePermit& Permit, bool&
         PendingPhasePlacement.Reset();
         bFieldReturnStarted = true;
     }
-    if (!bFinal)
+    if (!bFinal && !bBrawl)
     {
         bool bCampsReady = false;
         if (!Camps || !Camps->ResetForFieldSegment(Segment, Permit, bCampsReady, Error)) { return false; }
@@ -854,7 +877,7 @@ bool ALDGameMode::PrepareFieldReturn(const FLDGameplayWritePermit& Permit, bool&
     {
         FLDPhaseTarget& Target = Targets.AddDefaulted_GetRef();
         Target.Contender = Id;
-        if (bFinal)
+        if (bFinal && !bBrawl)
         {
             Target.Where.Kind = FLDPlacementTarget::EKind::Anchor;
             Target.Where.Anchor = FName(*FString::Printf(TEXT("final_spawn_%d"), RosterOrder.IndexOfByKey(Id)));
@@ -875,7 +898,7 @@ bool ALDGameMode::PrepareFieldReturn(const FLDGameplayWritePermit& Permit, bool&
         UE_LOG(LogLDMatch, Warning, TEXT("LD_REST_RETURN_HELD generation=%u rest=%u at_ms=%lld %s"), MatchContext.Generation,
             Timeline.GetRestIndex(), Permit.GetBoundary().AtMs, *Reason);
     }
-    if (bBlocked && !bFinal)
+    if (bBlocked && !bFinal && !bBrawl)
     {
         // A camp member that stood up on a planned field point keeps it: that contender takes the nearest spot no body
         // holds, and the next boundary tries the joint return again. Any other blocker holds the return as before.

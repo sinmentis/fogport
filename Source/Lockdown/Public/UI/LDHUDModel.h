@@ -285,7 +285,7 @@ namespace LDHUD
     // Death panel (APP_SPEC §6/§7): the title and the wait ("N 秒后回场", whole seconds rounded up) with its ring; the
     // display never revives.
     LOCKDOWN_API FDeathView Death(const FLDOwnerState& Own,bool bClock,int64 NowMs,bool bFinalEliminated=false,
-        const FLDCombatOwnerView* Combat=nullptr);
+        const FLDCombatOwnerView* Combat=nullptr,bool bBrawl=false);
     LOCKDOWN_API FString PhaseLine(ELDMatchPhase Phase);
     // #198: the centre-screen return countdown of a rest: whole seconds rounded up ("5" .. "1") during the Return step until
     // its end (StepEndsAtMs; held at "1" until the authority enters the field), then LDTerms::CountdownGo for GoShowMs from
@@ -305,6 +305,8 @@ namespace LDHUD
         FString Detail;
     };
     LOCKDOWN_API FTimelineView TimelineBanner(const FLDPublicMatchView& Public,const FGuid& Self,bool bClock,int64 NowMs);
+    // 淫人王: the round, its clock, the own score and place, the crown and (deciding round) the lives.
+    LOCKDOWN_API FTimelineView BrawlBanner(const FLDPublicMatchView& Public,const FGuid& Self,bool bClock,int64 NowMs);
     LOCKDOWN_API bool TimelineDetailVisible(const FLDPublicMatchView& Public,const FTimelineView& Timeline,bool bChoicesRestOpen);
     LOCKDOWN_API FString RestReadyText(ELDRestReadyResult Result);
     // ---- P6 (spec §10-§12): hotspots, camp affixes and the death screen's spawn choice ----

@@ -588,6 +588,7 @@ bool ALDGameMode::ExecuteClosePhase(const FLDGameplayWritePermit& Permit, FStrin
         Error = TEXT("Close requires the current Close permit.");
         return false;
     }
+    if (bBrawlMatch) { return CloseBrawlIfDue(Permit, Error); }
     if (!PendingCapture) { return CloseShowdownIfDue(Permit, Error); }
     const FLDTurfWin Proposal = PendingCapture.GetValue();
     const int64 AtMs = Permit.GetBoundary().AtMs;
@@ -684,6 +685,7 @@ bool ALDGameMode::TryCloseMatch(ELDMatchEndReason Reason, const FGuid& Winner, i
         }
     }
     FillResultDecider(View);
+    if (bBrawlMatch) { FillBrawlResult(View); }
     // P3-E: the final's wave story, recorded on the authority only and frozen here with the result. The story never blocks
     // the result: a summary the validator refuses is dropped, the result locks without it.
     TurfRush.FreezeWaves(EndedAtMs, RosterOrder, LDCapture::MaxResultWaves, View.Waves);
@@ -898,7 +900,14 @@ FLDPublicMatchView ALDGameMode::ReadPublicMatch() const
         for (const FGuid& Id : RosterOrder) { View.Scores.Add({Id, TurfRush.GetScore(Id)}); }
     }
     if (bResultLocked) { View.ResultId = ResultView.ResultId; }
-    if (!Showdown.bStarted)
+    if (bBrawlMatch)
+    {
+        // 淫人王: the board and the always-open arena; none of the classic world's events.
+        const FLDBrawlRules& Rules = Brawl.GetRules();
+        View.Brawl = Brawl.MakeView(Rules.LevelOf(FMath::Clamp(Brawl.GetRound(), 0, Rules.Rounds - 1)));
+        View.Objectives.Add(BrawlArenaView);
+    }
+    else if (!Showdown.bStarted)
     {
         View.Airdrop = Airdrop.View();
         View.Leader = LeaderNotice.View();

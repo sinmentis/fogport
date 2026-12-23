@@ -191,6 +191,10 @@ void ALDGameMode::RetireMatchDomains()
     LeaderNotice={};
     CaptureTracks.Reset();
     PendingCapture.Reset();
+    bBrawlMatch=false;
+    Brawl.Reset();
+    BrawlRoundGrown=-1;
+    BrawlCastsSeen.Reset();
     bAuthorityInitialized=false;
 }
 

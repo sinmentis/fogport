@@ -2914,7 +2914,8 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     if(bOwnMatch&&PC->SlotOrderMatch!=O.Match){PC->ResetSlotOrder(O.Match);}
     // The workshop is the open 构筑 tray's full view; it hides the band (the skill keys still work) and, full screen, the
     // corners it covers. Full screen in a rest's build, payout and return steps and in the own death wait.
-    const LDHUD::FDeathView Death=LDHUD::Death(O,bClock,NowMs,Public.Showdown.bStarted&&O.RespawnAtMs<=0,&PC->CombatView);
+    const LDHUD::FDeathView Death=LDHUD::Death(O,bClock,NowMs,(Public.Showdown.bStarted||Public.Brawl.bActive)&&O.RespawnAtMs<=0,&PC->CombatView,
+        Public.Brawl.bActive);
     const bool bDeathWait=bOwnMatch&&Death.bWaiting;
     const bool bRestPhase=bOwnMatch&&Public.Phase==ELDMatchPhase::Rest;
     const bool bAutoWorkshopPhase=LDWorkshop::FullScreen(bRestPhase,Public.Timeline.Step,bDeathWait);
@@ -3612,10 +3613,20 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     {
         const FLDTimelineView& Timeline=Public.Timeline;
         const ELDMatchStage Stage=Playing&&Timeline.Generation==Public.Generation?Timeline.Stage:ELDMatchStage::None;
-        const auto Title=[](ELDMatchStage Of,int32 Rest,int32 Segment)
+        const int32 Segments=int32(Timeline.Segments);
+        const bool bBrawl=Public.Brawl.bActive;
+        const int32 Rounds=int32(Public.Brawl.Rounds);
+        const auto Title=[Segments,bBrawl,Rounds](ELDMatchStage Of,int32 Rest,int32 Segment)
         {
-            return Of==ELDMatchStage::Rest?LDTerms::RestLabel(Rest):Of==ELDMatchStage::FinalField||Segment>=FLDTimelineParameters::TimedSegments
-                ?FString(LDTerms::FinalField):FString::Printf(TEXT("野外 %d/%d"),Segment+1,int32(FLDTimelineParameters::TimedSegments));
+            // 淫人王: a rest is the pick before round Rest+1, a field the round itself.
+            if(bBrawl)
+            {
+                return Of==ELDMatchStage::Rest?FString::Printf(TEXT("第 %d 回合 · 选牌"),Rest+1)
+                    :Of==ELDMatchStage::FinalField||Segment>=Segments?FString(TEXT("决胜局 · 拼命数"))
+                    :FString::Printf(TEXT("第 %d/%d 回合"),Segment+1,Rounds);
+            }
+            return Of==ELDMatchStage::Rest?LDTerms::RestLabel(Rest):Of==ELDMatchStage::FinalField||Segment>=Segments
+                ?FString(LDTerms::FinalField):FString::Printf(TEXT("野外 %d/%d"),Segment+1,Segments);
         };
         if(Stage!=SeenStage||Public.Generation!=SeenStageMatch)
         {

@@ -91,6 +91,7 @@ void ALDGameMode::LogPlaytestRoster() const
 
 void ALDGameMode::LogPlaytestHeartbeat()
 {
+    LogBrawlCasts();
     // The gate and every read below are skipped while the trace category is off.
     if (!UE_LOG_ACTIVE(LogLDTrace, Log) || !Combat || !IsGameplayWriteOpen(MatchContext)) { return; }
     LogPlaytestCasts();

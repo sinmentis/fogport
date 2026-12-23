@@ -17,12 +17,34 @@ bool FLDTimelineParameters::FromContent(const FLDDemoContentParameters& Content,
     return Out.Validate(Error);
 }
 
+bool FLDTimelineParameters::FromBrawl(const FLDDemoContentParameters& Content, FLDTimelineParameters& Out, FString& Error)
+{
+    Out = {};
+    const FLDDemoBrawlParameters& Brawl = Content.Brawl;
+    if (Brawl.Rounds < 2 || Brawl.Rounds - 1 > MaxTimedSegments)
+    {
+        Error = TEXT("BRAWL.Rounds must leave one to six timed rounds before the deciding round.");
+        return false;
+    }
+    Out.Segments = uint8(Brawl.Rounds - 1);
+    for (int32 Index = 0; Index < Out.Segments; ++Index) { Out.FieldSegmentMs[Index] = Brawl.RoundMs + Brawl.OvertimeMs; }
+    Out.OpeningBuildMs = Brawl.PickMs;
+    Out.BuildMs = Brawl.PickMs;
+    Out.ReturnMs = Brawl.EntryMs;
+    return Out.Validate(Error);
+}
+
 bool FLDTimelineParameters::Validate(FString& Error) const
 {
     // Each value is bounded by an int32 of seconds so every sum of a whole match stays far inside int64.
     constexpr int64 Bound = int64(MAX_int32) * 1000;
-    const int64 PositiveDurations[] = {FieldSegmentMs[0], FieldSegmentMs[1], FieldSegmentMs[2], OpeningBuildMs, BuildMs, ReturnMs};
-    static_assert(TimedSegments == 3, "one field segment length per timed segment");
+    if (Segments < 1 || Segments > MaxTimedSegments)
+    {
+        Error = TEXT("A timeline has one to six timed field segments.");
+        return false;
+    }
+    TArray<int64, TInlineAllocator<MaxTimedSegments + 3>> PositiveDurations = {OpeningBuildMs, BuildMs, ReturnMs};
+    for (int32 Index = 0; Index < Segments; ++Index) { PositiveDurations.Add(FieldSegmentMs[Index]); }
     for (const int64 Duration : PositiveDurations)
     {
         if (Duration <= 0 || Duration > Bound)
@@ -37,7 +59,7 @@ bool FLDTimelineParameters::Validate(FString& Error) const
 
 int64 FLDTimelineParameters::SegmentEndT(uint8 Segment) const
 {
-    if (Segment >= TimedSegments) { return 0; }
+    if (Segment >= Segments) { return 0; }
     int64 End = 0;
     for (uint8 Index = 0; Index <= Segment; ++Index) { End += FieldSegmentMs[Index]; }
     return End;
@@ -113,7 +135,7 @@ int64 FLDMatchTimeline::StepDuration(ELDRestStep InStep) const
 
 bool FLDMatchTimeline::EnterRest(uint8 Index, int64 AtMs, TArray<FLDTimelineEvent>& Out, FString& Error)
 {
-    if (Index > FLDTimelineParameters::TimedSegments)
+    if (Index > Parameters.Segments)
     {
         Error = TEXT("The match has no rest after the final field.");
         return false;
@@ -149,7 +171,7 @@ bool FLDMatchTimeline::EnterStep(ELDRestStep NewStep, int64 AtMs, TArray<FLDTime
 bool FLDMatchTimeline::EnterField(int64 AtMs, TArray<FLDTimelineEvent>& Out, FString& Error)
 {
     FieldSegment = RestIndex;
-    Stage = FieldSegment >= FLDTimelineParameters::TimedSegments ? ELDMatchStage::FinalField : ELDMatchStage::Field;
+    Stage = FieldSegment >= Parameters.Segments ? ELDMatchStage::FinalField : ELDMatchStage::Field;
     Step = ELDRestStep::None;
     FieldStartedAtMs = AtMs;
     StepStartedAtMs = AtMs;
@@ -299,8 +321,8 @@ bool FLDMatchTimeline::DevSkipToFinalRest(int64 AtMs, TArray<FLDTimelineEvent>& 
         Error = TEXT("Only a running timed field segment can skip to the final field.");
         return false;
     }
-    FieldBaseMs = Parameters.SegmentEndT(FLDTimelineParameters::TimedSegments - 1);
-    if (!EnterRest(FLDTimelineParameters::TimedSegments, AtMs, Out, Error)) { return false; }
+    FieldBaseMs = Parameters.SegmentEndT(Parameters.Segments - 1);
+    if (!EnterRest(Parameters.Segments, AtMs, Out, Error)) { return false; }
     return EnterStep(ELDRestStep::Return, AtMs, Out, Error);
 }
 #endif
@@ -321,6 +343,7 @@ FLDTimelineView FLDMatchTimeline::MakeView(uint32 Generation, uint64 Revision) c
     View.FieldEndT = bOpenEnded || Stage == ELDMatchStage::FinalField ? -1 : Parameters.SegmentEndT(FieldSegment);
     View.bCountdownPaused = bCountdownPaused;
     View.CountdownPausedAtMs = CountdownPausedAtMs;
+    View.Segments = Parameters.Segments;
     return View;
 }
 

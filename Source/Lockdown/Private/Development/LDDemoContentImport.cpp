@@ -754,6 +754,47 @@ bool VocabField(FFields& F, uint32& Out, int32 MinKeys, FCheck& Check, const FSt
 
 // Phase 2B match loop (CONTENT_AND_BALANCE): 擂台战意, the F3 escort's black box and dock, the cold-zone locker, the rest
 // spring dummy and the AI's hotspot card weights.
+// 淫人王 (BRAWL.*): the seven-round arena mode. Rounds - 1 timed rounds fit the timeline's runtime segments
+// (FLDTimelineParameters::MaxTimedSegments), the deciding round's lives are positive and the spawn ring lies inside the arena.
+bool BrawlParameters(FFields& F, FLDDemoContentParameters& P, FCheck& Check)
+{
+    FLDDemoBrawlParameters& B = P.Brawl;
+    struct FFixedField { const TCHAR* Key; const TCHAR* Unit; const TCHAR* Storage; int64* Out; int64 Min; int64 Max; };
+    for (const FFixedField& Field : {
+        FFixedField{TEXT("BRAWL.PickSec"), TEXT("ms"), TEXT("ms"), &B.PickMs, 1, MAX_int32},
+        {TEXT("BRAWL.EntrySec"), TEXT("ms"), TEXT("ms"), &B.EntryMs, 1, MAX_int32},
+        {TEXT("BRAWL.RoundSec"), TEXT("ms"), TEXT("ms"), &B.RoundMs, 1, MAX_int32},
+        {TEXT("BRAWL.OvertimeSec"), TEXT("ms"), TEXT("ms"), &B.OvertimeMs, 1, MAX_int32},
+        {TEXT("BRAWL.FinalCapSec"), TEXT("ms"), TEXT("ms"), &B.FinalCapMs, 1, MAX_int32},
+        {TEXT("BRAWL.AssistWindowSec"), TEXT("ms"), TEXT("ms"), &B.AssistWindowMs, 1, MAX_int32},
+        {TEXT("BRAWL.AssistMaxHPRatio"), TEXT("ratio"), TEXT("bp"), &B.AssistMaxHPBp, 0, 10000},
+        {TEXT("BRAWL.RespawnSec"), TEXT("ms"), TEXT("ms"), &B.RespawnMs, 1, MAX_int32},
+        {TEXT("BRAWL.RespawnProtectSec"), TEXT("ms"), TEXT("ms"), &B.RespawnProtectMs, 0, MAX_int32}})
+    {
+        if (!F.Fixed(Field.Key, Field.Unit, Field.Storage, *Field.Out, Field.Min, Field.Max)) { return false; }
+    }
+    for (const auto& Field : {TPair<const TCHAR*, FLDDemoRational*>(TEXT("BRAWL.ArenaRadiusCm"), &B.ArenaRadiusCm),
+        {TEXT("BRAWL.SpawnRingCm"), &B.SpawnRingCm}})
+    {
+        if (!F.Fraction(Field.Key, TEXT("cm"), *Field.Value, true)) { return false; }
+    }
+    struct FIntField { const TCHAR* Key; int32* Out; int32 Min; int32 Max; };
+    for (const FIntField& Field : {
+        FIntField{TEXT("BRAWL.Rounds"), &B.Rounds, 2, int32(FLDTimelineParameters::MaxTimedSegments) + 1},
+        {TEXT("BRAWL.FirstLevel"), &B.FirstLevel, 1, 64}, {TEXT("BRAWL.LevelsPerRound"), &B.LevelsPerRound, 0, 64},
+        {TEXT("BRAWL.OffersPerRound"), &B.OffersPerRound, 1, 8}, {TEXT("BRAWL.KillPoints"), &B.KillPoints, 1, 64},
+        {TEXT("BRAWL.AssistPoints"), &B.AssistPoints, 0, 64}, {TEXT("BRAWL.CrownKillPoints"), &B.CrownKillPoints, 1, 64},
+        {TEXT("BRAWL.FinalLeaderLives"), &B.FinalLeaderLives, 1, 16}, {TEXT("BRAWL.FinalLeaderSeats"), &B.FinalLeaderSeats, 0, 8},
+        {TEXT("BRAWL.FinalLives"), &B.FinalLives, 1, 16}, {TEXT("BRAWL.DefaultOpponents"), &B.DefaultOpponents, 0, 7}})
+    {
+        if (!F.SmallInt(Field.Key, *Field.Out, Field.Min, Field.Max)) { return false; }
+    }
+    return Check.Require(B.SpawnRingCm.ToDouble() < B.ArenaRadiusCm.ToDouble(), F.Path,
+            TEXT("the brawl spawn ring lies inside the arena"))
+        && Check.Require(B.FirstLevel + (B.Rounds - 1) * B.LevelsPerRound <= LDDemoProgression::MaxLevel, F.Path,
+            TEXT("the last brawl round's level is a level of the progression table"));
+}
+
 bool MatchLoopParameters(FFields& F, FLDDemoContentParameters& P, FCheck& Check)
 {
     FLDDemoObjectiveParameters& O = P.Objective;
@@ -1284,7 +1325,7 @@ bool Parameters(const FValue& Value, FLDDemoContentParameters& P, FCheck& Check)
         return false;
     }
     if (!Check.Require(P.VisionRange.IsValid(),F.Path,TEXT("vision height thresholds and radius scales must form a valid range"))) { return false; }
-    if (!PacingParameters(F, P, Check) || !EconomyParameters(F, P, Check) || !MatchLoopParameters(F, P, Check)
+    if (!PacingParameters(F, P, Check) || !EconomyParameters(F, P, Check) || !MatchLoopParameters(F, P, Check) || !BrawlParameters(F, P, Check)
         || !ChaseParameters(F, P, Check) || !FinalAIParameters(F, P, Check)) { return false; }
     FLDShowdownParameters Showdown;
     FString ShowdownError;

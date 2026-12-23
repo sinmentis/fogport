@@ -222,6 +222,8 @@ struct FLDOpponentPublicMatch
     // progress T at NowMs; #97 camp growth stages count T.
     FLDTimelineView Timeline;
     int64 FieldNowMs = 0;
+    // 淫人王 (FLDPublicMatchView::Brawl): the whole match is the fenced arena; the points follow the cards on their own.
+    bool bBrawl = false;
     LDProgression::EMatchStage BuildStage() const { return LDProgression::StageForPublic(Phase, Timeline); }
     // D26: the public point of the current airdrop while it is announced or on the ground; None otherwise.
     FName AirdropPOI;

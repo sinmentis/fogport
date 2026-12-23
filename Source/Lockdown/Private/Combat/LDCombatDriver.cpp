@@ -89,6 +89,13 @@ int64 ALDCombatDirector::NextDueMs(int64 NowMs) const
         // A cleared camp refreshes exactly at its integer deadline, not on the following boundary.
         if (Mode->Camps) { Consider(Mode->Camps->NextRefreshDueMs()); }
         if (Mode->IsVFXTestMode()) { return Due; }
+        // 淫人王: the rounds' boundaries and the deciding round's cap; none of the classic world's schedules run.
+        if (Mode->IsBrawl())
+        {
+            Consider(Mode->NextTimelineDueMs());
+            Consider(Mode->NextBrawlDueMs());
+            return Due;
+        }
         // #198: every rest step and field segment ends on an exact boundary.
         Consider(Mode->NextTimelineDueMs());
         Consider(Mode->NextShowdownDueMs());
@@ -204,6 +211,8 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
                     || !SyncParkedContenders(Permit,Error)
                     || !LD_TRACED(LDWorld_InitialCamps,Mode->Camps->SpawnPendingInitialCamps(Permit,Error))
                     || !Mode->AdvanceBodyUnstuck(Permit,Error)) { return false; }
+                // 淫人王: the arena has no camps, drops, markers or acts.
+                if (Mode->IsBrawl()) { return true; }
                 // #406: in a rest only the training camps' home returns advance.
                 if (Mode->IsRestPhase(Mode->GetMatchContext())) { return Mode->Camps->AdvanceRestTraining(Permit,Error); }
                 if (!Mode->IsFieldRunning()) { return true; }
@@ -218,13 +227,14 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
                 if (!Mode->Growth) { Error=TEXT("Transactions require the growth domain of this match."); return false; }
                 // #198: commands committed at a build deadline settle before the lock of the same boundary.
                 // The final pays only its spray rewards (and retries their owed points).
-                return (Mode->IsVFXTestMode()
+                return (Mode->IsVFXTestMode() || Mode->IsBrawl()
                         || (Mode->IsShowdown() ? Mode->SettleMintRewards(Permit,Error) && Mode->RetryFieldRewards(Permit,Error)
                             : Mode->ClaimAirdrop(Permit,Error) && Mode->ClaimRainDrop(Permit,Error) && Mode->ClaimRecoveryOrbs(Permit,Error)
                                 && Mode->ClaimFieldPacing(Permit,Error)
                                 && Mode->RetryFieldRewards(Permit,Error)))
                     && Mode->Growth->ProcessTransactions(Permit,Error)
-                    && Mode->LockTimelineBuild(Permit,Error);
+                    && Mode->LockTimelineBuild(Permit,Error)
+                    && (!Mode->IsBrawl() || Mode->GrowBrawlRound(Permit,Error));
             },Error);
         if (!bWorldRan
             || !Mode->ExecuteAuthorityPhase(*this,ELDCommitPhase::Capture,[&](const FLDGameplayWritePermit& Permit)

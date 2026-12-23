@@ -50,6 +50,9 @@ bool ALDGameMode::StartDemoMatch(ELDSessionReject& Reject, FString& Detail)
     }
 #endif
     LockedAISlots = LobbyAISlots;
+    // 淫人王: the room's choice holds for the whole match.
+    bBrawlMatch = bBrawlRoomSelected && !IsVFXTestMode();
+    Brawl.Reset();
     MatchPhase = ELDMatchPhase::Starting;
     FString Error;
     auto Abort = [&](ELDSessionReject Why)
@@ -103,6 +106,7 @@ bool ALDGameMode::StartDemoMatch(ELDSessionReject& Reject, FString& Detail)
             return Abort(ELDSessionReject::MissingDemoDefinition);
         }
     }
+    if (bBrawlMatch && !BeginBrawl(Error)) { return Abort(ELDSessionReject::MissingDemoDefinition); }
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDStart_SpawnAndRest);
         if (!ExecuteAuthorityPhase(*Combat, ELDCommitPhase::RespawnsAndWorld,
@@ -127,8 +131,8 @@ bool ALDGameMode::StartDemoMatch(ELDSessionReject& Reject, FString& Detail)
     bKillFeedDirty = true;
     bLobbyDirty = true;
     PublishMatchOutcome();
-    UE_LOG(LogLDMatch, Display, TEXT("LD_MATCH_STARTED generation=%u contenders=%d started_at_ms=%lld rest_ends_at_ms=%lld"),
-        MatchContext.Generation, RosterOrder.Num(), MatchStartedAtMs, Timeline.GetStepEndsAtMs());
+    UE_LOG(LogLDMatch, Display, TEXT("LD_MATCH_STARTED generation=%u contenders=%d started_at_ms=%lld rest_ends_at_ms=%lld mode=%s"),
+        MatchContext.Generation, RosterOrder.Num(), MatchStartedAtMs, Timeline.GetStepEndsAtMs(), bBrawlMatch ? TEXT("brawl") : TEXT("classic"));
     TRACE_BOOKMARK(TEXT("LD match %u started"), MatchContext.Generation);
     HeartbeatGate.Reset();
     LoggedAbilityCasts.Reset();

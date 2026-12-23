@@ -49,6 +49,13 @@ void ALDGameMode::InitGame(const FString& MapName,const FString& Options,FString
     }
     bDemoWorld=LDDemoEntry::IsWorldMap(GetWorld());
     if (IsVFXTestMode()) { PlayerControllerClass=ALDVFXPlayerController::StaticClass(); }
+    // 淫人王: a room created for the arena brawl (the start page's ?LDBrawl=1, or -LDBrawl on a headless host) starts its
+    // matches as brawls until the Host switches it back in the lobby.
+    else if (bDemoWorld && (UGameplayStatics::ParseOption(Options,TEXT("LDBrawl"))==TEXT("1") || FParse::Param(FCommandLine::Get(),TEXT("LDBrawl"))))
+    {
+        bBrawlRoomSelected=true;
+        UE_LOG(LogLDMatch,Display,TEXT("LD_ROOM_MODE brawl=1 source=%s"),FParse::Param(FCommandLine::Get(),TEXT("LDBrawl"))?TEXT("command_line"):TEXT("travel"));
+    }
     if (!bDemoWorld)
     {
         bEntryAccepted=true;

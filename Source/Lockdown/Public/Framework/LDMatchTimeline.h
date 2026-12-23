@@ -45,15 +45,23 @@ struct LOCKDOWN_API FLDTimelineView
     UPROPERTY() int64 CountdownPausedAtMs = 0;
     // Sorted ids of the humans that pressed ready in this build step; filled by GameMode, not the reducer.
     UPROPERTY() TArray<FGuid> ReadyContenders;
+    // The timed field segments of this match (FLDTimelineParameters::Segments): 3 in the classic match, BRAWL.Rounds - 1 in
+    // 淫人王. FieldSegment >= Segments is the final field; RestIndex == Segments the last rest.
+    UPROPERTY() uint8 Segments = 3;
 };
 
 struct LOCKDOWN_API FLDTimelineParameters
 {
-    // Number of timed field segments, each followed by a rest. The approved flow has exactly three; it is a rule of
-    // the outer structure, not a tunable.
+    // Number of timed field segments of the classic match, each followed by a rest. The approved classic flow has exactly
+    // three; it is a rule of the outer structure, not a tunable. Every system keyed on the classic segments (camps, pacing,
+    // markers, the three acts) reads this constant; the reducer itself reads Segments.
     static constexpr uint8 TimedSegments = 3;
-    // MATCH.FieldSegmentSec, one length per timed segment.
-    int64 FieldSegmentMs[TimedSegments] = {};
+    // 淫人王 runs up to six timed rounds before its deciding round (BRAWL.Rounds - 1).
+    static constexpr uint8 MaxTimedSegments = 6;
+    // The timed segments of this match: TimedSegments, or BRAWL.Rounds - 1 in 淫人王 (FromBrawl).
+    uint8 Segments = TimedSegments;
+    // MATCH.FieldSegmentSec (or BRAWL.RoundSec + OvertimeSec), one length per timed segment; the first Segments are used.
+    int64 FieldSegmentMs[MaxTimedSegments] = {};
     int64 OpeningBuildMs = 0;
     int64 BuildMs = 0;
     int64 ReturnMs = 0;
@@ -62,6 +70,8 @@ struct LOCKDOWN_API FLDTimelineParameters
     int64 SegmentEndT(uint8 Segment) const;
 
     static bool FromContent(const FLDDemoContentParameters& Content, FLDTimelineParameters& Out, FString& Error);
+    // 淫人王: BRAWL.Rounds - 1 timed rounds of RoundSec + OvertimeSec, every rest a PickSec pick window and an EntrySec entry.
+    static bool FromBrawl(const FLDDemoContentParameters& Content, FLDTimelineParameters& Out, FString& Error);
     bool Validate(FString& Error) const;
 };
 

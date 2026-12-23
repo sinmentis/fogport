@@ -8,6 +8,7 @@
 #include "Character/LDNativeMotionTypes.h"
 #include "Development/LDDemoContentDefinitions.h"
 #include "World/LDFieldPacing.h"
+#include "Framework/LDBrawl.h"
 #include "LDCaptureTypes.generated.h"
 
 // The final turf (App Spec §2.2). Empty: open with nobody spraying. Spraying: open, at least one contender sprays or
@@ -347,6 +348,8 @@ struct FLDPublicMatchView
     UPROPERTY() TArray<FLDLockerView> Lockers;
     // Every downed contender's respawn instant, in roster order.
     UPROPERTY() TArray<FLDRespawnView> Respawns;
+    // 淫人王: the round, the crown, every seat's score and the deciding round's lives (bActive false in the classic match).
+    UPROPERTY() FLDBrawlView Brawl;
 };
 
 UENUM()
@@ -459,6 +462,9 @@ struct FLDResultRow
     UPROPERTY() FLDResultCombat Combat;
     // Opening and R1–R3 include the following field segment. The last entry is the final field.
     UPROPERTY() TArray<FLDResultGrowthPhase> Growth;
+    // 淫人王: the final place (1 is the 淫人王, 0 in the classic match) and the score of the six timed rounds and the last.
+    UPROPERTY() uint8 BrawlPlace = 0;
+    UPROPERTY() int32 BrawlScore = 0;
 };
 
 // P3-E: how an emblem left a carrier's hands (击落: he died; 掏兜: a pickpocket stack knocked it down; Left: he left the room)
@@ -517,6 +523,8 @@ struct FLDResultView
     UPROPERTY() FVector WinnerAtCm = FVector::ZeroVector;
     // P3-E: the final's latest emblem waves, oldest first, at most LDCapture::MaxResultWaves (the narrative strip).
     UPROPERTY() TArray<FLDResultWaveSummary> Waves;
+    // 淫人王: the result ranks by FLDResultRow::BrawlPlace (the deciding round's elimination order).
+    UPROPERTY() bool bBrawl = false;
 };
 
 USTRUCT()

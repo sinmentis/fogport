@@ -3759,6 +3759,12 @@ bool DecideBuild(const FLDOpponentDecisionFrame& Frame, const FLDDemoContentSnap
             }
         }
     }
+    // 淫人王: the points follow the held cards on the authority and the arena has no shop; only the cards are the AI's.
+    if (Frame.Public.bBrawl)
+    {
+        Out = FLDOpponentBuildIntent();
+        return false;
+    }
     // #198 rest respec: points sitting outside the stats the AI spends on come back once; the points step re-spends them.
     if (LDProgression::CommandGate(ELDBuildCommandKind::Respec, Context) == ELDGrowthReason::None)
     {
@@ -6092,6 +6098,12 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
                 return Finish(EMode::Stopped, EReason::ProviderUnavailable);
             }
             ForgetTarget(State);
+            // 淫人王: the pick window stands on the arena ring; there is nowhere to walk to.
+            if (Frame.Public.bBrawl)
+            {
+                Out.Body = Halt(C);
+                return Finish(EMode::Choose, EReason::RestRoam);
+            }
             if (const FLDOpponentPOI* Camp = SelectCamp(C))
             {
                 Out.Body = ReachedPOI(C, Camp->Id) ? Halt(C) : MoveTo(C, *Camp);
@@ -6262,6 +6274,38 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
                 return Finish(EMode::Engage, EReason::EngageTarget);
             }
         }
+    }
+
+    // 淫人王: the fenced arena is the whole round; every body fights the best rival it can hurt and closes in on a protected
+    // one (or the centre) instead of standing still. There is nothing to recover at or run to.
+    if (Frame.Public.bBrawl)
+    {
+        EndVisit(State, false);
+        State.bRecovering = false;
+        State.RetreatPOI = State.PickupPOI = NAME_None;
+        State.bEscapingBoss = false;
+        const FLDOpponentUnit* Target = nullptr;
+        const FLDOpponentUnit* Closing = nullptr;
+        for (const auto* Enemy : C.Enemies)
+        {
+            if (Enemy->ContenderId == Self.ContenderId || HandleSuppressed(C, *Enemy)) { continue; }
+            if (Enemy->bProtected)
+            {
+                if (!Closing || C.Distance(Enemy->FootCm) < C.Distance(Closing->FootCm)) { Closing = Enemy; }
+                continue;
+            }
+            if (IsCurrentTarget(C, *Enemy)) { Target = Enemy; break; }
+            if (!Target || UnitBefore(C, *Enemy, *Target)) { Target = Enemy; }
+        }
+        if (Target)
+        {
+            Body(EngageBody(C, *Target));
+            return Finish(EMode::Engage, EReason::EngageTarget);
+        }
+        ForgetTarget(State);
+        const FVector Goal = Closing ? Closing->FootCm : C.Capture ? C.Capture->FootCm : Self.FootCm;
+        Body(C.Capture && C.Distance(Goal) > 250. ? WalkToTurfPoint(C, Goal) : Halt(C));
+        return Finish(EMode::Objective, EReason::ContestObjective);
     }
 
     // The turf opens only in the final (App Spec §2.2), where every decision plays for it: recovery has no place to go and a
