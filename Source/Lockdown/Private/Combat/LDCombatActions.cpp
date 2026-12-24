@@ -1912,8 +1912,9 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
                     const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
                     const int64 WhiffMs=LDCombatDuel::RecoverMs(Duel,Slot,0,false);
                     StartDuelRecovery(Body,Source,Action.Entry,0,false,Now);
-                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld"),
-                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs);
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld gap_cm=%.0f"),
+                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs,
+                        FVector::Dist2D(Foot,TargetFoot));
                 }
             }
             return true;
@@ -2220,21 +2221,13 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         // ResolveMs: when its last blow can have landed (the telemetry's judgement). PassMs: when it reaches the rival, from
         // which an E's recovery counts.
         int64 ResolveMs=0, PassMs=0;
+        const double GapCm=DuelGapCm(Body,Actor);
         double CastCm=0;
         FString RangeError;
         const double SpeedCm=LDCombatSourceRules::FlightSpeedCmPerSec(TargetDef,*ValuesDef);
         if ((TargetDef.Mode==ELDDemoTargetMode::DirectionProjectile || TargetDef.Mode==ELDDemoTargetMode::Unit) && SpeedCm>0.
             && CastRangeCm(Body,TargetDef,CastCm,RangeError))
         {
-            double GapCm=-1.;
-            for (const auto& Pair : Bodies)
-            {
-                const ALDCharacter* Rival=Pair.Key.Get();
-                if (!Rival || Pair.Value.bPendingDeath || Pair.Value.Victim.Kind!=ELDVictimKind::Contender
-                    || Pair.Value.Victim.EntityId==Body.Victim.EntityId) { continue; }
-                const double Cm=FVector::Dist2D(FootOf(Actor),FootOf(*Rival));
-                if (GapCm<0. || Cm<GapCm) { GapCm=Cm; }
-            }
             PassMs=LDCombatDuel::PassMs(GapCm,CastCm,SpeedCm);
             ResolveMs=LDCombatDuel::PassMs(-1.,CastCm,SpeedCm);
             // A flight that comes back may strike on its way home.
@@ -2251,7 +2244,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         const bool bLaid=LDCombatDuel::Lays(TargetDef.Mode,*ValuesDef);
         const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
         WatchDuelCast(Body,CastLedger,Action.Entry,Source.DefinitionId,TargetDef.Mode,Now,ResolveMs,
-            LDCombatDuel::RecoverMs(DuelRules(),Slot,PassMs,bLaid),bLaid);
+            LDCombatDuel::RecoverMs(DuelRules(),Slot,PassMs,bLaid),bLaid,GapCm);
         StartDuelRecovery(Body,Source,Action.Entry,PassMs,bLaid,Now);
     }
     // A ground or locked release may carry the line its tape or wall lies along (a drag from where it was pressed).

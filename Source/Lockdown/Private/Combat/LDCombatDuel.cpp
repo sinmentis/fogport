@@ -191,6 +191,35 @@ int64 ALDCombatDirector::DuelOpenUntil(const FLDBodyCombatState& Body, int64 Now
     return Until;
 }
 
+double ALDCombatDirector::DuelGapCm(const FLDBodyCombatState& Body, const ALDCharacter& Actor) const
+{
+    double Gap=-1.;
+    for (const TPair<TWeakObjectPtr<ALDCharacter>,FLDBodyCombatState>& Pair : Bodies)
+    {
+        const ALDCharacter* Rival=Pair.Key.Get();
+        if (!Rival || Pair.Value.bPendingDeath || Pair.Value.Victim.Kind!=ELDVictimKind::Contender
+            || Pair.Value.Victim.EntityId==Body.Victim.EntityId) { continue; }
+        const double Cm=FVector::Dist2D(FootOf(Actor),FootOf(*Rival));
+        if (Gap<0. || Cm<Gap) { Gap=Cm; }
+    }
+    return Gap;
+}
+
+double ALDCombatDirector::DuelReachCm(const FGuid& Entity) const
+{
+    const ALDGameMode* Mode=Core();
+    const FLDCombatEntityRecord* Record=FindRecord(Entity);
+    const FLDBodyCombatState* Body=FindEntityBody(Entity);
+    if (!Mode || !Record || !Body || Body->bPendingDeath) { return 0.; }
+    double Reach=LDCombatDuelDetail::Cm(Body->AttributeProjection.Final.AttackRangeCm);
+    for (const ELDCombatEntry Entry : {ELDCombatEntry::Q,ELDCombatEntry::W,ELDCombatEntry::E})
+    {
+        const FLDCombatEntryView View=EntryView(*Record,Body,Entry,Mode->GetAuthorityNowMs());
+        if (View.SourceKind==ELDCombatSourceKind::Learned) { Reach=FMath::Max(Reach,double(View.RangeCm)); }
+    }
+    return Reach;
+}
+
 void ALDCombatDirector::SlowDuelRecovery(FLDBodyCombatState& Body, int64 UntilMs, int64 NowMs)
 {
     const FLDBrawlCombat& Duel=DuelRules();
@@ -321,7 +350,8 @@ bool ALDCombatDirector::ShouldDuelStagger(const FLDBodyCombatState& Body, const 
 }
 
 void ALDCombatDirector::WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger,
-    ELDCombatEntry Entry, FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid)
+    ELDCombatEntry Entry, FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid,
+    double GapCm)
 {
     using namespace LDCombatDuelDetail;
     if (!Ledger || Body.Victim.Kind!=ELDVictimKind::Contender || SlotOf(Entry)==INDEX_NONE) { return; }
@@ -335,6 +365,7 @@ void ALDCombatDirector::WatchDuelCast(const FLDBodyCombatState& Body, const TSha
     Watch.JudgeAtMs=NowMs+FMath::Max<int64>(ResolveMs,0);
     Watch.RecoverMs=RecoverMs;
     Watch.bLaid=bLaid;
+    Watch.GapCm=GapCm;
 }
 
 bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
@@ -365,9 +396,9 @@ bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
         const TCHAR* Outcome=bStruck ? TEXT("hit") : Ledger && Ledger->bDuelParried ? TEXT("parried")
             : Ledger && Ledger->bDuelGuarded ? TEXT("dashed") : Watch.bLaid ? TEXT("laid") : TEXT("missed");
         const int64 LockMs=bStruck ? 0 : Watch.RecoverMs;
-        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=%s outcome=%s took_ms=%lld whiff_ms=%lld"),NowMs,
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=%s outcome=%s took_ms=%lld whiff_ms=%lld gap_cm=%.0f"),NowMs,
             *LDLog::Id(Watch.Caster.Victim.EntityId),*Watch.Active.ToString(),Watch.Slot,ModeName(Watch.Mode),Outcome,
-            NowMs-Watch.ReleasedAtMs,LockMs);
+            NowMs-Watch.ReleasedAtMs,LockMs,Watch.GapCm);
         DuelCasts.RemoveAtSwap(Index);
     }
     return true;

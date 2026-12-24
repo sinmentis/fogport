@@ -70,6 +70,9 @@ protected:
         int64 BallStartMs = 0;
         // When this live ball's rails drop; at once when the other two duels are done (0 outside a live ball).
         int64 RailDropAtMs = 0;
+        // Telemetry: how long in this ball neither duelist had the other in reach of anything it can do, and the last sample.
+        int64 NoReachMs = 0;
+        int64 ReachAtMs = 0;
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;

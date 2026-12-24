@@ -609,10 +609,10 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End
     Scorer = Awarded;
     State.LastEnd = uint8(End);
     State.LastScorerSide = Scorer == INDEX_NONE ? 255 : uint8(Scorer);
-    UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d"),
+    UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d no_reach_ms=%lld"),
         Table.Round(), Ring, Duel.Balls, LDBrawlBall::EndName(End), Now - State.BallStartMs,
         Scorer == INDEX_NONE ? TEXT("none") : *LDLog::Id(SeedId(Duel.Side[Scorer])), *LDLog::Id(SeedId(Duel.Side[0])),
-        *LDLog::Id(SeedId(Duel.Side[1])), Duel.KOs[0], Duel.KOs[1], Life[0], Life[1]);
+        *LDLog::Id(SeedId(Duel.Side[1])), Duel.KOs[0], Duel.KOs[1], Life[0], Life[1], State.NoReachMs);
     if (bDecided)
     {
         State.Ball = EBall::Done;
@@ -648,6 +648,8 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
         State.Ball = EBall::Live;
         State.BallStartMs = Now;
         State.RailDropAtMs = Now + Rules.RailDropMs;
+        State.NoReachMs = 0;
+        State.ReachAtMs = Now;
     }
     if (State.Ball != EBall::Live) { return true; }
     // A seat whose member left forfeits the ball.
@@ -655,6 +657,15 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
     for (int32 Side = 0; Side < 2; ++Side)
     {
         if (!IsMemberPresent(SeedId(Duel.Side[Side]))) { ScoreKnockout(Ring, Side, ELDBrawlFall::Left); }
+    }
+    if (Now >= State.ReachAtMs + 100)
+    {
+        FLDCombatBodyRef Body;
+        FVector Foot[2];
+        if (Combat && ReadLivingBody(SeedId(Duel.Side[0]), Body, Foot[0]) && ReadLivingBody(SeedId(Duel.Side[1]), Body, Foot[1])
+            && FVector::Dist2D(Foot[0], Foot[1]) > FMath::Max(Combat->DuelReachCm(SeedId(Duel.Side[0])), Combat->DuelReachCm(SeedId(Duel.Side[1]))))
+        { State.NoReachMs += Now - State.ReachAtMs; }
+        State.ReachAtMs = Now;
     }
     // The last duel still played hurries: whoever is done waits for this one.
     if (State.RailDropAtMs > Now && IsLastDuel(Ring))

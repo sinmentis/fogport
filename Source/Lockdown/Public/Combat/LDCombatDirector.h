@@ -1545,6 +1545,8 @@ public:
     int64 DuelActLockUntil(const FGuid& Entity) const;
     // Until when this body stands open after an E or a parry that caught nothing (0: it does not): what observers are shown.
     static int64 DuelOpenUntil(const FLDBodyCombatState& Body, int64 NowMs);
+    // The longest reach among this body's learned Q/W/E and its basic (telemetry: is anybody able to do anything here).
+    double DuelReachCm(const FGuid& Entity) const;
     // Whether a push, a pull or a knockback moves this body now (a ring-out's record tells it from walking out).
     bool IsForcedPushed(const FLDCombatBodyRef& Ref, int64 NowMs) const;
     // The share of its momentum cost a locked miss pays (rounded up); the receipt text reads it (CB-04).
@@ -2899,10 +2901,14 @@ private:
         // The recovery the release started, whether it only laid something, and a strike of another ledger of the same skill.
         int64 RecoverMs=0;
         bool bLaid=false, bStruck=false;
+        // The rival's distance at the release (-1: nobody).
+        double GapCm=-1.;
     };
     TArray<FDuelCastWatch> DuelCasts;
     void WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger, ELDCombatEntry Entry,
-        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid);
+        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid, double GapCm);
+    // The distance to the nearest other living contender (-1: none).
+    double DuelGapCm(const FLDBodyCombatState& Body, const ALDCharacter& Actor) const;
     // The recovery a damaging Q/W/E release starts, its slow, and the strike that ends it (LDCombatDuel::RecoverMs).
     void StartDuelRecovery(FLDBodyCombatState& Body, const FLDCombatSourceRef& Exit, ELDCombatEntry Entry, int64 PassMs, bool bLaid,
         int64 NowMs);
