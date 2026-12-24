@@ -15,6 +15,8 @@
 #include "Framework/LDGameMode.h"
 #include "Framework/LDGameInstance.h"
 #include "Framework/LDDemoEntry.h"
+#include "Framework/LDRuleset.h"
+#include "Character/LDBrawlStage.h"
 #include "Framework/LDPlaytestTrace.h"
 #include "Character/LDCharacter.h"
 #include "Character/LDImpactFx.h"
@@ -36,6 +38,7 @@
 #include "UI/LDUIRoot.h"
 #include "UI/LDControlSettings.h"
 #include "Vision/LDWorldViewRelay.h"
+#include "Animation/AnimSequence.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -230,6 +233,8 @@ void ALDPlayerController::PresentBodyHitFx(ELDObservedBodyHitFx Kind, const FVec
             if (Look.Pack != LDSliceVfx::EPack::Count && Look.PackScale > 0.f) { Effects->PlayPack(Look.Pack, At, Look.PackScale); }
         }
         LDAudioFeel::CardFx(*this, uint8(Kind), Centre, Step);
+        // 淫人王: a caught blow is the duel's turning point, so it holds both bodies, flashes and says so.
+        if (ULDBrawlStage* Stage = Kind == ELDObservedBodyHitFx::CardParry ? ULDBrawlStage::Get(GetWorld()) : nullptr) { Stage->NoteParry(Body, Centre, OwnLife != 0); }
         return;
     }
     if (Kind == ELDObservedBodyHitFx::SkillProjectileImpact)
@@ -518,6 +523,8 @@ void ALDPlayerController::UpdateDownedView(float DeltaSeconds)
     const bool bInMatch=!IsFrontend() && Public && OwnerState.Match!=0 && Public->PublicMatch.Generation==OwnerState.Match
         && Public->PublicMatch.Phase!=ELDMatchPhase::Results;
     const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead;
+    // 淫人王 has no wait to come back from: the picture keeps its colour and never sweeps (ULDBrawlStage).
+    if (LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl) { return; }
     // Only the accepted owner state's Dead -> Alive stands the body up again: the sweep and the camera drop start here.
     if (RespawnView.Observe(bInMatch ? OwnerState.Match : 0u, bDown, bInMatch && OwnerState.LifePhase==ELDLifePhase::Alive, FPlatformTime::Seconds()))
     { SweepGrey=DownedMix; }
@@ -616,7 +623,7 @@ void ALDPlayerController::UpdateMusic()
     if (!AudioOutput) { return; }
     FLDMusicInput Input;
     Input.bFrontend = IsFrontend();
-    if (const auto* Public = GetWorld()->GetGameState<ALDGameState>()) { Input.Public = &Public->PublicMatch; }
+    if (const auto* Public = GetWorld()->GetGameState<ALDGameState>()) { Input.Public = &Public->PublicMatch; Input.EndedAtMs = Public->MatchResult.EndedAtMs; }
     Input.bClock = ReadDemoAuthorityTimeMs(Input.NowMs);
     if (const ALDWorldViewRelay* Relay = LocalView()) { Input.BossMusic = &Relay->ReadBossMusic(); }
     if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld())) { Input.Brawl = &Board->GetView(); }
@@ -646,7 +653,12 @@ void ALDPlayerController::SetDevArtCaptureCamera(ACameraActor* Camera)
 
 bool ALDPlayerController::UpdateWinnerCamera(float DeltaSeconds)
 {
-    const FLDResultView* Moment=ActiveWinnerMoment();
+    // 淫人王 stays on its dancing champion for the whole results page, not only for the moment.
+    const bool bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+    const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
+    const FLDResultView* Moment=!bBrawl?ActiveWinnerMoment():Public && Public->PublicMatch.Phase==ELDMatchPhase::Results
+        && Public->PublicMatch.Generation!=0 && Public->PublicMatch.Generation==OwnerState.Match && Public->MatchResult.ResultId.IsValid()
+        && Public->MatchResult.ResultId==Public->PublicMatch.ResultId?&Public->MatchResult:nullptr;
     // Without a champion (无人获胜) the moment is only its banner; the camera stays where it was.
     if (!Moment || !Moment->Winner.IsValid() || Moment->WinnerAtCm.IsZero())
     {
@@ -676,6 +688,22 @@ bool ALDPlayerController::UpdateWinnerCamera(float DeltaSeconds)
     }
     // A short push: from the last pose to the champion at the closest zoom, easing in and out over the first 1.2 s.
     WinnerCameraAge+=FMath::Max(0.f,DeltaSeconds);
+    if (bBrawl)
+    {
+        WinnerCamera->SetActorTransform(LDBrawlShow::CrownPose(Moment->WinnerAtCm,WinnerCameraAge));
+        if (GetViewTarget()!=WinnerCamera) { SetViewTarget(WinnerCamera); }
+        ShowWinnerBody(*Moment);
+        ALDCharacter* Own=IsValid(WinnerBody)?nullptr:Cast<ALDCharacter>(GetPawn());
+        ULDHumanoidVisualComponent* Visual=IsValid(WinnerBody)?WinnerBody->FindComponentByClass<ULDHumanoidVisualComponent>():Own?Own->Body.Get():nullptr;
+        // The champion faces the camera (south) and dances.
+        if (Own) { Own->SetFacing(90.f); }
+        if (UAnimSequence* Dance=ULDBrawlStage::DanceClip(); Visual && Dance && Dance->GetPlayLength()>0.f)
+        {
+            Visual->HoldPose(Dance,FMath::Fmod(WinnerCameraAge,Dance->GetPlayLength()),true);
+            if (!Own) { Visual->Animate(FVector::ZeroVector,DeltaSeconds); }
+        }
+        return true;
+    }
     const float Alpha=FMath::InterpEaseInOut(0.f,1.f,FMath::Clamp(WinnerCameraAge/1.2f,0.f,1.f),2.f);
     const float HalfHeight=GetDefault<ALDCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
     const FTransform To=ALDCharacter::DefaultArmCameraPose(Moment->WinnerAtCm+FVector(0,0,HalfHeight),LDCamera::MinArmLength);

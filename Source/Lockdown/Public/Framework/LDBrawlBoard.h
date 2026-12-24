@@ -88,6 +88,10 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     void Publish(FLDBrawlBoardView&& View);
     const FLDBrawlBoardView& GetView() const { return View; }
+    // A contender went down: its seat look, the floor under it, its facing and the ground direction of the blow (zero when
+    // there was none). Presentation only (ULDBrawlStage::NoteFall); the score comes with the view.
+    UFUNCTION(NetMulticast, Reliable)
+    void MulticastFall(uint8 Seat, FVector_NetQuantize FloorCm, float YawDeg, FVector_NetQuantizeNormal Away);
     // The board of World, or null (not a brawl world, or not replicated yet).
     static const ALDBrawlBoard* Find(const UWorld* World);
 private:

@@ -1,5 +1,8 @@
 #include "Navigation/LDNavigationComponent.h"
 #include "World/LDBreakableProp.h"
+#include "Character/LDBrawlStage.h"
+#include "Framework/LDRuleset.h"
+#include "UI/LDBroadcastStyle.h"
 #include "Core/LDLog.h"
 #include "Combat/LDCombatPreInput.h"
 #include "UI/LDCursor.h"
@@ -1564,6 +1567,7 @@ void ULDNavigationComponent::UpdateOutlines(const ALDPlayerController& PC, float
         Each.Body=Body;
         if (!Body || !Each.Track.IsShown()) { Outlined.RemoveAt(Index); }
     }
+    const bool bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
     for (FOutlined& Each : Outlined)
     {
         const ULDHumanoidVisualComponent* Body=Each.Body.Get();
@@ -1589,12 +1593,24 @@ void ULDNavigationComponent::UpdateOutlines(const ALDPlayerController& PC, float
             Each.Paint=Free;
         }
         UMaterialInstanceDynamic* Paint=OutlinePaints[Each.Paint];
-        const LDBodyOutline::FLook Look=LDBodyOutline::LookOf(Each.Track,Now);
+        LDBodyOutline::FLook Look=LDBodyOutline::LookOf(Each.Track,Now);
+        float LineShare=1.f;
+        if (bBrawl)
+        {
+            // 淫人王: the one opponent is almost always the target, so a line in the seat's own ink names it and the body keeps
+            // its colours (no red fill).
+            const float White=Each.Track.Blink(Now);
+            const uint8 Seat=Body->PaletteSlot();
+            const FLinearColor Ink=LDBroadcast::SeatInk(Seat==MAX_uint8?0:Seat);
+            Look.Glow=FMath::Lerp(FLinearColor(Ink.R*2.2f,Ink.G*2.2f,Ink.B*2.2f,1.f),FLinearColor(3.f,3.f,3.f,1.f),White);
+            Look.Fill=0.f;
+            LineShare=2.f/LDBodyOutline::LinePx;
+        }
         Paint->SetVectorParameterValue(LDHitVfx::GlowParameter,Look.Glow);
         Paint->SetScalarParameterValue(LDHitVfx::FadeParameter,Look.Line);
         Paint->SetScalarParameterValue(LDHitVfx::FillParameter,Look.Fill);
         Paint->SetScalarParameterValue(LDHitVfx::OutlineWidthParameter,
-            float(LDBodyOutline::WidthCm(FVector::Dist(Eye,Body->GetComponentLocation()),Fov,Width)));
+            LineShare*float(LDBodyOutline::WidthCm(FVector::Dist(Eye,Body->GetComponentLocation()),Fov,Width)));
         Body->WearOutline(Paint);
     }
 }
@@ -1614,6 +1630,17 @@ void ULDNavigationComponent::UpdateLocalCamera(float Delta)
     UpdateDeathGlide(*PC,DeathView!=nullptr);
     if (!Body && !DeathView) { return; }
     if (Body && !bCameraInitialized) { CameraCentre=Body->GetActorLocation(); bCameraInitialized=bCameraCentreKnown=true; }
+    // 淫人王 frames the fight itself: both bodies and the ring, never a panned or followed point.
+    ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld());
+    if (FVector Framed; Stage && Stage->Frame(*PC,Body,Delta,Framed))
+    {
+        CameraFollow.Reset();
+        CameraCentre=Framed;
+        if (Body) { Body->CameraArm->SetWorldLocation(CameraCentre); return; }
+        const float Zoom=PC->Controls?PC->Controls->Zoom:GetDefault<ALDCharacter>()->CameraArm->TargetArmLength;
+        DeathView->SetActorTransform(ALDCharacter::DefaultArmCameraPose(CameraCentre,Zoom*Stage->ArmFactor()));
+        return;
+    }
     if (PC->CanCameraCommand())
     {
         FVector2D Axis=PC->CameraPanAxis();

@@ -1,4 +1,5 @@
 #include "Character/LDCharacter.h"
+#include "Character/LDBrawlStage.h"
 #include "Core/LDLog.h"
 #include "Character/LDCameraMotion.h"
 #include "Character/LDCameraSettings.h"
@@ -461,8 +462,11 @@ void ALDCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     float ArmLength=CameraArm->TargetArmLength*LDCameraMotion::KillArmFactor(PushAge,PushShare);
     const auto* PC=Cast<ALDPlayerController>(GetController());
     if (PC && PC->Navigation) { ArmLength*=PC->Navigation->DeliveryArm(); }
+    const ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld());
+    if (Stage && PC) { ArmLength*=Stage->ArmFactor(); }
     // 复活回场: the confirmed respawn drops the camera in from higher up, arriving along the view; off without camera motion.
-    const double RespawnAge=PC && PC->Controls && PC->Controls->bCameraShake ? PC->RespawnViewAge() : -1.;
+    // 淫人王 stands both bodies up for every ball: its picture cuts to the entries instead.
+    const double RespawnAge=!Stage && PC && PC->Controls && PC->Controls->bCameraShake ? PC->RespawnViewAge() : -1.;
     const float RespawnStrength=PC && PC->Controls && PC->Controls->bReduceCombatEffects ? .45f : 1.f;
     if (RespawnAge>=0.) { ArmLength*=LDCameraMotion::RespawnArmFactor(RespawnAge,RespawnStrength); }
     // 进场片花: the field settles in as the bumper opens on it; off without camera motion.

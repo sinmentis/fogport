@@ -47,6 +47,7 @@ public:
     virtual bool ModeIsolationGroup(const FGuid& Contender, FGuid& OutGroup) const override;
     virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) override;
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) override;
+    virtual bool PresentModeFall(uint8 Seat, const FVector& FloorCm, float YawDeg, const FVector& Away) override;
     virtual int64 NextModeDueMs() const override;
     virtual void FillModeResult(FLDResultView& View) const override;
     // Transactions: the pick window's end picks and installs what is still open (AutoPickBrawl) before the fight closes the build.

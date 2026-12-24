@@ -2024,7 +2024,7 @@ bool ULDHumanoidVisualComponent::IsFallen() const
 float ULDHumanoidVisualComponent::LieSeconds() const
 {
     const FLDArtAnimation* Dying = Art ? Art->Find(ELDArtAnim::Death) : nullptr;
-    return Dying && Dying->PlayRate > 0.f ? LDHumanoidVisualDetail::LengthOf(Dying) / Dying->PlayRate : 0.f;
+    return ExtraLieSeconds + (Dying && Dying->PlayRate > 0.f ? LDHumanoidVisualDetail::LengthOf(Dying) / Dying->PlayRate : 0.f);
 }
 
 void ULDHumanoidVisualComponent::SetFlash(const FLinearColor& Emissive)
@@ -2147,6 +2147,7 @@ void ULDHumanoidVisualComponent::PlayClip(bool bFalling, float Speed)
 void ULDHumanoidVisualComponent::Animate(const FVector& Velocity, float Delta)
 {
     using namespace LDHumanoidVisualDetail;
+    if (FreezeLeft > 0.f && Delta > 0.f) { FreezeLeft -= Delta; Delta = 0.f; }
     Clock += FMath::Max(Delta, 0.f);
     PickingFrame = MAX_uint64;
     if (!Art) { HideCarried(); return; }

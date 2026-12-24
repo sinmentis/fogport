@@ -304,6 +304,14 @@ bool FLDBrawlMusicTest::RunTest(const FString&)
     TestTrue(TEXT("The crown is silent"), LDAudio::SelectMusic(Input).bDecided && LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
     Public.Phase = ELDMatchPhase::Results;
     TestTrue(TEXT("Results keep the classic silence"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
+    Input.bClock = true;
+    Input.EndedAtMs = 100000;
+    Input.NowMs = Input.EndedAtMs + LDAudio::BrawlCrownAloneMs - 1;
+    TestTrue(TEXT("The crown's sting stands alone"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
+    ++Input.NowMs;
+    TestTrue(TEXT("Then the menu loop comes in under the results"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::Menu);
+    Input.Brawl = nullptr;
+    TestTrue(TEXT("Classic results stay silent"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
     return true;
 }
 

@@ -1121,6 +1121,9 @@ private:
     };
     static constexpr int32 PersonalLaneRows=4;
     TArray<FPersonalNotice> PersonalNotices;
+    // 淫人王: the refusal thud sounds at most once in this many seconds.
+    static constexpr double BrawlThudGapSeconds=1.5;
+    double BrawlThudAt=-10.;
     // In combat (LDHUD::LaneInCombat) the lines that wait for the calm (LDHUD::NoticeWaitsForCalm), told when it comes: the
     // gains merged into one line, each hint on its own.
     struct FCalmNotice

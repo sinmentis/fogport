@@ -59,7 +59,7 @@ void FLDAudioCueTracker::ObservePublic(const FLDAudioFrame& Frame, TArray<ELDAud
                 && Notice.CreatureName == TEXT("leader_bounty");
         }
         KillSerial = Newest;
-        if (bFresh) { LDAudio::AddUnique(Out, ELDAudioCue::KillNotice); }
+        if (bFresh && !Frame.bBrawl) { LDAudio::AddUnique(Out, ELDAudioCue::KillNotice); }
         if (bAssist) { LDAudio::AddUnique(Out, ELDAudioCue::SelfAssist); }
         if (bBounty) { LDAudio::AddUnique(Out, ELDAudioCue::BountyClaim); }
     }
@@ -73,6 +73,7 @@ void FLDAudioCueTracker::ObservePublic(const FLDAudioFrame& Frame, TArray<ELDAud
         if (bHasWinner && !Frame.Self.IsValid()) { return; }
         ResultId = Result->ResultId;
         if (Frame.bClock && Frame.NowMs - Result->EndedAtMs > ResultFreshMs) { return; }
+        if (Frame.bBrawl) { return; }
         LDAudio::AddUnique(Out, !bHasWinner ? ELDAudioCue::MatchEndedNoWinner
             : Result->Winner == Frame.Self ? ELDAudioCue::MatchVictory : ELDAudioCue::MatchDefeat);
     }
@@ -317,7 +318,7 @@ void FLDAudioCueTracker::ObserveOwn(const FLDAudioFrame& Frame, TArray<ELDAudioC
     else if (Frame.OwnLife >= LifeNumber)
     {
         // The own death has no sound of its own (KillNotice); a new life coming back does.
-        if (Frame.OwnLife > LifeNumber && Frame.OwnLifePhase == ELDLifePhase::Alive)
+        if (Frame.OwnLife > LifeNumber && Frame.OwnLifePhase == ELDLifePhase::Alive && !Frame.bBrawl)
         { LDAudio::AddUnique(Out, ELDAudioCue::SelfRespawn); }
         LifeNumber = Frame.OwnLife;
     }

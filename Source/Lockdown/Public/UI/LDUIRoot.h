@@ -351,6 +351,16 @@ private:
     int64 BrawlPreviewStartMs=-1;
     FLDBrawlBoardView BrawlPreview;
     double BrawlSignOnAt=-1.;
+    double BrawlEnterAt=-1.;
+    // The results page opened (local seconds; negative: not yet); the build shown beside the champion.
+    double BrawlResultsAt=-1.;
+    // The pick page opens by itself once a round after the reveal and closes when nothing is left to pick or the window ends.
+    int32 BrawlPickRound=INDEX_NONE;
+    uint32 BrawlPickMatch=0;
+    double BrawlPickEmptySince=-1.;
+    void TickBrawlPick(const ALDPlayerController& PC,double Now);
+    // A knockout's sting waits until the blow itself has been heard.
+    TArray<TPair<double,ELDAudioCue>> BrawlLateCues;
     UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
     UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;

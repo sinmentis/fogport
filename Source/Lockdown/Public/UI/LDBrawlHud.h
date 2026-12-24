@@ -39,6 +39,12 @@ namespace LDBrawlHud
         int32 Wins = 0, Draws = 0, Losses = 0, NetKOs = 0, Rank = 0;
         // Knockouts in the current duel.
         int32 KOs = 0;
+        // The opponent's row and knockouts in it, and the ring (0 in the placement round: the championship).
+        int32 FoeRow = INDEX_NONE;
+        int32 FoeKOs = 0;
+        int32 Ring = INDEX_NONE;
+        // The rank this round was paired by (FInputs::PairedRanks): the settle rolls each row from it to Rank.
+        int32 WasRank = 0;
         // Remaining life 0..1 of its body; negative when it has none in sight.
         float Life = -1.f;
         bool bSelf = false;
@@ -110,6 +116,11 @@ namespace LDBrawlHud
         // Where the classic action strip's rightmost slot stands, in the HUD's full-screen space (invalid when unknown): the F
         // slot sits above it.
         FBox2D ParryAnchor = FBox2D(ForceInit);
+        // The word over a caught parry (ULDBrawlStage::ReadParryWord), on this layer; negative age: none.
+        FVector2D ParryWordAt = FVector2D::ZeroVector;
+        float ParryWordAge = -1.f;
+        // Seconds since the results page opened after the crown; negative while the crown has the screen.
+        double ResultsAge = -1.;
     };
 
     struct FInputs
@@ -143,6 +154,8 @@ namespace LDBrawlHud
     LOCKDOWN_API FString Ruling(const FModel& Model, int32 Side);
     // The standings table's box on a layer of this size; the settle's skip button stands under it.
     LOCKDOWN_API FBox2D TableBox(int32 Rows, const FVector2D& Size);
+    // The results page's table beside the champion, on a layer of this size.
+    LOCKDOWN_API FBox2D ResultsBox(int32 Rows, const FVector2D& Size);
     // A record as 胜负 ("2胜1负"), with 平 between them once there is a draw ("1胜1平0负").
     LOCKDOWN_API FString Record(const FSide& Side);
     // The figure of a countdown: whole seconds rounded up.

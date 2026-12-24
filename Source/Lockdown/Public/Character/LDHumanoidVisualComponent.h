@@ -143,6 +143,11 @@ public:
     void PlayAppear();
     // Plays the death clip, then sinks and shrinks away; markers and actions stop. IsFallen once it has vanished.
     void PlayFall();
+    // The fallen body lies Seconds longer than its death clip before it sinks away (淫人王; 0 elsewhere).
+    void LieLonger(float Seconds) { ExtraLieSeconds = FMath::Max(0.f, Seconds); }
+    // The shown pose stands still for Seconds and then goes on from there (淫人王's knockout and parry holds). Presentation
+    // only: movement, input and authority time never pause.
+    void FreezePose(float Seconds) { FreezeLeft = FMath::Clamp(FMath::Max(FreezeLeft, Seconds), 0.f, .3f); }
     bool IsFallen() const;
     bool CanShowImpact() const;
     struct FGroundWindup
@@ -192,6 +197,8 @@ private:
     // Shows the clip of the current state: dying, an action, the respawn, running or standing.
     void PlayClip(bool bFalling, float Speed);
     // Places each shown marker's near-black twin behind it on the local view ray.
+    float ExtraLieSeconds = 0.f;
+    float FreezeLeft = 0.f;
     // Seconds the death clip takes to lie down; zero without one.
     float LieSeconds() const;
     // The current action's age for its pose and effects, held back by a hit confirmation's stop or a predicted hold.

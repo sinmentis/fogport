@@ -105,6 +105,9 @@ FLDMusicRequest LDAudio::SelectMusic(const FLDMusicInput& Input)
         default: return Decide(ELDMusicTrack::Menu);
         }
     }
+    if (Input.Brawl && Public->Phase == ELDMatchPhase::Results && Input.bClock && Input.EndedAtMs > 0
+        && Input.NowMs - Input.EndedAtMs >= BrawlCrownAloneMs)
+    { return Decide(ELDMusicTrack::Menu); }
     const FLDTimelineView& Timeline = Public->Timeline;
     // A stage's track, joined at the time since the stage started (StartedAtMs, 0 = unknown), silent from the fade before
     // its scheduled end (EndsAtMs, 0 or MAX_int64 = none).

@@ -342,6 +342,13 @@ void ALDBrawlGameMode::NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid&
         *LDLog::Id(Killer));
 }
 
+bool ALDBrawlGameMode::PresentModeFall(uint8 Seat, const FVector& FloorCm, float YawDeg, const FVector& Away)
+{
+    if (!Board) { return false; }
+    Board->MulticastFall(Seat, FloorCm, YawDeg, Away);
+    return true;
+}
+
 bool ALDBrawlGameMode::ScoreKnockout(int32 Ring, int32 Side, ELDBrawlFall Reason)
 {
     if (Stage != EStage::Fight || !RingStates.IsValidIndex(Ring) || (Side != 0 && Side != 1) || Reason == ELDBrawlFall::None) { return false; }

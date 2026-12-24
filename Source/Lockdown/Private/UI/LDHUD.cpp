@@ -3091,6 +3091,13 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     const bool bCampLevel=CampPay&&CampRewardMotes>0;
     for(const LDWorldFeedback::FEvent& Event:BodyEvents)
     {
+        // 淫人王 stages its own knockout (ULDBrawlStage, LDBrawlHud): no K.O. plate, kill sound or kill points beside it.
+        if(Event.Kind==LDWorldFeedback::EKind::Kill&&bBrawlWorld)
+        {
+            // The knockout clears the lane of the fight's refusals.
+            PersonalNotices.RemoveAll([](const FPersonalNotice& Shown){return Shown.Tone==ENoticeTone::Reject;});
+            continue;
+        }
         if(Event.Kind==LDWorldFeedback::EKind::Kill)
         {
             // Layer ①: the K.O. waits its turn for the centre (PendingKillSeats, pumped after the stage card below). The
@@ -3852,7 +3859,8 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
         if(StripPaint.Seat==INDEX_NONE){StripPaint.Seat=Body->PresentationKey;}
     }
     // Plain alive needs no line; protection, death and the other phases keep theirs.
-    const bool bPlainAlive=bAlive&&(O.ProtectedUntilMs<=0||(bClock&&O.ProtectedUntilMs<=NowMs));
+    // 淫人王 protects both sides before every ball: its countdown already says so.
+    const bool bPlainAlive=bAlive&&(bBrawlWorld||O.ProtectedUntilMs<=0||(bClock&&O.ProtectedUntilMs<=NowMs));
     HudSetText(LifeText,LDHUD::LifeStatus(O,bClock,NowMs));HudSetShown(LifeText,!bPlainAlive&&!Death.bVisible,ESlateVisibility::HitTestInvisible);
     // The protection countdown shows tenths.
     bReadModelLive|=DevLive(__LINE__,!bPlainAlive);
@@ -5158,6 +5166,12 @@ void ULDHUD::ShowSkillRefusal(const FLDCombatActionReceipt& Receipt,int32 Index,
     Action.RejectedAt=Now;
     if(LDHUD::ShouldShakeSlotOnRefusal(Receipt.Reject)){Action.ShakeAt=Now;Action.ShakeSeconds=LDHUD::SlotRefusalShakeSeconds;}
     if(Receipt.Reject==ELDCombatReject::MomentumShort){Action.GapShakeAt=Now;}
+    if(LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl)
+    {
+        // 淫人王 shows one refusal at a time; short momentum is told by the bar alone.
+        PersonalNotices.RemoveAll([](const FPersonalNotice& Shown){return Shown.Tone==ENoticeTone::Reject;});
+        if(Receipt.Reject==ELDCombatReject::MomentumShort){return;}
+    }
     PushNotice(Reason,ENoticeTone::Reject,Key);
 }
 
@@ -5770,6 +5784,7 @@ void ULDHUD::ObserveAudio(ALDPlayerController& PC,const ALDGameState& Public)
     Frame.Self=O.ContenderId;Frame.OwnMatch=O.Match;Frame.OwnLife=O.Life;Frame.OwnLifePhase=O.LifePhase;
     Frame.OwnCombat=&PC.CombatView;Frame.OwnProgression=PC.ReadOwnProgression();
     Frame.bClock=PC.ReadDemoAuthorityTimeMs(Frame.NowMs);Frame.LocalSeconds=GetWorld()->GetRealTimeSeconds();
+    Frame.bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
     TArray<ELDAudioCue> Cues;
     TArray<ELDAudioCue> Refusals;
     AudioCues.Observe(Frame,Cues);
@@ -5788,7 +5803,7 @@ void ULDHUD::ObserveAudio(ALDPlayerController& PC,const ALDGameState& Public)
         }
     }
     PlayAudioCues(Cues);
-    if(!Refusals.IsEmpty()){LDAudioFeel::RefusalThud(*this);}
+    if(!Refusals.IsEmpty()&&(!Frame.bBrawl||Frame.LocalSeconds-BrawlThudAt>=BrawlThudGapSeconds)){BrawlThudAt=Frame.LocalSeconds;LDAudioFeel::RefusalThud(*this);}
     ObserveNext(PC);
 }
 void ULDHUD::PlayAudioCues(const TArray<ELDAudioCue>& Cues)
@@ -6053,7 +6068,9 @@ void ULDHUD::RefreshResult(ALDPlayerController& PC,const ALDGameState& Public)
     // Without the frozen result there is nothing to show yet: no zero-filled page.
     HudSetShown(ResultSyncText,!bReady,ESlateVisibility::HitTestInvisible);
     HudSetShown(ResultSyncPage,!bReady,ESlateVisibility::HitTestInvisible);
-    HudSetShown(ResultReport,bReady,ESlateVisibility::Visible);
+    // 淫人王 paints its own crown and results over the ring (LDBrawlHud): only this page's buttons stay.
+    const bool bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+    HudSetShown(ResultReport,bReady&&!bBrawl,ESlateVisibility::Visible);
     bResultTicking=false;
     const double Now=GetWorld()?GetWorld()->GetRealTimeSeconds():0.;
     // The winner moment shows the world under its banner; the page's own ink returns when it ends (or Esc skips it).
@@ -6061,9 +6078,10 @@ void ULDHUD::RefreshResult(ALDPlayerController& PC,const ALDGameState& Public)
     if(bMoment!=bMomentShown)
     {
         bMomentShown=bMoment;
-        ResultPanel->SetBrushColor(bMoment?FLinearColor::Transparent:LDBroadcast::Ink);
+        ResultPanel->SetBrushColor(bMoment||bBrawl?FLinearColor::Transparent:LDBroadcast::Ink);
         if(bReady){ResultShownAt=Now;}
     }
+    if(bBrawl){ResultPanel->SetBrushColor(FLinearColor::Transparent);}
     HudSetShown(ResultActionsBox,bReady&&!bMoment,ESlateVisibility::Visible);
     if(!bReady){ShownResultId.Invalidate();ShownResultSerial=0;ResultShownAt=-1.;if(ResultReport){ResultReport->SetMoment(-1.f);}return;}
     if(ShownResultId!=Result.ResultId||ShownResultSerial!=Result.ResultSerial)
@@ -6072,7 +6090,7 @@ void ULDHUD::RefreshResult(ALDPlayerController& PC,const ALDGameState& Public)
         ResultShownAt=Now;
     }
     // The own damage summary arrives on the owner channel apart from the public result; the report rebuilds only on a change.
-    if(ResultReport){ResultReport->Present(Result,PC.OwnerState.ContenderId,PC.DamageSummary,DisplayDefinitions(),DisplayContent.Get());}
+    if(ResultReport&&!bBrawl){ResultReport->Present(Result,PC.OwnerState.ContenderId,PC.DamageSummary,DisplayDefinitions(),DisplayContent.Get());}
     if(bMoment)
     {
         if(ResultReport){ResultReport->SetMoment(float(FMath::Max(0.,Now-ResultShownAt)));}

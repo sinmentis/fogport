@@ -20,7 +20,14 @@ struct FLDMusicInput
     const FLDBossMusicView* BossMusic = nullptr;
     // 淫人王: the brawl world's replicated board (ALDBrawlBoard); null in every other world, which keeps the classic rules.
     const FLDBrawlBoardView* Brawl = nullptr;
+    // When the match of the results page ended (server ms, 0 unknown).
+    int64 EndedAtMs = 0;
 };
+namespace LDAudio
+{
+    // 淫人王's results: the crown's own sting stands alone this long, then the menu loop fades in under the page.
+    inline constexpr int64 BrawlCrownAloneMs = 6500;
+}
 
 struct FLDMusicRequest
 {
