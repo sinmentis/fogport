@@ -335,6 +335,15 @@ private:
     UPROPERTY() TObjectPtr<UWidget> BrawlLayer;
     UPROPERTY() TObjectPtr<USizeBox> BrawlFoeBuild;
     uint32 BrawlFoeBuildKey=0;
+    // The settle's skip (button and key) and whether this settle's skip was already sent.
+    UPROPERTY() TObjectPtr<UWidget> BrawlSkipBox;
+    UPROPERTY() TObjectPtr<ULDCommandButton> BrawlSkipButton;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlSkipCaption;
+    bool bBrawlSkipSent=false;
+    bool bBrawlSkipKeyDown=false;
+    // The ranks this round was paired by (LDBrawlHud::FInputs::PairedRanks).
+    TArray<uint8> BrawlPairedRanks;
+    void SkipBrawlSettle();
     LDBrawlHud::FModel BrawlModel;
     LDBrawlHud::FMoments BrawlMoments;
     bool bBrawlTableHeld=false;
