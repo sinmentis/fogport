@@ -56,7 +56,8 @@ bool ReadRule(const TSharedPtr<FJsonObject>& Rules, const TCHAR* Key, const TCHA
 }
 
 bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutContent, TSharedPtr<FJsonObject>& OutRules,
-    TArray<FString>& OutOverridden, FString& OutClassicSha, FString& Error, TSharedPtr<FJsonObject>* OutCombat=nullptr)
+    TArray<FString>& OutOverridden, FString& OutClassicSha, FString& Error, TSharedPtr<FJsonObject>* OutCombat=nullptr,
+    TSharedPtr<FJsonObject>* OutBuild=nullptr)
 {
     FCheck Check(Error);
     FValue Root;
@@ -90,6 +91,13 @@ bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutCo
         return false;
     }
     if (OutCombat) { *OutCombat = *Combat; }
+    const TSharedPtr<FJsonObject>* Build = nullptr;
+    if (!Check.Require((*Object)->TryGetObjectField(TEXT("build"), Build) && Build, TEXT("ruleset"),
+            TEXT("a ruleset carries its build rules")))
+    {
+        return false;
+    }
+    if (OutBuild) { *OutBuild = *Build; }
     OutOverridden.Reset();
     for (const TSharedPtr<FJsonValue>& Key : *Overridden) { OutOverridden.Add(Key->AsString()); }
     return true;
@@ -207,6 +215,65 @@ bool ProjectBrawlCombat(const TSharedPtr<FJsonObject>& Combat, FLDBrawlCombat& O
     return true;
 }
 
+// The build object (Scripts/DemoRulesets.py BUILD, BUILD_CARDS): its rules and its three card lists, every one required.
+bool ProjectBrawlBuild(const TSharedPtr<FJsonObject>& Build, FLDBrawlBuild& Out, FString& Error)
+{
+    FCheck Check(Error);
+    FLDBrawlBuild B;
+    const TSharedPtr<FJsonObject>* Rules = nullptr;
+    if (!Check.Require(Build->TryGetObjectField(TEXT("rules"), Rules) && Rules && Build->Values.Num() == 4, TEXT("ruleset.build"),
+            TEXT("build carries rules, amp_cards, body_amps and banned_cards")))
+    {
+        return false;
+    }
+    int32 Read = 0;
+    bool bOk = true;
+    const auto Ratio = [&](const TCHAR* Key, int64& Value, int64 Min, int64 Max)
+    {
+        bOk = bOk && ReadRule(*Rules, Key, TEXT("ratio"), Value, Min, Max, Check);
+        ++Read;
+    };
+    const auto Count = [&](const TCHAR* Key, int32& Value, int64 Max)
+    {
+        int64 Wide = 0;
+        bOk = bOk && ReadRule(*Rules, Key, TEXT("count"), Wide, 0, Max, Check);
+        Value = int32(Wide);
+        ++Read;
+    };
+    const auto Cards = [&](const TCHAR* Key, TArray<FName>& Value)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+        bOk = bOk && Check.Require(Build->TryGetArrayField(Key, List) && List, FString(TEXT("ruleset.build.")) + Key, TEXT("missing card list"));
+        if (!bOk) { return; }
+        for (const TSharedPtr<FJsonValue>& Card : *List)
+        {
+            FString Id;
+            bOk = bOk && Check.Require(Card.IsValid() && Card->TryGetString(Id) && !Id.IsEmpty() && !Value.Contains(FName(*Id)),
+                FString(TEXT("ruleset.build.")) + Key, TEXT("a card list holds distinct card ids"));
+            if (bOk) { Value.Add(FName(*Id)); }
+        }
+    };
+    Ratio(TEXT("BUILD.ReleaseGrowthCap"), B.ReleaseGrowthCapBp, 10000, 30000);
+    Ratio(TEXT("BUILD.FollowupShare"), B.FollowupShareBp, 0, 10000);
+    Ratio(TEXT("BUILD.SustainScale"), B.SustainBp, 1000, 20000);
+    Count(TEXT("BUILD.AmpsPerRelease"), B.AmpsPerRelease, 1);
+    Count(TEXT("BUILD.AmpsPerSkill"), B.AmpsPerSkill, 4);
+    Ratio(TEXT("BUILD.CardDamageScale"), B.CardDamageBp, 1000, 20000);
+    Ratio(TEXT("BUILD.HotHandCritShare"), B.HotHandCritBp, 0, 10000);
+    Ratio(TEXT("BUILD.CardCostScale"), B.CardCostBp, 0, 20000);
+    Ratio(TEXT("BUILD.AmpCardCostScale"), B.AmpCardCostBp, 0, 20000);
+    Count(TEXT("BUILD.SlotCapQ"), B.SlotCaps[0], 8);
+    Count(TEXT("BUILD.SlotCapW"), B.SlotCaps[1], 8);
+    Count(TEXT("BUILD.SlotCapE"), B.SlotCaps[2], 8);
+    Count(TEXT("BUILD.SlotCapBody"), B.SlotCaps[FLDBrawlBuild::BodySlot], 8);
+    Cards(TEXT("amp_cards"), B.AmpCards);
+    Cards(TEXT("body_amps"), B.BodyAmps);
+    Cards(TEXT("banned_cards"), B.BannedCards);
+    if (!bOk || !Check.Require((*Rules)->Values.Num() == Read, TEXT("ruleset.build"), TEXT("unexpected build rule"))) { return false; }
+    Out = MoveTemp(B);
+    return true;
+}
+
 bool ReadVerified(ELDRuleset Ruleset, TArray<uint8>& Out, FString& Error)
 {
     const FString Path = LDDemoRuleset::PayloadPath(Ruleset);
@@ -251,6 +318,17 @@ bool LDDemoRuleset::ParseBrawlCombat(const TArray<uint8>& Payload, FLDBrawlComba
         && ProjectBrawlCombat(Combat, Out, Error);
 }
 
+bool LDDemoRuleset::ParseBrawlBuild(const TArray<uint8>& Payload, FLDBrawlBuild& Out, FString& Error)
+{
+    using namespace LDDemoRulesetDetail;
+    FValue Content;
+    TSharedPtr<FJsonObject> Rules, Combat, Build;
+    TArray<FString> Overridden;
+    FString ClassicSha;
+    return ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &Combat, &Build)
+        && ProjectBrawlBuild(Build, Out, Error);
+}
+
 bool LDDemoRuleset::ParseBrawlRules(const TArray<uint8>& Payload, FLDBrawlRules& Out, FString& Error)
 {
     using namespace LDDemoRulesetDetail;
@@ -289,15 +367,17 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     }
     TArray<uint8> Payload;
     FValue Content;
-    TSharedPtr<FJsonObject> Rules, CombatRules;
+    TSharedPtr<FJsonObject> Rules, CombatRules, BuildRules;
     TArray<FString> Overridden;
     FString ClassicSha;
     FLDBrawlRules Parsed;
     FLDBrawlCombat Combat;
+    FLDBrawlBuild Build;
     FLDDemoContentDefinitions Definitions;
     if (!ReadVerified(Ruleset, Payload, Error)
-        || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &CombatRules)
-        || !ProjectBrawlRules(Rules, Parsed, Error) || !ProjectBrawlCombat(CombatRules, Combat, Error))
+        || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &CombatRules, &BuildRules)
+        || !ProjectBrawlRules(Rules, Parsed, Error) || !ProjectBrawlCombat(CombatRules, Combat, Error)
+        || !ProjectBrawlBuild(BuildRules, Build, Error))
     {
         return false;
     }
@@ -320,6 +400,7 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     }
 #endif
     Definitions.Combat = Combat;
+    Definitions.Build = MoveTemp(Build);
     Cache.From = Classic.Get();
     Cache.Content = ULDDemoContentCatalog::MakeRulesetSnapshot(MoveTemp(Definitions));
     Cache.Overridden = MoveTemp(Overridden);

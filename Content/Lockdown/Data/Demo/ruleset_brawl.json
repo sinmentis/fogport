@@ -1,4 +1,65 @@
 {
+  "build": {
+    "amp_cards": [
+      "build_all_in",
+      "build_charge",
+      "build_desperado",
+      "build_fan_shot",
+      "build_hot_hand",
+      "build_let_fly",
+      "build_rapid_fire",
+      "build_run_hit",
+      "build_tab",
+      "card_combo_chain",
+      "card_crowd_hit",
+      "card_encore",
+      "card_long_reach",
+      "card_practice",
+      "card_setup_line"
+    ],
+    "banned_cards": [],
+    "body_amps": [
+      "build_tally",
+      "card_charge_up",
+      "card_pin_amp"
+    ],
+    "rules": {
+      "BUILD.AmpCardCostScale": {
+        "bp": 5000,
+        "unit": "ratio"
+      },
+      "BUILD.AmpsPerRelease": 1,
+      "BUILD.AmpsPerSkill": 1,
+      "BUILD.CardCostScale": {
+        "bp": 5000,
+        "unit": "ratio"
+      },
+      "BUILD.CardDamageScale": {
+        "bp": 8000,
+        "unit": "ratio"
+      },
+      "BUILD.FollowupShare": {
+        "bp": 2500,
+        "unit": "ratio"
+      },
+      "BUILD.HotHandCritShare": {
+        "bp": 5000,
+        "unit": "ratio"
+      },
+      "BUILD.ReleaseGrowthCap": {
+        "bp": 15000,
+        "unit": "ratio"
+      },
+      "BUILD.SlotCapBody": 3,
+      "BUILD.SlotCapE": 3,
+      "BUILD.SlotCapQ": 3,
+      "BUILD.SlotCapW": 3,
+      "BUILD.SustainScale": {
+        "bp": 10000,
+        "unit": "ratio"
+      }
+    }
+  },
   "classic_payload_sha256": "e0fba7ab6815c526f37b869425e28d067cca9f200f913cbf17d990801b8cff66",
   "combat": {
     "DUEL.AcePush": {

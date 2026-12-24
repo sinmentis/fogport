@@ -27,6 +27,19 @@ struct LOCKDOWN_API FLDBrawlDuel
     int32 SideOf(int32 Seed) const { return Side[0] == Seed ? 0 : Side[1] == Seed ? 1 : INDEX_NONE; }
 };
 
+// Why a side went down in a live ball (ALDBrawlGameMode::ScoreKnockout).
+enum class ELDBrawlFall : uint8 { None, Blood, RingOut, Left };
+
+namespace LDBrawlBall
+{
+    // How a ball ended, as the board carries it (FLDBrawlBoardRing::LastEnd); the values are replicated and logged.
+    enum class EEnd : uint8 { None, Ko, Cap, CapTie, Left, TieDamage, TieDraw, TieSeed, RingOut, BothDown };
+    LOCKDOWN_API const TCHAR* EndName(EEnd End);
+    // The ball's end from the sides that went down in it (at least one did): one side down scores for the other, both down
+    // is a tie ball (OutScorer INDEX_NONE).
+    LOCKDOWN_API EEnd Judge(const ELDBrawlFall (&Fallen)[2], int32& OutScorer);
+}
+
 struct LOCKDOWN_API FLDBrawlStanding
 {
     int32 Seed = INDEX_NONE;

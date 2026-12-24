@@ -49,6 +49,11 @@ public:
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) override;
     virtual int64 NextModeDueMs() const override;
 
+    // Side Side (0, 1) of ring Ring went down in its live ball: the one entry every knockout goes through (a death here, a
+    // body over the ring's edge, a seat that left). The ring's next AdvanceRing judges the ball from every side that went down
+    // by then, so two falls in one step are a tie ball. False when it does not count: no live ball, or that side is down.
+    bool ScoreKnockout(int32 Ring, int32 Side, ELDBrawlFall Reason);
+
     // The flow of one match: a pick window, the three duels, a short settle, six times; then the result.
     enum class EStage : uint8 { Waiting, Pick, Fight, Settle, Over };
     EStage GetStage() const { return Stage; }
@@ -68,10 +73,10 @@ protected:
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;
-        // The side that scored a knockout this step (the victim's opponent), INDEX_NONE without one.
-        int32 PendingScorer = INDEX_NONE;
-        // The victim's remaining life is 0; the scorer's is read when the ball is scored.
-        int32 PendingVictim = INDEX_NONE;
+        // The sides that went down in this ball and why (ScoreKnockout), judged at the next AdvanceRing.
+        ELDBrawlFall Fallen[2] = {ELDBrawlFall::None, ELDBrawlFall::None};
+        bool HasFall() const { return Fallen[0] != ELDBrawlFall::None || Fallen[1] != ELDBrawlFall::None; }
+        void ClearFalls() { Fallen[0] = Fallen[1] = ELDBrawlFall::None; }
         // The last scored ball (FLDBrawlBoardRing::LastEnd / LastScorerSide).
         uint8 LastEnd = 0;
         uint8 LastScorerSide = 255;
@@ -84,7 +89,7 @@ protected:
     bool BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall After, const FLDGameplayWritePermit& Permit, FString& Error);
     // Places the ring's bodies jointly once both are bodiless and free to stand; bPlaced false to retry next boundary.
     bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
-    bool ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    bool ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
     // The live boundary (cm from the ring's centre) of ring Ring at Now.
     double BoundaryOf(int32 Ring, int64 Now) const;
     // Every duel but ring Ring's is decided: the last one still played hurries (its rails drop at once).

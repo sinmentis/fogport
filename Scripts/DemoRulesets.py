@@ -115,6 +115,33 @@ COMBAT = {
     },
 }
 
+# 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7): what a release may grow to, what a build may hold and what its cards
+# cost, in the "rules" object of a ruleset's "build". Count 0 means no limit. The classic values are FLDBrawlBuild's defaults.
+BUILD = {
+    "brawl": {
+        "BUILD.ReleaseGrowthCap": ("ratio", 1, 3),
+        "BUILD.FollowupShare": ("ratio", 0, 1),
+        "BUILD.SustainScale": ("ratio", 0.1, 2),
+        "BUILD.AmpsPerRelease": ("count", 0, 1),
+        "BUILD.AmpsPerSkill": ("count", 0, 4),
+        "BUILD.CardDamageScale": ("ratio", 0.1, 2),
+        "BUILD.HotHandCritShare": ("ratio", 0, 1),
+        "BUILD.CardCostScale": ("ratio", 0, 2),
+        "BUILD.AmpCardCostScale": ("ratio", 0, 2),
+        "BUILD.SlotCapQ": ("count", 0, 8),
+        "BUILD.SlotCapW": ("count", 0, 8),
+        "BUILD.SlotCapE": ("count", 0, 8),
+        "BUILD.SlotCapBody": ("count", 0, 8),
+    },
+}
+# The build's card lists: the skill amplifiers and the body amplifiers the limits count, and the cards the ruleset never
+# deals. Each names classic cards; an amplifier list only cards of its form.
+BUILD_CARDS = {"amp_cards": "build", "body_amps": "body", "banned_cards": None}
+# "skills": per classic craft row, a scale of its damage row (base and every ratio) and of its cadence (cooldown and
+# momentum cost together). They are applied to the ruleset's content, so every reader of the row sees the scaled one.
+SKILL_SCALES = ("damage", "cadence")
+SKILL_SCALE_BOUNDS = (Decimal("0.2"), Decimal("2"))
+
 
 def output_path(name):
     return DATA / f"ruleset_{name}.json"
@@ -139,6 +166,59 @@ def _project_rule(name, key, row, table=None, section="rules"):
         return {"bp": int(bp), "unit": "ratio"}
     require(exact == exact.to_integral_value(), "RulesetRule", path, "a count or a length is a whole number")
     return int(exact) if unit in ("count", "switch", "cm/s") else {"cm": int(exact), "unit": "cm"}
+
+
+def _scaled(quantity, scale):
+    return {**quantity, "value": (Decimal(str(quantity["value"])) * scale).normalize()}
+
+
+def _apply_skill_scales(name, skills, author):
+    """Scales the named craft rows of the author document in place."""
+    source = f"{SOURCE}/{name}.json build.skills"
+    require(type(skills) is dict, "RulesetSkill", source, "skills is an object")
+    rows = {row["id"]: row for row in author["abilities"]}
+    for skill, scales in sorted(skills.items()):
+        path = f"{source}.{skill}"
+        require(skill in rows and skill.startswith("craft_"), "RulesetSkill", path, "not a classic craft row")
+        require(type(scales) is dict and scales and set(scales) <= set(SKILL_SCALES), "RulesetSkill", path,
+                "a row scales its damage, its cadence or both")
+        exact = {}
+        for key, value in scales.items():
+            require(type(value) in (int, float, Decimal), "RulesetSkill", path, "a scale is a number")
+            exact[key] = Decimal(str(value))
+            require(SKILL_SCALE_BOUNDS[0] <= exact[key] <= SKILL_SCALE_BOUNDS[1], "RulesetSkill", path,
+                    f"outside [{SKILL_SCALE_BOUNDS[0]}, {SKILL_SCALE_BOUNDS[1]}]")
+        row = rows[skill]
+        if "cadence" in exact:
+            for field in ("momentum_cost", "cooldown"):
+                row[field] = _scaled(row[field], exact["cadence"])
+        if "damage" in exact:
+            for effect in row["effects"]:
+                if effect["op"] == "damage":
+                    for field in [key for key, value in effect.items() if type(value) is dict]:
+                        effect[field] = _scaled(effect[field], exact["damage"])
+
+
+def _project_build(name, build, author):
+    source = f"{SOURCE}/{name}.json"
+    shape = {"rules", "skills", *BUILD_CARDS}
+    require(type(build) is dict and set(build) == shape, "RulesetBuild", source, "build declares " + ", ".join(sorted(shape)))
+    rules = build["rules"]
+    require(type(rules) is dict and set(rules) == set(BUILD[name]), "RulesetBuild", source,
+            "a ruleset declares exactly its build rules: "
+            + ", ".join(sorted(set(BUILD[name]) ^ set(rules if type(rules) is dict else {}))))
+    projected = {"rules": {key: _project_rule(name, key, rules[key], BUILD, "build") for key in sorted(rules)}}
+    forms = {card["id"]: card["form"] for card in author["cards"]}
+    for key, form in BUILD_CARDS.items():
+        cards = build[key]
+        path = f"{source} build.{key}"
+        require(type(cards) is list and all(type(card) is str for card in cards) and len(set(cards)) == len(cards),
+                "RulesetBuildCards", path, "a list of distinct card ids")
+        for card in cards:
+            require(card in forms and form in (None, forms.get(card)), "RulesetBuildCards", f"{path}.{card}",
+                    f"not a classic {form + ' ' if form else ''}card")
+        projected[key] = sorted(cards)
+    return projected
 
 
 def _compile_author_document(root, author, inputs):
@@ -171,9 +251,9 @@ def compile_ruleset(name, root=ROOT):
     inputs = {relative: read_bytes(root, relative) for relative in AUTHOR_INPUT_PATHS}
     source = SOURCE / f"{name}.json"
     overlay = parse_json(read_bytes(root, source), source)
-    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules", "combat"}
+    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules", "combat", "build"}
             and overlay["ruleset"] == name, "RulesetShape", source,
-            "a ruleset declares ruleset, decision, parameters, rules and combat")
+            "a ruleset declares ruleset, decision, parameters, rules, combat and build")
     require(type(overlay["decision"]) is str and overlay["decision"].strip(), "RulesetShape", source,
             "a ruleset names its approved decision")
     author = parse_json(inputs[CONTENT_SOURCE], CONTENT_SOURCE)
@@ -188,6 +268,8 @@ def compile_ruleset(name, root=ROOT):
         require(row != classic_parameters[key], "RulesetParameter", f"{source} parameters.{key}",
                 "an overlay entry that equals the classic value is noise")
         derived["parameters"][key] = deepcopy(row)
+    build = _project_build(name, overlay["build"], author)
+    _apply_skill_scales(name, overlay["build"]["skills"], derived)
     content = _compile_author_document(root, derived, inputs)
     rules = overlay["rules"]
     require(type(rules) is dict and set(rules) == set(RULES[name]), "RulesetRules", source,
@@ -212,6 +294,7 @@ def compile_ruleset(name, root=ROOT):
         "content": content,
         "rules": projected,
         "combat": fight,
+        "build": build,
     })
     return encode(document), document
 

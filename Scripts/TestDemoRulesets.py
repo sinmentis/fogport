@@ -39,7 +39,8 @@ class RulesetOverlayTests(unittest.TestCase):
         self.assertEqual(document["rules"]["BRAWL.PickSec"], {"ms": 30000, "unit": "ms"})
 
     def test_an_overridden_parameter_changes_only_itself(self):
-        self.overlay(lambda d: d.update({"parameters": {"STAT.MaxHP.Base": {"unit": "hp", "value": 688}}}))
+        self.overlay(lambda d: (d.update({"parameters": {"STAT.MaxHP.Base": {"unit": "hp", "value": 688}}}),
+                                d["build"].update({"skills": {}})))
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)
         classic = json.loads((self.root / CONTENT_OUTPUT).read_text(encoding="utf-8"))
         changed = [key for key in classic["parameters"] if classic["parameters"][key] != document["content"]["parameters"][key]]
@@ -94,6 +95,46 @@ class RulesetOverlayTests(unittest.TestCase):
         self.overlay(lambda d: d["combat"]["DUEL.Health"].update({"value": 0}))
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)
         self.assertEqual(document["combat"]["DUEL.Health"], 0)
+
+    def refused(self, change):
+        self.setUp()
+        self.overlay(change)
+        with self.assertRaises(ContentError):
+            DemoRulesets.compile_ruleset("brawl", self.root)
+
+    def test_build_rules_are_exactly_declared_and_name_real_cards(self):
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        build = document["build"]
+        self.assertEqual(set(build), {"rules", "amp_cards", "body_amps", "banned_cards"})
+        self.assertEqual(set(build["rules"]), set(DemoRulesets.BUILD["brawl"]))
+        self.assertEqual(build["rules"]["BUILD.ReleaseGrowthCap"], {"bp": 15000, "unit": "ratio"})
+        self.assertEqual(build["rules"]["BUILD.SlotCapQ"], 3)
+        self.refused(lambda d: d["build"]["rules"].pop("BUILD.FollowupShare"))
+        self.refused(lambda d: d["build"]["rules"]["BUILD.ReleaseGrowthCap"].update({"value": 5}))
+        self.refused(lambda d: d["build"]["banned_cards"].append("card_no_such_card"))
+        self.refused(lambda d: d["build"]["amp_cards"].append("build_tally"))
+        self.refused(lambda d: d["build"]["amp_cards"].append(d["build"]["amp_cards"][0]))
+
+    def test_a_skill_scale_changes_only_its_row(self):
+        self.overlay(lambda d: d["build"].update({"skills": {"craft_q_directional": {"damage": 0.7}, "craft_q_ground": {"cadence": 0.77}}}))
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        classic = json.loads((self.root / CONTENT_OUTPUT).read_text(encoding="utf-8"))
+        rows = lambda content: {row["id"]: row for row in content["abilities"]}
+        before, after = rows(classic), rows(document["content"])
+        self.assertEqual(sorted(key for key in before if before[key] != after[key]), ["craft_q_directional", "craft_q_ground"])
+        damage = lambda row: next(effect for effect in row["effects"] if effect["op"] == "damage")
+        for field, value in damage(before["craft_q_directional"]).items():
+            if isinstance(value, dict):
+                storage = next(key for key in value if key != "unit")
+                self.assertEqual(damage(after["craft_q_directional"])[field][storage] * 10, value[storage] * 7, field)
+        self.assertEqual(after["craft_q_directional"]["cooldown"], before["craft_q_directional"]["cooldown"])
+        self.assertEqual(damage(after["craft_q_ground"]), damage(before["craft_q_ground"]))
+        for field in ("cooldown", "momentum_cost"):
+            storage = next(key for key in before["craft_q_ground"][field] if key != "unit")
+            self.assertEqual(after["craft_q_ground"][field][storage] * 100, before["craft_q_ground"][field][storage] * 77, field)
+        self.refused(lambda d: d["build"]["skills"].update({"craft_q_nowhere": {"damage": 0.7}}))
+        self.refused(lambda d: d["build"]["skills"].update({"craft_q_ground": {"damage": 9}}))
+        self.refused(lambda d: d["build"]["skills"].update({"craft_q_ground": {"windup": 0.5}}))
 
     def test_the_classic_lock_holds_and_turns_red_on_any_classic_change(self):
         self.assertEqual(DemoRulesets.check_lock(self.root), [])

@@ -370,7 +370,7 @@ int64 ALDBrawlGameMode::NextModeDueMs() const
     if (Stage == EStage::Pick) { Due = FMath::Min(Due, AuthorityNowMs + 1000); }
     for (const FRing& Ring : RingStates)
     {
-        if (Ring.Ball == EBall::Placing || Ring.PendingScorer != INDEX_NONE) { Due = FMath::Min(Due, Soon); }
+        if (Ring.Ball == EBall::Placing || Ring.HasFall()) { Due = FMath::Min(Due, Soon); }
         if (Ring.Ball == EBall::Reset) { Due = FMath::Min(Due, Ring.LiveAtMs); }
         if (Ring.Ball == EBall::Live)
         {
@@ -388,14 +388,19 @@ void ALDBrawlGameMode::NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid&
     const int32 Ring = RingOf(Victim, &Side);
     // The dead stay down: their next life is the ring's next reset (or the next round's), never a respawn timer.
     if (Victim.IsValid()) { PendingPhasePlacement.Add(Victim); }
-    if (!RingStates.IsValidIndex(Ring) || Stage != EStage::Fight) { return; }
-    FRing& State = RingStates[Ring];
-    if (State.Ball != EBall::Live || State.PendingScorer != INDEX_NONE) { return; }
     // A knockout scores for the victim's opponent whoever dealt it (a self-inflicted fall counts the same).
-    State.PendingScorer = 1 - Side;
-    State.PendingVictim = Side;
+    if (!ScoreKnockout(Ring, Side, ELDBrawlFall::Blood)) { return; }
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_KO round=%d ring=%d victim=%s killer=%s"), Table.Round(), Ring, *LDLog::Id(Victim),
         *LDLog::Id(Killer));
+}
+
+bool ALDBrawlGameMode::ScoreKnockout(int32 Ring, int32 Side, ELDBrawlFall Reason)
+{
+    if (Stage != EStage::Fight || !RingStates.IsValidIndex(Ring) || (Side != 0 && Side != 1) || Reason == ELDBrawlFall::None) { return false; }
+    FRing& State = RingStates[Ring];
+    if (State.Ball != EBall::Live || State.Fallen[Side] != ELDBrawlFall::None) { return false; }
+    State.Fallen[Side] = Reason;
+    return true;
 }
 
 bool ALDBrawlGameMode::QueuePicks(const FLDGameplayWritePermit& Permit, FString& Error)
@@ -523,8 +528,7 @@ bool ALDBrawlGameMode::BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall 
     State.PlaceProtectUntilMs = ProtectUntil;
     State.AfterPlace = After;
     State.RailDropAtMs = 0;
-    State.PendingScorer = INDEX_NONE;
-    State.PendingVictim = INDEX_NONE;
+    State.ClearFalls();
     return true;
 }
 
@@ -585,11 +589,12 @@ bool ALDBrawlGameMode::TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Pe
     return true;
 }
 
-bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error)
+bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error)
 {
     FRing& State = RingStates[Ring];
     int32 Life[2] = {LifeBpOf(Ring, 0), LifeBpOf(Ring, 1)};
-    if (State.PendingVictim != INDEX_NONE) { Life[State.PendingVictim] = 0; }
+    // A side that went down has nothing left, also one that fell off the ring alive.
+    for (int32 Side = 0; Side < 2; ++Side) { if (State.Fallen[Side] != ELDBrawlFall::None) { Life[Side] = 0; } }
     const FLDBrawlDuel Before = Table.Duels()[Ring];
     int32 Awarded = INDEX_NONE;
     const bool bDecided = Table.ScoreBall(Ring, Scorer, Life, Error, &Awarded);
@@ -599,24 +604,20 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
     // equal damage draws the duel (the championship goes to the higher standing).
     if (Scorer == INDEX_NONE && Before.Ties + 1 >= FLDBrawlTournament::TieLimit)
     {
-        How = Awarded != INDEX_NONE ? TEXT("tie_damage") : Duel.IsDraw() ? TEXT("tie_draw") : TEXT("tie_seed");
+        End = Awarded != INDEX_NONE ? LDBrawlBall::EEnd::TieDamage : Duel.IsDraw() ? LDBrawlBall::EEnd::TieDraw : LDBrawlBall::EEnd::TieSeed;
     }
     Scorer = Awarded;
-    const FString End(How);
-    State.LastEnd = End == TEXT("ko") ? 1 : End == TEXT("cap") ? 2 : End == TEXT("cap_tie") ? 3 : End == TEXT("left") ? 4
-        : End == TEXT("tie_damage") ? 5 : End == TEXT("tie_draw") ? 6 : End == TEXT("tie_seed") ? 7
-        : End == TEXT("ring_out") ? 8 : 0;
+    State.LastEnd = uint8(End);
     State.LastScorerSide = Scorer == INDEX_NONE ? 255 : uint8(Scorer);
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d"),
-        Table.Round(), Ring, Duel.Balls, How, Now - State.BallStartMs,
+        Table.Round(), Ring, Duel.Balls, LDBrawlBall::EndName(End), Now - State.BallStartMs,
         Scorer == INDEX_NONE ? TEXT("none") : *LDLog::Id(SeedId(Duel.Side[Scorer])), *LDLog::Id(SeedId(Duel.Side[0])),
         *LDLog::Id(SeedId(Duel.Side[1])), Duel.KOs[0], Duel.KOs[1], Life[0], Life[1]);
     if (bDecided)
     {
         State.Ball = EBall::Done;
         State.RailDropAtMs = 0;
-        State.PendingScorer = INDEX_NONE;
-        State.PendingVictim = INDEX_NONE;
+        State.ClearFalls();
         const int32 W = Duel.IsDraw() ? 0 : Duel.Winner;
         UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_DUEL round=%d ring=%d winner=%s loser=%s ko=%d-%d balls=%d target=%d draw=%d damage_bp=%lld-%lld"),
             Table.Round(), Ring, *LDLog::Id(SeedId(Duel.Side[W])), *LDLog::Id(SeedId(Duel.Side[1 - W])), Duel.KOs[W], Duel.KOs[1 - W],
@@ -649,12 +650,11 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
         State.RailDropAtMs = Now + Rules.RailDropMs;
     }
     if (State.Ball != EBall::Live) { return true; }
-    if (State.PendingScorer != INDEX_NONE) { return ScoreRing(Ring, State.PendingScorer, TEXT("ko"), Now, Permit, Error); }
     // A seat whose member left forfeits the ball.
     const FLDBrawlDuel& Duel = Table.Duels()[Ring];
     for (int32 Side = 0; Side < 2; ++Side)
     {
-        if (!IsMemberPresent(SeedId(Duel.Side[Side]))) { State.PendingVictim = Side; return ScoreRing(Ring, 1 - Side, TEXT("left"), Now, Permit, Error); }
+        if (!IsMemberPresent(SeedId(Duel.Side[Side]))) { ScoreKnockout(Ring, Side, ELDBrawlFall::Left); }
     }
     // The last duel still played hurries: whoever is done waits for this one.
     if (State.RailDropAtMs > Now && IsLastDuel(Ring))
@@ -662,11 +662,16 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
         State.RailDropAtMs = Now;
         UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_HURRY round=%d ring=%d ball_ms=%lld"), Table.Round(), Ring, Now - State.BallStartMs);
     }
-    if (const int32 Out = JudgeRingOut(Ring, Now); Out != INDEX_NONE)
+    // Out of the ring is a knockout whatever life is left. A ball already decided this step (a death, a seat that left) stands.
+    if (!State.HasFall())
     {
-        // Out of the ring is a knockout: the ball goes to the other side whatever life is left.
-        State.PendingVictim = Out;
-        return ScoreRing(Ring, 1 - Out, TEXT("ring_out"), Now, Permit, Error);
+        if (const int32 Out = JudgeRingOut(Ring, Now); Out != INDEX_NONE) { ScoreKnockout(Ring, Out, ELDBrawlFall::RingOut); }
+    }
+    if (State.HasFall())
+    {
+        int32 Scorer = INDEX_NONE;
+        const LDBrawlBall::EEnd End = LDBrawlBall::Judge(State.Fallen, Scorer);
+        return ScoreRing(Ring, Scorer, End, Now, Permit, Error);
     }
     if (Now >= State.BallStartMs + Rules.BallCapMs)
     {
@@ -684,7 +689,7 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
         const int32 Scorer = A != B ? (A > B ? 0 : 1) : (Off[1] < Off[0] ? 1 : 0);
         UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_BALL_CAP round=%d ring=%d a=%s b=%s life_bp=%d-%d centre_cm=%.0f-%.0f"), Table.Round(), Ring,
             *LDLog::Id(SeedId(Duel.Side[0])), *LDLog::Id(SeedId(Duel.Side[1])), A, B, Off[0], Off[1]);
-        return ScoreRing(Ring, Scorer, TEXT("cap"), Now, Permit, Error);
+        return ScoreRing(Ring, Scorer, LDBrawlBall::EEnd::Cap, Now, Permit, Error);
     }
     return true;
 }
