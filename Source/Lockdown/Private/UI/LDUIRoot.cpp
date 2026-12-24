@@ -2177,7 +2177,7 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
     }
     SetLine(AIFigure,bCurrent?FString::FromInt(int32(Lobby.AICount)):FString());
     // 特效测试: the Host's switch; a guest sees the row only while it is on.
-    if(PracticeRow){PracticeRow->SetVisibility(bCurrent&&Lobby.Ruleset!=ELDRuleset::Brawl&&(bHost||Lobby.PracticeSelected)?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);}
+    if(PracticeRow){PracticeRow->SetVisibility(bCurrent&&Lobby.Ruleset!=ELDRuleset::Brawl&&(bHost||Lobby.PracticeSelected)?ESlateVisibility::Visible:ESlateVisibility::Collapsed);}
     const bool bPracticeFits=Lobby.PracticeSelected||Lobby.Members.Num()-Lobby.AICount<=LDMatchLifecycle::VFXMaxPlayers;
     PracticeSwitch->SetIsEnabled(bHost&&bPracticeFits);
     // A switch that cannot be turned says why under the pointer.
@@ -2188,7 +2188,8 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
     SetLine(PracticeState,Lobby.PracticeSelected?TEXT("开"):TEXT("关"));
     // 淫人王: the Host's switch; a guest sees the row only while it is on.
     const bool bBrawlOn=Lobby.Ruleset==ELDRuleset::Brawl;
-    if(BrawlRow){BrawlRow->SetVisibility(bCurrent&&(bHost||bBrawlOn)?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);}
+    // The row is the button itself, so it stays Visible: SelfHitTestInvisible would let every click fall through to the bar.
+    if(BrawlRow){BrawlRow->SetVisibility(bCurrent&&(bHost||bBrawlOn)?ESlateVisibility::Visible:ESlateVisibility::Collapsed);}
     const bool bBrawlFits=bBrawlOn||Lobby.Members.Num()-Lobby.AICount<=LDBrawlRoom::MaxHumans;
     if(BrawlSwitch)
     {

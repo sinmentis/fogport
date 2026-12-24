@@ -164,8 +164,7 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 - `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard; it skips each settle after three seconds.
 - `-LDBrawlShowPilot`: plays the host's seat through the calls the keys make, room to crown and back into a second match, for
   `-LDRecordGame` (command below); `-LDBrawlShowWin` with `-LDDevGrowthFixture` keeps it unhurt. Its results say nothing about balance.
-  Without those two it plays under the normal rules. `-LDBrawlShowInput` sends the lobby's 淫人王 switch and 进入擂台 as mouse clicks
-  and the settle's skip as a click and a Space press in turn, through Slate's own hit test (log `LD_BRAWL_PILOT input`). Six minutes to the crown, then the room and a second match; end it with
+  Without those two it plays under the normal rules. Six minutes to the crown, then the room and a second match; end it with
   a timeout. Frames, their times and the sound land in `<out>/rec`, the pilot's steps in the log as `LD_BRAWL_PILOT`:
 
   ```
@@ -175,6 +174,11 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
     -LDAudioEventLog -LDBrawlShowPilot -LDBrawlShowWin -LDDevGrowthFixture
     -LDRecordGame=<out>/rec -LDRecordGameFps=30 -LDRecordGameWidth=1920
   ```
+- `-LDBrawlInputProbe`: plays the host's seat with mouse and key events only, through Slate's own hit test: the lobby's switch and
+  start, the pick page (reroll, family, card by click and by key, skip), the build page (swap a delivery, bag a card, sell it),
+  walking, Q/W/E, dash, F, watching with the arrows, the settle's button and Space, and the results' way back. Each control logs
+  `LD_BRAWL_INPUT ok=` or `no_effect=`; the end is `LD_BRAWL_INPUT_DONE ... missing=`. The pilot calls the controller directly and
+  cannot see a button that does not take the pointer.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
   with the reveal, a duel, the table, the championship intro and duel, and the crown, looping (every second minute ends on a draw
   and a title by standing); F is pressed every 15 s,

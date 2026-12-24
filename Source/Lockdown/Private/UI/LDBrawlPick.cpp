@@ -320,6 +320,18 @@ ULDBrawlPick::FHit ULDBrawlPick::HitAt(const FGeometry& Geometry, FVector2D Abso
     return FHit();
 }
 
+bool ULDBrawlPick::ProbeBox(EPart Part, int32 Index, FVector2D& OutAbsolute) const
+{
+    static_assert(uint8(EPart::Card) == uint8(EHit::Card) && uint8(EPart::Arrange) == uint8(EHit::Arrange), "The parts are the page's hits.");
+    if (!bShown || !GetCachedWidget().IsValid()) { return false; }
+    const FHit Hit{EHit(uint8(Part)), Index};
+    for (const TPair<FHit, FBox2D>& Each : Boxes(FVector2D(GetCachedGeometry().GetLocalSize())))
+    {
+        if (Each.Key == Hit) { OutAbsolute = FVector2D(GetCachedGeometry().LocalToAbsolute(Each.Value.GetCenter())); return true; }
+    }
+    return false;
+}
+
 bool ULDBrawlPick::IsHit(FVector2D Absolute) const
 {
     // The whole page takes the pointer: nobody walks or strikes in the pick window.
