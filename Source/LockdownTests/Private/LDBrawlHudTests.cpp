@@ -136,6 +136,110 @@ bool FLDBrawlHudMomentsTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudTiesTest, "Lockdown.Rules.Brawl.HudTies",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlHudTiesTest::RunTest(const FString&)
+{
+    using LDBrawlHud::EMoment;
+    using LDBrawlHud::EOutcome;
+    LDBrawlHud::FInputs In;
+    In.bClock = true;
+    LDBrawlHud::FMoments Moments;
+    TArray<ELDAudioCue> Cues;
+    double Now = 0.;
+    const auto See = [&](const FLDBrawlBoardView& View)
+    {
+        In.View = &View; In.Self = View.Rows[0].Contender; Now += 10.; Cues.Reset();
+        const LDBrawlHud::FModel M = LDBrawlHud::Build(In);
+        Moments.Observe(M, Now, Cues);
+        return M;
+    };
+    // The first tie at the cap is replayed: said on screen, no ball for anyone, the duel goes on.
+    FLDBrawlBoardView Fight = BoardOf(2, 0);
+    Fight.RingViews[0].Ball = 3;
+    See(Fight);
+    Fight.RingViews[0].LastEnd = 3;
+    Fight.RingViews[0].Balls = 1;
+    LDBrawlHud::FModel M = See(Fight);
+    TestTrue(TEXT("A replayed tie is its own moment, silent"), Moments.Current(Now) == EMoment::BallTied && Cues.IsEmpty() && M.Outcome == EOutcome::None);
+    TestEqual(TEXT("A replayed tie says so"), LDBrawlHud::Ruling(M, INDEX_NONE), FString(TEXT("时间到，血量一样，这一球重打")));
+    // The second one goes to the side with more duel damage.
+    FLDBrawlBoardView Damage = Fight;
+    Damage.RingViews[0].LastEnd = 5;
+    Damage.RingViews[0].Balls = 2;
+    Damage.Rows[0].OpponentKOs = 1;
+    Damage.Rows[3].KOs = 1;
+    M = See(Damage);
+    TestTrue(TEXT("A ball by damage is a ball against me"), Moments.Current(Now) == EMoment::ScoreAgainst && Moments.LastScorer() == 1);
+    TestEqual(TEXT("Its ruling names the damage"), LDBrawlHud::Ruling(M, 1), FString(TEXT("又打平，这一场他的伤害多")));
+    TestTrue(TEXT("A knockout needs no ruling"), LDBrawlHud::Ruling(LDBrawlHud::FModel(), 0).IsEmpty());
+    // Off the ring is a ball for the other side; both down at once is a replayed tie, as at the cap.
+    LDBrawlHud::FModel Out;
+    Out.LastEnd = 8;
+    TestTrue(TEXT("Ring out names who fell"), LDBrawlHud::Ruling(Out, 0) == TEXT("他出圈了") && LDBrawlHud::Ruling(Out, 1) == TEXT("你出圈了"));
+    {
+        FLDBrawlBoardView Both = BoardOf(2, 0);
+        LDBrawlHud::FMoments Apart;
+        LDBrawlHud::FInputs At;
+        At.bClock = true; At.View = &Both; At.Self = Both.Rows[0].Contender;
+        Cues.Reset();
+        Apart.Observe(LDBrawlHud::Build(At), 1., Cues);
+        Both.RingViews[0].LastEnd = 9;
+        Both.RingViews[0].Balls = 1;
+        const LDBrawlHud::FModel Down = LDBrawlHud::Build(At);
+        Apart.Observe(Down, 2., Cues);
+        TestTrue(TEXT("Both down is a replayed ball"), Apart.Current(2.) == EMoment::BallTied && Cues.IsEmpty()
+            && LDBrawlHud::Ruling(Down, INDEX_NONE) == TEXT("两人同时倒下，这一球重打"));
+    }
+    // Equal damage draws the duel, whatever the knockouts were: neither won nor lost, and both records say so at once,
+    // though the server enters the round only when the settle ends.
+    FLDBrawlBoardView Drawn = Damage;
+    Drawn.RingViews[0].LastEnd = 6;
+    Drawn.RingViews[0].Balls = 3;
+    Drawn.RingViews[0].Ball = 4;
+    Drawn.Rows[0].bDuelDone = Drawn.Rows[3].bDuelDone = true;
+    M = See(Drawn);
+    TestTrue(TEXT("A drawn duel is neither won nor lost"), M.Outcome == EOutcome::Drawn && Moments.Current(Now) == EMoment::DuelDrawn
+        && Cues == TArray<ELDAudioCue>({ELDAudioCue::BrawlBell}));
+    TestTrue(TEXT("The draw is in both records"), LDBrawlHud::Record(M.Me) == TEXT("0胜1平0负") && LDBrawlHud::Record(M.Foe) == TEXT("0胜1平0负"));
+    // The settle's table already holds the round: rows 1 and 2 beat 4 and 5, and the order follows.
+    FLDBrawlBoardView Settle = Drawn;
+    Settle.Stage = 3;
+    for (const int32 Winner : {1, 2})
+    {
+        const int32 Loser = Winner + 3;
+        Settle.Rows[Winner].KOs = 2; Settle.Rows[Loser].OpponentKOs = 2;
+        Settle.Rows[Winner].NetKOs = 2; Settle.Rows[Loser].NetKOs = -2;
+        Settle.Rows[Winner].bDuelDone = Settle.Rows[Loser].bDuelDone = true;
+    }
+    M = See(Settle);
+    TestTrue(TEXT("The settle's table counts this round"), M.Table[0].Row == 1 && M.Table[1].Row == 2 && M.Table[0].Wins == 1 && M.Table[0].Beat(M.Table[4])
+        && M.Table[5].Losses == 1 && M.Table[2].Draws == 1);
+    // Once the server entered it, it is not counted twice.
+    FLDBrawlBoardView Entered = Settle;
+    for (int32 I = 0; I < 6; ++I) { Entered.Rows[I].Played = 1; }
+    for (const int32 Winner : {1, 2})
+    {
+        Entered.Rows[Winner].Wins = 1;
+        Entered.Rows[Winner].BeatMask = uint8(1u << (Winner + 3)); Entered.Rows[Winner + 3].LostMask = uint8(1u << Winner);
+    }
+    M = See(Entered);
+    const LDBrawlHud::FSide* First = M.Table.FindByPredicate([](const LDBrawlHud::FSide& Side) { return Side.Row == 1; });
+    TestTrue(TEXT("An entered round is counted once"), First && First->Wins == 1 && First->Losses == 0 && First->Draws == 0 && LDBrawlHud::Record(M.Me) == TEXT("0胜1平0负"));
+    // The championship never draws: the higher standing when it was paired takes it, not the live ranks its knockouts moved.
+    FLDBrawlBoardView Final = BoardOf(2, 5);
+    Final.RingViews[0].LastEnd = 7;
+    Final.RingViews[0].Balls = 4;
+    Final.Rows[0].KOs = Final.Rows[0].OpponentKOs = Final.Rows[3].KOs = Final.Rows[3].OpponentKOs = 1;
+    Final.Rows[0].bDuelDone = Final.Rows[3].bDuelDone = true;
+    Final.Rows[0].Rank = 1; Final.Rows[3].Rank = 0;
+    In.PairedRanks = {0, 2, 3, 1, 4, 5};
+    M = See(Final);
+    TestTrue(TEXT("The title by standing"), M.Outcome == EOutcome::Won && LDBrawlHud::Ruling(M, 0) == TEXT("又打平，伤害也一样，你名次高"));
+    TestTrue(TEXT("The placement round is not in the records"), LDBrawlHud::Record(M.Me) == TEXT("0胜0负"));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudParryTest, "Lockdown.Rules.Brawl.HudParry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlHudParryTest::RunTest(const FString&)

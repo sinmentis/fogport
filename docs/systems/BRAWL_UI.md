@@ -22,7 +22,7 @@ All painted by `LDBrawlHud::Paint` on one full-screen `ULDPaintLayer` in `ULDUIR
 | Duel bar | top centre | my plate, name, family·record, life; the score knock `1 : 0` with pips; round title `第 n / N 回合`; in pick `选牌 N`; the ball clock `第 n 球` + seconds (red in the last 5 s); "这一场赢了 / 输了" when decided |
 | Foe build | under the duel bar, pick window only | the foe's cards and actives (`LDResultBuild::Make`) |
 | Standings strip | left | compact rank, name, record; "战绩 Tab 展开" |
-| Table | centre, on Tab or for the whole settle stage | rank, seat, family, one mark per round (beat / lost), 胜 / 负 / 净击倒, my row in orange, 王 neon for the leader, "N 秒后进下一回合" |
+| Table | centre, on Tab or for the whole settle stage | rank, seat, family, one mark per round (beat, lost, a dash for a draw), 胜 / 平 / 负 / 净击倒, my row in orange, 王 neon for the leader; under it how my duel was ruled, "N 秒后进下一回合" and the skip |
 | Others | under the duel bar once mine is decided | "等另外两场" with their live scores |
 | Crown | full screen at the end | dimmed field, neon 淫人王, the champion's plate in bulb light, places row |
 
@@ -44,11 +44,47 @@ Lobby: when the host turns 淫人王 on, a neon 淫人王 sign lights on the roo
 | FinalIntro | pick of the placement round with me in ring 0 | 4.2 s | `BrawlFinalIntro` |
 | BallLive | my ring's ball goes live (fallback: pick → fight) | 1.0 s | `BrawlBell` |
 | ScoreFor / ScoreAgainst | a knock-out within the same duel | 1.5 s | `BrawlScoreFor` / `BrawlScoreAgainst` |
+| BallTied | my ball tied (at the cap, or both down) and is replayed | 1.5 s | none |
+| DuelDrawn | my duel drawn | 2.6 s | `BrawlBell` (the pipe that opens a ball also closes a duel nobody won) |
 | DuelWon / DuelLost | my duel decided (overrides the score moment) | 2.6 / 2.2 s | `BrawlDuelWon` / `BrawlDuelLost` |
 | Table | fight → settle | stage | `UIScoreboard` (existing) |
 | Champion / Crowned | → over, someone else / me | stage | `BrawlChampion` / `BrawlCrowned` |
 
 The last three seconds before a ball goes live count down big in the centre, with the existing `CountdownTick`.
+
+## How a ball was ruled
+
+`LDBrawlHud::Ruling` puts `FLDBrawlBoardRing::LastEnd` in words, for the side that took the ball. A knockout needs none.
+
+| LastEnd | Words |
+| --- | --- |
+| 2 cap | 时间到，你剩的血多 / 他剩的血多 |
+| 3 cap_tie | 时间到，血量一样，这一球重打 |
+| 4 left | 对手离场 |
+| 5 tie_damage | 又打平，这一场你的伤害多 / 他的伤害多 |
+| 6 tie_draw | 又打平，伤害也一样，算平局 |
+| 7 tie_seed | 又打平，伤害也一样，你名次高 / 他名次高 |
+| 8 ring_out | 他出圈了 / 你出圈了 (the callout's own big word) |
+| 9 both_down | 两人同时倒下，这一球重打 |
+
+8 and 9 are shown by value: this branch's rules do not send them yet. A code without words here reads 拿下一球 / 丢了一球,
+never 击倒.
+
+It stands under the callout, stays under the 3-2-1 before the next ball (the callout alone is gone after a second), and is
+repeated under the settle's table. A duel's result is `FModel::Outcome`, never a comparison of the knockouts: a draw and a
+title by standing leave them undecided. The title reads the ranks from the pick window, because knockouts move the live ones.
+Records show 平 only once there is a draw.
+
+## The settle
+
+Eight seconds, or until every present human skips: the button under the table or Space, a fresh press
+(`ULDUIRoot::SkipBrawlSettle` → `ALDPlayerController::SkipBrawlSettle`). After it the button reads 已跳过，等其他人.
+
+The server enters a round's results in `CloseRound`, when the settle ends, so the board still carries the standings from before
+the round while the table is up. `LDBrawlHud::Build` therefore adds every decided duel of a round-robin round itself (a seat
+that already has the round's `Played` is not counted twice) and orders the rows as `FLDBrawlTournament::Ranking` does. The one
+key it cannot read is the remaining life: rows equal on wins, head-to-head and net knockouts keep the server's previous order
+and may swap once the settle ends.
 
 ## Music
 
@@ -71,9 +107,10 @@ a real match by the `-LDAudioEventLog` lines, which show each cue firing at its 
 
 Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
-- `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard.
+- `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard; it skips each settle after three seconds.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
-  with the reveal, a 2:1 duel, the table, the championship intro and duel, and the crown, looping; F is pressed every 15 s,
+  with the reveal, a duel, the table, the championship intro and duel, and the crown, looping (every second minute ends on a draw
+  and a title by standing); F is pressed every 15 s,
   caught and whiffed in turn. Only the client's read of
   the board is replaced; the server is untouched.
 
@@ -95,7 +132,7 @@ owned by the combat thread; nothing extra is painted for them on the HUD.
 
 ## Tests
 
-`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudParry`, `.Music`.
+`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudTies`, `.HudParry`, `.Music`.
 
 ## Real-match check (2026-12-24)
 
@@ -106,3 +143,8 @@ ended: two idle seats tie every ball at the cap and the board has no tie limit (
 championship and the crown were only seen through `-LDBrawlUIPreview`. The F slot was only seen in the preview: in the real run
 the DUEL.* switches were off, so the owner view had no parry.
 
+
+Later the same day, on claude/brawl e2e7b5051: a real first round ended in a settle whose table already counted it, in the same
+order as the server's `LD_BRAWL_ROUND_END`, and the skip (sent by the probe through `ULDUIRoot::SkipBrawlSettle`) ended it
+after 3 s instead of 8 (`LD_BRAWL_SETTLE_SKIP`). The Space press and the mouse click themselves were not tried. The rulings
+3 and 5 to 9 were seen only in the preview.
