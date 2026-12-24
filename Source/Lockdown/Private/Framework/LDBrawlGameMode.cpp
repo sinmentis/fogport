@@ -10,6 +10,7 @@
 #include "World/LDBrawlArena.h"
 #include "Framework/LDBrawlBoard.h"
 #include "Framework/LDBrawlRoster.h"
+#include "Framework/LDPlayerController.h"
 #include "Development/LDDevelopmentDirector.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "TimerManager.h"
@@ -77,6 +78,13 @@ void ALDBrawlGameMode::TryStartBrawl()
     if (Contenders.Num() < Needed) { return; }
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     FString Error;
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(), TEXT("LDBrawlHostAI")) && !BenchHostForTelemetry(Error))
+    {
+        FaultAuthority(Error);
+        return;
+    }
+#endif
     TArray<APlayerStart*> Found;
     if (!LDDemoRuleset::LoadBrawlRules(Rules, Error) || !CollectSeats(GetWorld(), Found, Error) || !Table.Begin(Rules, Error))
     {
@@ -131,6 +139,34 @@ void ALDBrawlGameMode::TryStartBrawl()
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_ARENA_READY generation=%u seats=%d humans=%d opponents=%d"), MatchContext.Generation,
         RosterOrder.Num(), RosterOrder.Num() - LockedAISlots.Num(), LockedAISlots.Num());
 }
+
+#if !UE_BUILD_SHIPPING
+bool ALDBrawlGameMode::BenchHostForTelemetry(FString& Error)
+{
+    ALDPlayerController* Host = LobbyHost.Get();
+    const FLDContenderRecord* Record = Host ? Contenders.Find(Host) : nullptr;
+    if (!Record || Contenders.Num() != 1)
+    {
+        Error = TEXT("-LDBrawlHostAI needs the host as the only human in the arena.");
+        return false;
+    }
+    FLDBenchRecord& Seat = Bench.Add(Host);
+    Seat.Name = Record->Name;
+    Seat.Order = ++NextBenchOrder;
+    RosterOrder.Remove(Record->Session);
+    Lives.Remove(Record->Session);
+    Contenders.Remove(Host);
+    Host->bBenchSpectator = true;
+    Host->BenchFocus.Invalidate();
+    Host->OwnerState = FLDOwnerState();
+    Host->OwnerState.Match = MatchContext.Generation;
+    Host->OwnerState.Revision = 1;
+    Host->ForceNetUpdate();
+    UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_HOST_BENCHED generation=%u (DEV telemetry: the roster plays every seat)"), MatchContext.Generation);
+    Error.Reset();
+    return true;
+}
+#endif
 
 bool ALDBrawlGameMode::RingCentre(int32 Ring, FVector& Out) const
 {
@@ -534,7 +570,16 @@ bool ALDBrawlGameMode::CloseModeIfDue(const FLDGameplayWritePermit& Permit, FStr
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_RESULT generation=%u champion=%s places=%s duration_ms=%lld"), MatchContext.Generation,
         *LDLog::Id(Champion), *Line, Permit.GetBoundary().AtMs - MatchStartedAtMs);
     bCloseDue = false;
-    return TryCloseMatch(ELDMatchEndReason::ScoreReached, Champion, Permit.GetBoundary().AtMs, Error);
+    if (!TryCloseMatch(ELDMatchEndReason::ScoreReached, Champion, Permit.GetBoundary().AtMs, Error)) { return false; }
+#if !UE_BUILD_SHIPPING
+    // DEV telemetry: one tournament per process; the log holds every LD_BRAWL_* line SummarizeBrawlTelemetry.py reads.
+    if (FParse::Param(FCommandLine::Get(), TEXT("LDBrawlExitOnResult")))
+    {
+        FTimerHandle Exit;
+        GetWorldTimerManager().SetTimer(Exit, FTimerDelegate::CreateLambda([] { FPlatformMisc::RequestExitWithStatus(false, 0); }), 2.f, false);
+    }
+#endif
+    return true;
 }
 
 void ALDBrawlGameMode::PushArenaStates()
