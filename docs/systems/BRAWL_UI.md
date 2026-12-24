@@ -164,7 +164,8 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 - `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard; it skips each settle after three seconds.
 - `-LDBrawlShowPilot`: plays the host's seat through the calls the keys make, room to crown and back into a second match, for
   `-LDRecordGame` (command below); `-LDBrawlShowWin` with `-LDDevGrowthFixture` keeps it unhurt. Its results say nothing about balance.
-  Without those two it plays under the normal rules. Six minutes to the crown, then the room and a second match; end it with
+  Without those two it plays under the normal rules. `-LDBrawlShowInput` sends the lobby's 淫人王 switch and 进入擂台 as mouse clicks
+  and the settle's skip as a click and a Space press in turn, through Slate's own hit test (log `LD_BRAWL_PILOT input`). Six minutes to the crown, then the room and a second match; end it with
   a timeout. Frames, their times and the sound land in `<out>/rec`, the pilot's steps in the log as `LD_BRAWL_PILOT`:
 
   ```
