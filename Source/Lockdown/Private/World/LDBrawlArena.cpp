@@ -571,7 +571,7 @@ void ALDBrawlArena::BuildStatic()
     SignLight->SetLightColor(BrawlAccent(ArenaIndex));
     SignLight->SetAttenuationRadius(1700.f);
     SignLight->SetCastShadows(false);
-    SignLight->SetIntensity(380.f);
+    SignLight->SetIntensity(240.f);
     // Two low lights in the ring's colour behind the west and east onlookers: they edge the figures, the walls and the props,
     // and stop short of the ring's middle.
     for (int32 I = 0; I < RimLights.Num(); ++I)
