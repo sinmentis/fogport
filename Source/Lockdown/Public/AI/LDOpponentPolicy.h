@@ -755,6 +755,8 @@ struct FLDOpponentPolicyState
     // How often each of this rival's skills was seen cut short in its windup, over the whole duel (LDOpponentPolicy::DuelAnswerBp).
     TMap<uint8, int32> DuelFeints;
     FGuid DuelFeintsOf;
+    // How often this rival put up his parry with his dash unspent (a body that parries first), over the whole duel.
+    int32 DuelParriesFirst = 0;
     FGuid BreakoutOfferId;
     FString BreakoutCard;
     // Turf Rush: the ground point of the last walk this adapter sent in the final field.
@@ -1271,6 +1273,13 @@ namespace LDOpponentPolicy
     constexpr int64 DuelDashOpenMs = 4000;
     constexpr int64 DuelParryOpenMs = 10000;
     constexpr int64 DuelParryMarginMs = 60;
+    // The public cooldowns of the dash and the parry in this mode: what a body that watches the rival counts on.
+    constexpr int64 DuelDashBackMs = 6000;
+    constexpr int64 DuelParryBackMs = 12000;
+    // 莽子's way round a parry: against a rival seen to parry before he dashes, its lock-on skill (which a parry always
+    // catches) waits while his parry may be up; the fists and the close skills go on and draw it. ParryAgoMs: since his last
+    // window, -1 none this ball.
+    LOCKDOWN_API bool DuelHoldsLock(int32 ParriesFirst, int64 ParryAgoMs);
     // stays_home: how long a rival may keep away from its spot before it moves the spot next to him.
     constexpr int64 DuelHomePatienceMs = 6000;
     // How long a ranged family keeps its distance after a cast before it comes in to punch, and how far into a ball every

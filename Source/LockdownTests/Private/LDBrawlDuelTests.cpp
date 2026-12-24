@@ -289,6 +289,17 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
         Kits.Add(Kit);
     }
     TestTrue(TEXT("The kits differ"), Kits.Num() >= 5);
+    // A room with one human seats five of the six: each match seats different entries, and every entry is met.
+    TSet<int32> LeftOut;
+    for (uint32 Match = 0; Match < 200; ++Match)
+    {
+        const FGuid First(0x51, Match, Match * 7919u, 3);
+        TSet<int32> Seated;
+        for (int32 Slot = 0; Slot < Roster.Num() - 1; ++Slot) { Seated.Add(LDBrawlRoster::EntryOfSeat(Slot, First)); }
+        if (!TestEqual(TEXT("Five seats, five opponents"), Seated.Num(), Roster.Num() - 1)) { break; }
+        for (int32 Entry = 0; Entry < Roster.Num(); ++Entry) { if (!Seated.Contains(Entry)) { LeftOut.Add(Entry); } }
+    }
+    TestEqual(TEXT("Nobody is left out of every match"), LeftOut.Num(), Roster.Num());
     // A skill seen cut short is answered a quarter less for each time, never under 40%.
     TestTrue(TEXT("Feints cost trust"), LDOpponentPolicy::DuelAnswerBp(0) == 10000 && LDOpponentPolicy::DuelAnswerBp(1) == 7500
         && LDOpponentPolicy::DuelAnswerBp(2) == 5000 && LDOpponentPolicy::DuelAnswerBp(3) == 4000 && LDOpponentPolicy::DuelAnswerBp(9) == 4000);

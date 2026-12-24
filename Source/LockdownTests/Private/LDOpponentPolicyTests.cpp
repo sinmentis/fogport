@@ -6948,6 +6948,73 @@ bool FLDDemoOpponentGroundLeadTest::RunTest(const FString& Parameters)
 // Review 0.17.0 配方意识: a build card that completes a recipe with the cards installed on its host gains the recipe's compiled
 // rows as riders and AI.RecipeScore plus AI.RecipeCompleteScore on top, against the same card where the host's installed
 // element leaves the recipe incomplete; an element card is placed with the element that completes one.
+// 淫人王: 莽子 learns that a rival parries before he dashes, and keeps its lock-on skill until that parry is spent.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlParryReadTest, "Lockdown.Rules.Brawl.ParryRead",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlParryReadTest::RunTest(const FString& Parameters)
+{
+    using namespace LDOpponentPolicyTests;
+    using EBody = ELDOpponentBodyKind;
+    TestTrue(TEXT("Nobody seen parrying first: nothing held"), !LDOpponentPolicy::DuelHoldsLock(0, -1));
+    TestTrue(TEXT("Held while his parry may be up, thrown while it is spent"), LDOpponentPolicy::DuelHoldsLock(1, -1)
+        && !LDOpponentPolicy::DuelHoldsLock(1, 500) && !LDOpponentPolicy::DuelHoldsLock(1, LDOpponentPolicy::DuelParryBackMs - 1)
+        && LDOpponentPolicy::DuelHoldsLock(1, LDOpponentPolicy::DuelParryBackMs));
+    TSharedPtr<const FLDDemoContentSnapshot> Catalog;
+    FLDOpponentDecisionFrame Base;
+    if (!ReadApprovedFixture(*this, Catalog) || !BaseFrame(*this, *Catalog, Base)) { return false; }
+    WithoutCamps(Base);
+    FLDOpponentSource Lock;
+    Lock.Slot = ELDOpponentSourceSlot::Q;
+    Lock.DefinitionId = TEXT("craft_q_targeted");
+    Lock.bReady = true;
+    Base.Self.Actives[0].DefinitionId = Lock.DefinitionId;
+    Base.Self.Sources = {Lock};
+    Base.Self.Duel.bOn = true;
+    Base.Units = {Unit(3, ELDOpponentUnitKind::Contender, 140, 0)};
+    // One duel: the first ball's rival raises his parry (his dash unspent or just spent), the next ball's stands there again.
+    const auto Duel = [&](ELDOpponentDuelFamily Family, bool bDashedFirst, bool bControlled, bool bSpent)
+    {
+        FLDOpponentPolicyState State;
+        FLDOpponentDecisionFrame Frame = Base;
+        Frame.Self.Duel.Family = Family;
+        LDOpponentPolicy::Decide(Frame, *Catalog, State);
+        TestEqual(TEXT("Nothing seen, nothing counted"), State.DuelParriesFirst, 0);
+        if (bDashedFirst)
+        {
+            Frame.Public.NowMs += 100;
+            Frame.Units[0].FootCm.X = 440;
+            LDOpponentPolicy::Decide(Frame, *Catalog, State);
+        }
+        Frame.Units[0].bDuelStance = true;
+        for (int32 Tick = 0; Tick < 3; ++Tick)
+        {
+            Frame.Public.NowMs += 100;
+            LDOpponentPolicy::Decide(Frame, *Catalog, State);
+        }
+        TestEqual(TEXT("One window counts once, and only with the dash unspent"), State.DuelParriesFirst, bDashedFirst ? 0 : 1);
+        // The next ball: a new body of the same rival.
+        Frame.Public.NowMs += 20000;
+        Frame.Units[0] = Base.Units[0];
+        Frame.Units[0].Handle = FGuid(0xD0, 0, 0, 77);
+        if (bSpent)
+        {
+            Frame.Units[0].bDuelStance = true;
+            LDOpponentPolicy::Decide(Frame, *Catalog, State);
+            Frame.Units[0].bDuelStance = false;
+            Frame.Public.NowMs += 1000;
+        }
+        Frame.Units[0].bDuelControlled = bControlled;
+        return LDOpponentPolicy::Decide(Frame, *Catalog, State).Body;
+    };
+    const auto Held = Duel(ELDOpponentDuelFamily::Fists, false, false, false);
+    TestTrue(TEXT("莽子 punches into a parry that may be up"), Held.Kind == EBody::AttackUnit);
+    TestTrue(TEXT("and throws the lock-on once it is spent"), Duel(ELDOpponentDuelFamily::Fists, false, false, true).Kind == EBody::Activate);
+    TestTrue(TEXT("or while the rival is held"), Duel(ELDOpponentDuelFamily::Fists, false, true, false).Kind == EBody::Activate);
+    TestTrue(TEXT("A rival who dashed first taught it nothing"), Duel(ELDOpponentDuelFamily::Fists, true, false, false).Kind == EBody::Activate);
+    TestTrue(TEXT("The other families throw as before"), Duel(ELDOpponentDuelFamily::Tempo, false, false, false).Kind == EBody::Activate);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDDemoOpponentRecipeCompleteTest, "Lockdown.Rules.DemoOpponentPolicy.RecipeComplete",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDDemoOpponentRecipeCompleteTest::RunTest(const FString& Parameters)

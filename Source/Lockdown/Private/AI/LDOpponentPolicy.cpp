@@ -332,6 +332,8 @@ struct FActivationNeed
     // 淫人王 step 2, the duel brain: the E (the heavy 王牌) is held for an opening, and the dash is kept for answers.
     bool bDuelHold = false;
     bool bDuelKeepDash = false;
+    // The lock-on damage skills wait for the rival's parry to be spent (莽子, DuelHoldsLock).
+    bool bDuelHoldLock = false;
     // Only this slot is asked for (a bluff).
     TOptional<ELDOpponentSourceSlot> OnlySlot;
 };
@@ -1149,6 +1151,7 @@ TOptional<FLDOpponentBodyIntent> PickActivation(const FContext& C, const FActiva
             if (Need.bDuelKeepDash && Slot == ELDOpponentSourceSlot::Dash) { continue; }
             if (Need.OnlySlot.IsSet() && Slot != Need.OnlySlot.GetValue()) { continue; }
             if (Need.bDuelHold && Tier != 0 && Slot == ELDOpponentSourceSlot::E) { continue; }
+            if (Need.bDuelHoldLock && Tier != 0 && Shape.Mode == ELDDemoTargetMode::Unit && Shape.bDamage) { continue; }
             // 技能不要钱: a low body stops paying health for Q/W/E.
             if (C.Frame.Public.HasDaily(ELDDailyModifier::FreeSkills) && Slot != ELDOpponentSourceSlot::Dash
                 && !RatioAtLeast(C.Self.HpP2, C.Self.MaxHpP2, LDOpponentPolicy::FreeSkillStopHPBp)) { continue; }
@@ -6178,6 +6181,7 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
     {
         C.State.DuelFeintsOf = Foe->ContenderId;
         C.State.DuelFeints.Reset();
+        C.State.DuelParriesFirst = 0;
     }
     // A pushed or pulled body moves as fast as a dash, and has spent none.
     if (Foe->bShoved) { M.FoeShovedAtMs = C.Now; }
@@ -6210,7 +6214,12 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
     }
     M.FoeLastCm = Foe->FootCm;
     M.FoeLastAtMs = C.Now;
-    if (Foe->bDuelStance) { M.FoeStanceAtMs = C.Now; }
+    if (Foe->bDuelStance)
+    {
+        const bool bRaised = M.FoeStanceAtMs < 0 || C.Now - M.FoeStanceAtMs > LDOpponentPolicy::DuelDashOpenMs;
+        if (bRaised && (M.FoeDashAtMs < 0 || C.Now - M.FoeDashAtMs >= LDOpponentPolicy::DuelDashBackMs)) { ++C.State.DuelParriesFirst; }
+        M.FoeStanceAtMs = C.Now;
+    }
     if (C.Distance(Foe->FootCm) > 1.5 * LDOpponentPolicy::DuelCloseInCm) { M.bApproachDashed = false; }
 }
 
@@ -6417,7 +6426,8 @@ bool DuelNextCast(const FContext& C, const FActivationNeed& Need, double& OutRea
         FSourceShape Shape;
         if (Source.Slot == ELDOpponentSourceSlot::Dash || !Source.bReady || Source.MomentumCostP2 > C.Self.MomentumP2
             || (Need.bDuelHold && Source.Slot == ELDOpponentSourceSlot::E)
-            || !ResolveSource(Source, C.Self, C.Catalog, Shape) || !Shape.bDamage) { continue; }
+            || !ResolveSource(Source, C.Self, C.Catalog, Shape) || !Shape.bDamage
+            || (Need.bDuelHoldLock && Shape.Mode == ELDDemoTargetMode::Unit)) { continue; }
         OutReachCm = FMath::Max(OutReachCm, Shape.Mode == ELDDemoTargetMode::Self ? Shape.AreaRadiusCm : Shape.RangeCm);
     }
     return OutReachCm > 0;
@@ -6537,6 +6547,8 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     Need.bDuelKeepDash = D.Flaw != ELDOpponentDuelFlaw::EdgeChase;
     // Everyone keeps its E for an opening, 快手 too: thrown at sight, two of its three E hit nothing and cost it the exchange.
     Need.bDuelHold = !bPress && !DuelOpening(C, Foe);
+    Need.bDuelHoldLock = !bPress && D.Family == ELDOpponentDuelFamily::Fists && !Foe.bDuelControlled
+        && LDOpponentPolicy::DuelHoldsLock(C.State.DuelParriesFirst, M.FoeStanceAtMs < 0 ? -1 : C.Now - M.FoeStanceAtMs);
     const auto Threw = [&C, &M](const FLDOpponentBodyIntent& Cast)
     {
         if (Cast.Source == ELDOpponentSourceSlot::Dash) { return; }
@@ -6547,7 +6559,7 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     // 等你放空: the rival missed and stands open. Everything it has goes in, the dash only to get there.
     if (M.bPunish && C.Now >= M.PunishAtMs && Foe.bDuelOpen)
     {
-        Need.bDuelHold = false;
+        Need.bDuelHold = Need.bDuelHoldLock = false;
         if (TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Need)) { Threw(Cast.GetValue()); return Cast.GetValue(); }
         const FLDOpponentSource* Dash = C.Self.Sources.FindByPredicate([](const FLDOpponentSource& S) { return S.Slot == ELDOpponentSourceSlot::Dash; });
         if (Dash && ChaseDirection(C, Foe, double(Dash->RangeCm)))
@@ -7344,6 +7356,11 @@ bool WarningCovers(const FLDOpponentWarning& Warning, const FVector& FootCm, FVe
 }
 
 int32 DuelAnswerBp(int32 Feints) { return FMath::Max(10000 - 2500 * FMath::Max(Feints, 0), 4000); }
+
+bool DuelHoldsLock(int32 ParriesFirst, int64 ParryAgoMs)
+{
+    return ParriesFirst > 0 && (ParryAgoMs < 0 || ParryAgoMs >= DuelParryBackMs);
+}
 
 int64 DuelPunishDelayMs(const FLDOpponentDuel& Duel)
 {
