@@ -6535,7 +6535,8 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     Need.bProtect = C.NeedProtection();
     Need.bChase = D.Flaw == ELDOpponentDuelFlaw::EdgeChase;
     Need.bDuelKeepDash = D.Flaw != ELDOpponentDuelFlaw::EdgeChase;
-    Need.bDuelHold = D.Flaw != ELDOpponentDuelFlaw::DrySpell && !bPress && !DuelOpening(C, Foe);
+    // Everyone keeps its E for an opening, 快手 too: thrown at sight, two of its three E hit nothing and cost it the exchange.
+    Need.bDuelHold = !bPress && !DuelOpening(C, Foe);
     const auto Threw = [&C, &M](const FLDOpponentBodyIntent& Cast)
     {
         if (Cast.Source == ELDOpponentSourceSlot::Dash) { return; }

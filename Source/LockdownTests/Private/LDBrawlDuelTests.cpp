@@ -254,14 +254,14 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
     if (!TestEqual(TEXT("Six roster opponents"), Roster.Num(), 6)) { return false; }
     const ELDOpponentDuelFlaw Flaws[] = {ELDOpponentDuelFlaw::EdgeChase, ELDOpponentDuelFlaw::PredictableRoute, ELDOpponentDuelFlaw::EarlyDash,
         ELDOpponentDuelFlaw::StaysHome, ELDOpponentDuelFlaw::FixedParry, ELDOpponentDuelFlaw::DrySpell};
-    const int32 Reactions[] = {270, 350, 330, 290, 350, 420};
+    const int32 Reactions[] = {270, 350, 330, 290, 350, 400};
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestEqual(FString::Printf(TEXT("%s's flaw"), Roster[Index].Name), uint8(LDOpponentPolicy::DuelFlawOf(Roster[Index].Flaw)), uint8(Flaws[Index]));
         TestTrue(FString::Printf(TEXT("%s's reaction"), Roster[Index].Name), Roster[Index].ReactionMeanMs == Reactions[Index]
             && Roster[Index].ReactionSdMs == 80 && Roster[Index].MissBp == 0);
     }
-    TestEqual(TEXT("快手's dry spell lasts 3 s"), Roster[5].FlawMs, 3000);
+    TestEqual(TEXT("快手's dry spell lasts 2 s"), Roster[5].FlawMs, 2000);
     // The starting habits of the second gameplay audit (item 7), and a kit of its own for each: no two share their three skills.
     const int32 Punish[] = {4000, 6000, 5000, 5000, 9000, 7000}, Feint[] = {500, 1500, 2000, 1000, 0, 3500};
     TSet<FString> Kits;
