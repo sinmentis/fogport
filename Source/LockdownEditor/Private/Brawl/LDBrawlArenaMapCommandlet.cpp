@@ -288,6 +288,9 @@ bool BrawlBuildMap(FString& Error)
             *FString::Printf(TEXT("BrawlArena_%d"), I));
         if (!Arena) { return BrawlFail(Error, TEXT("Brawl arena spawn failed.")); }
         Arena->ArenaIndex = I;
+        // The mode plays every ball with the pillars standing (ALDBrawlGameMode::PushArenaStates): hidden here they would not
+        // collide, and the baked navigation would lead straight through them.
+        Arena->InitialState.bPillars = true;
         Arena->Tags.Add(ALDBrawlArena::AnchorTag(I));
         Arena->RerunConstructionScripts();
         // Player starts on both entry points of every ring, tagged brawl_<arena>_<side>.
@@ -303,6 +306,20 @@ bool BrawlBuildMap(FString& Error)
         }
     }
     if (!BrawlNavigation(*World, Error)) { return false; }
+    const auto* Baked = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+    for (int32 I = 0; I < LDBrawlArena::SiteCount; ++I)
+    {
+        const FVector Centre(LDBrawlArena::SiteSpacingCm * I, 0., 0.);
+        for (int32 Pillar = 0; Pillar < LDBrawlArena::PillarCount; ++Pillar)
+        {
+            FNavLocation Out;
+            const FVector At = Centre + FVector(LDBrawlArena::PillarCentre(Pillar), 0.);
+            if (!Baked || Baked->ProjectPointToNavigation(At, Out, FVector(LDBrawlArena::PillarRadiusCm, LDBrawlArena::PillarRadiusCm, 50.)))
+            {
+                return BrawlFail(Error, *FString::Printf(TEXT("Brawl navigation leads through pillar %d of ring %d."), Pillar, I));
+            }
+        }
+    }
     if (!UEditorLoadingAndSavingUtils::SaveMap(World, ULDBrawlArenaMapCommandlet::MapPackage))
     {
         return BrawlFail(Error, TEXT("The brawl map could not be saved."));
