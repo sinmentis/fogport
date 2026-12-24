@@ -6326,10 +6326,21 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
         }
         if (C.Now < M.DryUntilMs) { return DuelKeepDistance(C, Foe, true); }
     }
-    // stays_home (老包): it holds its spot; only a shrink that leaves the spot outside the ring moves it (to the middle).
+    // stays_home (老包): it holds its spot; a shrink that leaves the spot outside the ring moves it to the middle, and a rival
+    // who keeps out of its reach for DuelHomePatienceMs makes it pick up and set its spot again next to him (a rival who
+    // never comes still gets a fight).
     if (D.Flaw == ELDOpponentDuelFlaw::StaysHome)
     {
         if (DuelEdgeRoom(D, M.HomeCm) < LDOpponentPolicy::DuelEdgeKeepCm) { M.HomeCm = D.RingCentreCm; }
+        if (FVector::Dist2D(Foe.FootCm, M.HomeCm) <= D.PreferCm + 150.) { M.HomeFarSinceMs = -1; }
+        else if (M.HomeFarSinceMs < 0) { M.HomeFarSinceMs = C.Now; }
+        else if (C.Now - M.HomeFarSinceMs >= LDOpponentPolicy::DuelHomePatienceMs)
+        {
+            FVector Away = (D.RingCentreCm - Foe.FootCm).GetSafeNormal2D();
+            if (Away.IsNearlyZero()) { Away = (C.Self.FootCm - Foe.FootCm).GetSafeNormal2D(); }
+            M.HomeCm = DuelInside(D, Foe.FootCm + Away * D.PreferCm, LDOpponentPolicy::DuelEdgeKeepCm);
+            M.HomeFarSinceMs = -1;
+        }
     }
     FActivationNeed Need;
     Need.Target = &Foe;

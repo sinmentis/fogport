@@ -448,6 +448,9 @@ bool ALDBrawlGameMode::TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Pe
     FString Reason;
     if (!PrepareJointPhase(Targets, Permit, Prepared, bBlocked, Reason, Error)) { return false; }
     if (bBlocked) { Error.Reset(); return true; }
+    // A placement held up past its planned protection end (a body still blocking the entry) still places protected bodies:
+    // a respawn needs a protection end after now (LDCaptureReducer).
+    RingStates[Ring].PlaceProtectUntilMs = FMath::Max(RingStates[Ring].PlaceProtectUntilMs, AuthorityNowMs + 500);
     const int64 ProtectUntil = RingStates[Ring].PlaceProtectUntilMs;
     for (FLDPhasePrepared& Entry : Prepared)
     {
