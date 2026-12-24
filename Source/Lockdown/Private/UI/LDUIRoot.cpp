@@ -864,6 +864,15 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
         UCanvasPanelSlot* BuildSlot=Canvas.AddChildToCanvas(BrawlFoeBuild);
         BuildSlot->SetAnchors(FAnchors(.5f,0));BuildSlot->SetAlignment(FVector2D(.5,0));BuildSlot->SetAutoSize(true);BuildSlot->SetZOrder(-1);
         BrawlFoeBuild->SetVisibility(ESlateVisibility::Collapsed);
+        // Under the settle's table: end the wait for the next round (it ends once every present human asked).
+        BrawlSkipButton=LDWidgets::Button(WidgetTree,TEXT("跳过  空格"),[this](){SkipBrawlSettle();},true,TEXT("BrawlSkipSettle"));
+        BrawlSkipCaption=Cast<UTextBlock>(BrawlSkipButton->GetContent());
+        USizeBox* SkipBox=WidgetTree->ConstructWidget<USizeBox>();
+        SkipBox->SetMinDesiredWidth(200.f);SkipBox->SetMinDesiredHeight(44.f);SkipBox->SetContent(BrawlSkipButton);
+        BrawlSkipBox=SkipBox;
+        UCanvasPanelSlot* SkipSlot=Canvas.AddChildToCanvas(BrawlSkipBox);
+        SkipSlot->SetAnchors(FAnchors(.5f,0));SkipSlot->SetAlignment(FVector2D(.5,0));SkipSlot->SetAutoSize(true);
+        BrawlSkipBox->SetVisibility(ESlateVisibility::Collapsed);
     }
     // The lobby (approved candidate C, the group photo): the room's players stand together over the dimmed key art, the own
     // body in the middle and the largest, the others fanning out smaller toward the edges; each wears a leaning name plate.
@@ -1845,6 +1854,13 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
         In.ActLockUntilMs=bWhiff&&T>=3400&&T<3750?Cycle+3750:0;
     }
 #endif
+    // Paired in the pick window: the title by standing reads the ranks from before the round's knockouts.
+    if(View&&View->Stage==1)
+    {
+        BrawlPairedRanks.Reset();
+        for(const FLDBrawlBoardRow& Row:View->Rows){BrawlPairedRanks.Add(Row.Rank);}
+    }
+    In.PairedRanks=BrawlPairedRanks;
     BrawlModel=LDBrawlHud::Build(In);
     if(PC.HUDUI){BrawlModel.ParryAnchor=PC.HUDUI->RightmostActionSlotBox();}
     bBrawlTableHeld=PC.HUDUI&&PC.HUDUI->IsScoreboardHeld();
@@ -1881,6 +1897,36 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     }
     const ESlateVisibility BuildWanted=bBuild?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
     if(BrawlFoeBuild->GetVisibility()!=BuildWanted){BrawlFoeBuild->SetVisibility(BuildWanted);}
+    // The settle's skip: the button under the table, or a fresh press of Space (free then: nobody stands in a live ball).
+    const bool bSettle=BrawlModel.Stage==LDBrawlHud::EStage::Settle&&BrawlModel.bSeated;
+    const bool bKeyDown=PC.IsInputKeyDown(EKeys::SpaceBar);
+    if(!bSettle){bBrawlSkipSent=false;}
+    else if(bKeyDown&&!bBrawlSkipKeyDown&&!PC.IsWorldInputCaptured()&&OpenMainPanel()==nullptr){SkipBrawlSettle();}
+    bBrawlSkipKeyDown=bKeyDown;
+#if WITH_DEV_AUTOMATION_TESTS
+    // The probe skips a settle after three seconds, by the button's own path.
+    if(bSettle&&BrawlMoments.Age(LDBrawlHud::EMoment::Table,Now)>3.&&FParse::Param(FCommandLine::Get(),TEXT("LDBrawlUIProbe"))){SkipBrawlSettle();}
+#endif
+    const bool bSkip=bSettle&&Wanted!=ESlateVisibility::Collapsed;
+    if(bSkip)
+    {
+        const FVector2D Layer(BrawlLayer->GetCachedGeometry().GetLocalSize());
+        if(auto* SkipSlot=Cast<UCanvasPanelSlot>(BrawlSkipBox->Slot)){SkipSlot->SetPosition(FVector2D(0.,LDBrawlHud::TableBox(BrawlModel.Table.Num(),Layer).Max.Y+60.));}
+        const FString Caption=bBrawlSkipSent?FString(TEXT("已跳过，等其他人")):FString(TEXT("跳过  空格"));
+        if(BrawlSkipCaption&&BrawlSkipCaption->GetText().ToString()!=Caption){BrawlSkipCaption->SetText(FText::FromString(Caption));}
+        BrawlSkipButton->SetIsEnabled(!bBrawlSkipSent);
+    }
+    const ESlateVisibility SkipWanted=bSkip?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed;
+    if(BrawlSkipBox->GetVisibility()!=SkipWanted){BrawlSkipBox->SetVisibility(SkipWanted);}
+}
+
+void ULDUIRoot::SkipBrawlSettle()
+{
+    if(bBrawlSkipSent||BrawlModel.Stage!=LDBrawlHud::EStage::Settle){return;}
+    auto* Owner=Cast<ALDPlayerController>(GetOwningPlayer());
+    if(!Owner){return;}
+    bBrawlSkipSent=true;
+    Owner->SkipBrawlSettle();
 }
 
 void ULDUIRoot::TickPracticeSteps(const ALDPlayerController& PC,bool bShown)
