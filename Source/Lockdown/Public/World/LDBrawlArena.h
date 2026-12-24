@@ -63,6 +63,9 @@ namespace LDBrawlArena
     LOCKDOWN_API FVector2D PillarCentre(int32 Index);
     // Entry point of side 0 (south-west) and side 1 (north-east); a ball's sides swap by the rules, not here.
     LOCKDOWN_API FVector2D EntryPoint(int32 Side);
+    // A spot a body can stand on: At itself, or, inside a pillar's ClearCm, the nearest point at that distance from its centre
+    // (on the ring centre's side when the nearest one lies beyond MaxRadiusCm).
+    LOCKDOWN_API FVector2D ClearOfPillars(const FVector2D& At, double ClearCm, double MaxRadiusCm);
     // Facing (yaw degrees) of an entry point towards the centre.
     LOCKDOWN_API double EntryYaw(int32 Side);
     // Whether a plan point lies inside a ring of Radius (on the line counts inside).

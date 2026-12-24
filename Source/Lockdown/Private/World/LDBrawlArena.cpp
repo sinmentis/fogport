@@ -137,6 +137,20 @@ FVector2D LDBrawlArena::PillarCentre(int32 Index)
     return FVector2D(FMath::Cos(A), FMath::Sin(A)) * LDBrawlArena::PillarRingCm;
 }
 
+FVector2D LDBrawlArena::ClearOfPillars(const FVector2D& At, double ClearCm, double MaxRadiusCm)
+{
+    for (int32 I = 0; I < LDBrawlArena::PillarCount; ++I)
+    {
+        const FVector2D Pillar = LDBrawlArena::PillarCentre(I);
+        if (FVector2D::Distance(At, Pillar) >= ClearCm) { continue; }
+        const FVector2D Inward = -Pillar.GetSafeNormal();
+        FVector2D Way = (At - Pillar).GetSafeNormal();
+        if (Way.IsNearlyZero() || (Pillar + Way * ClearCm).Size() > MaxRadiusCm) { Way = Inward; }
+        return Pillar + Way * ClearCm;
+    }
+    return At;
+}
+
 FVector2D LDBrawlArena::EntryPoint(int32 Side)
 {
     // Side 0 south-west (135°), side 1 north-east (-45°): the diagonal of pillars 0 and 2, rail behind both.

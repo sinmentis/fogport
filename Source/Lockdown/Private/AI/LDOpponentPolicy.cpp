@@ -14,6 +14,7 @@
 #include "Development/LDBreakoutPresets.h"
 #include "Framework/LDPacingTypes.h"
 #include "Vision/LDVisionDirector.h"
+#include "World/LDBrawlArena.h"
 #include "World/LDFieldEscort.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -6217,7 +6218,16 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
 TOptional<FLDOpponentBodyIntent> DuelWalk(const FContext& C, FVector Point, const TCHAR* Why)
 {
     if (C.Rooted() || !C.Capture || !C.CanWalk()) { return {}; }
-    Point = DuelInside(C.Self.Duel, Point, DuelKeepCm(C.Self.Duel));
+    const FLDOpponentDuel& Ring = C.Self.Duel;
+    Point = DuelInside(Ring, Point, DuelKeepCm(Ring));
+    if (Ring.RingRadiusCm > 0)
+    {
+        // A spot inside a pillar would be walked to as the near face of whatever stands in the way: it stopped there. The
+        // navigation keeps its 40 cm agent off the pillar; 10 more keep the spot off that border.
+        const FVector2D Clear = LDBrawlArena::ClearOfPillars(FVector2D(Point - Ring.RingCentreCm), LDBrawlArena::PillarRadiusCm + 50.,
+            FMath::Max(Ring.RingRadiusCm - DuelKeepCm(Ring), 0.));
+        Point = FVector(Ring.RingCentreCm.X + Clear.X, Ring.RingCentreCm.Y + Clear.Y, Point.Z);
+    }
     Point.Z = C.Self.FootCm.Z;
     const auto& Order = C.Frame.Order;
     const FLDOpponentRetryKey Key = FContext::PathKey(FName(Why));
