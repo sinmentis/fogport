@@ -172,13 +172,13 @@ class BrawlModel(Model):
         return self.rules.get("card_damage_scale", 1.0)
 
     def craft_momentum(self, card):
-        return sum(num(e.get("momentum", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost")
+        return sum(num(e.get("momentum", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.build_rules.get("card_cost_scale", 1.0)
 
     def craft_windup(self, card):
         return sum(num(e.get("windup", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost")
 
     def craft_cooldown(self, card):
-        return sum(num(e.get("cooldown", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost")
+        return sum(num(e.get("cooldown", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.build_rules.get("card_cost_scale", 1.0)
 
     def eff(self, card, op):
         cache = self.__dict__.setdefault("_eff_cache", {})
@@ -689,6 +689,7 @@ class BrawlModel(Model):
         pay waits sec_per_momentum a missing point instead). defender: the target's own dash levers (answered_share)."""
         mods = mods or {}
         layout = layout or {"q": [], "w": [], "e": [], "body": []}
+        channels = []
         held = [c for v in layout.values() for c in v]
         s = self.body(held)
         reaction = reaction or (self.A["reaction_mean_sec"], self.A["reaction_sd_sec"])
@@ -698,9 +699,13 @@ class BrawlModel(Model):
             ability = f"craft_{slot}_{face}"
             cards = self.resolve(layout.get(slot, []))
             value = self.sustained_cast(slot, face, cards, layout.get("body", []), s)
+            ch = dict.fromkeys(self.CHANNELS, 0.0)
             if utility and cards:
-                value += self.utility_raw(cards, slot, face, s)
+                ch = self.utility_channels(cards, slot, face, s, build=layout)
+                # Damage riders and the casts tempo buys back are damage; the other channels stay apart.
+                value += ch["damage"] + ch["tempo"] * self.reference_output()["cast"]
             value = value * mods.get("dmg", {}).get(slot, 1.0) + mods.get("extra", {}).get(slot, 0.0)
+            channels.append(ch)
             k = self.cadence(slot, face)
             cooldown = (num(self.abilities[ability]["cooldown"]) * k + sum(self.craft_cooldown(c) for c in cards)) * 100.0 / (100.0 + s["haste"])
             cooldown = cooldown * mods.get("cd", {}).get(slot, 1.0) + mods.get("cd_add", {}).get(slot, 0.0)
@@ -754,8 +759,23 @@ class BrawlModel(Model):
             skill = sum(rate * value * share for rate, _, value, share in casts) * throttle * (1 - answered)
         basic = self.basic_dps(s) * self.A["basic_uptime"] * self.basic_factor(layout.get("body", []), s) * mods.get("basic", 1.0)
         skill += mods.get("dps_add", 0.0)
+        # The other channels a second: each slot's landed casts times its per-cast channels, plus the body's.
+        keep = throttle * (1 - answered)
+        per_sec = dict.fromkeys(self.CHANNELS, 0.0)
+        for (rate, _, _, share), ch in zip(casts, channels):
+            for key in self.CHANNELS:
+                per_sec[key] += rate * share * keep * ch[key]
+        body_ch = self.body_channels(layout, s, None, None, None) if utility else {}
+        mult = body_ch.pop("damage_mult", 1.0)
+        for key, value in body_ch.items():
+            per_sec[key] += value
+        skill += per_sec.pop("damage") + per_sec.pop("tempo") * self.reference_output()["cast"]
+        skill *= mult
+        basic *= mult
         geometric = landed / max(1e-9, sum(r for r, _, _, _ in casts))
         return {"skill": skill, "basic": basic, "total": skill + basic, "throttle": throttle, "answered": answered,
+                "ringout": per_sec["ringout"], "control": per_sec["control"], "defense": per_sec["defense"],
+                "answers": per_sec["answer"], "landed": landed * throttle,
                 "geometric_hit": geometric, "hit_rate": geometric * (1 - answered),
                 "ehp": self.ehp(s) * mods.get("ehp", 1.0) + mods.get("ehp_add", 0.0), "drain": mods.get("drain", 0.0),
                 "rates": {sl: c[0] * throttle for sl, c in zip(SLOTS, casts)}, "income": income, "stats": s}
@@ -843,84 +863,256 @@ class BrawlModel(Model):
         f = self.combat["push_by_missing"]
         return f["lo"] + f["span"] * self.A["avg_missing_hp"]
 
+    CHANNELS = ("damage", "ringout", "control", "defense", "answer", "tempo")
+
     def utility_raw(self, cards, slot, face, s, ref=None):
-        """Raw-damage equivalent of what one landed cast of these cards does besides its damage, by the ledger in
-        ASSUMPTIONS value_*: hard control frees the attacker's own output for its length; a slow is worth its ratio of
-        that; a push is worth its ring-out share of the target's remaining health and its wall-pin share of a pin; a
-        shield or heal is the raw damage it absorbs; a cooldown refund is that share of another cast; an answer (a
-        counter stance, a dash) is the share of the opponent's cast it removes."""
+        """Raw-damage equivalent of what one landed cast of these cards does besides its row (the budgets' single
+        currency): the channels of utility_channels priced by the ledger (control seconds at the blank mirror's output,
+        answers and tempo at its average landed cast)."""
+        ref = ref or self.reference_output()
+        ch = self.utility_channels(cards, slot, face, s, ref)
+        return (ch["damage"] + ch["ringout"] + ch["control"] * ref["total"] + ch["defense"]
+                + (ch["answer"] + ch["tempo"]) * ref["cast"])
+
+    def utility_channels(self, cards, slot, face, s, ref=None, build=None):
+        """What one landed cast of these cards does besides its damage row, kept apart by kind (ASSUMPTIONS value_*):
+        damage (raw, before resistance: damage over time, traps, wall pins, a return pass), ringout (the target's raw
+        health a push is worth by its ring-out share), control (seconds of the target's output it freezes: a stun its
+        length, a slow its ratio at value_slow), defense (raw damage it keeps off the caster: shields, heals), answer
+        (the target's casts it negates: counters, reflects, a reposition's share), tempo (own casts it buys back:
+        refunds, haste, momentum). build: the whole layout, for the cards that act on another card of it."""
         ref = ref or self.reference_output()
         A = self.A
+        p = self.p
         ehp = self.target_ehp()
         mit = self.mitigation(s["resist"])
-        out = 0.0
+        ch = dict.fromkeys(self.CHANNELS, 0.0)
         g = self.growth()
+        row = self.blank_row(slot, face, s)
         push_total = 0.0
+        held = [c for v in (build or {}).values() for c in v]
+        has = lambda *ops: any(self.eff(c, op) for c in held + list(cards) for op in ops)
+        cost = self.cost(slot, face, cards)
         for card in dict.fromkeys(cards):
             for e in self.cards[card]["effects"]:
                 op = e["op"]
                 if op == "stun":
-                    out += num(e["duration"]) * ref["total"] * A["value_stun"]
+                    ch["control"] += num(e["duration"]) * A["value_stun"]
                 elif op in ("slow", "zone_slow"):
                     dur = num(e["duration"]) if op == "slow" else num(next(x for x in self.cards[card]["effects"] if x["op"] == "zone")["duration"])
-                    out += num(e["ratio"]) * dur * ref["skill"] * A["value_slow"]
+                    ch["control"] += num(e["ratio"]) * dur * A["value_slow"] * ref["skill"] / ref["total"]
                 elif op in ("knockback", "pull"):
                     push_total += num(e["distance"]) * (self.push_scale() if op == "knockback" else 1.0)
                 elif op == "shield":
                     amount = (num(e.get("base", 0)) * g + num(e.get("ap_ratio", 0)) * s["ap"] + num(e.get("resist_ratio", 0)) * s["resist"]
                               + num(e.get("max_hp_ratio", 0)) * s["max_hp"])
-                    out += amount * A["value_shield_kept"]
+                    ch["defense"] += amount * A["value_shield_kept"]
                 elif op == "heal":
                     amount = num(e.get("base", 0)) * g + num(e.get("max_hp_ratio", 0)) * s["max_hp"]
-                    out += amount / mit * A["value_heal_kept"]
+                    ch["defense"] += amount / mit * A["value_heal_kept"]
                 elif op == "skill_lifesteal":
-                    out += num(e["ratio"]) * self.blank_row(slot, face, s) / mit * A["value_heal_kept"]
+                    ch["defense"] += num(e["ratio"]) * row / mit * A["value_heal_kept"]
                 elif op == "hit_refund":
-                    out += num(e["ratio"]) * ref["cast"]
+                    ch["tempo"] += num(e["ratio"])
                 elif op == "hit_haste_other":
-                    out += num(e["cooldown"]) / 6.0 * ref["cast"]
+                    ch["tempo"] += num(e["cooldown"]) / 6.0
                 elif op == "momentum_steal":
-                    out += num(e["momentum"]) * ref["per_momentum"]
+                    ch["tempo"] += num(e["momentum"]) * ref["per_momentum"] / ref["cast"]
                 elif op == "contact_trap":
-                    out += e.get("count", 1) * num(e["damage_ratio"]) * self.blank_row(slot, face, s) * A["value_trap_trigger"]
+                    ch["damage"] += e.get("count", 1) * num(e["damage_ratio"]) * row * A["value_trap_trigger"]
                 elif op == "projectile_return":
                     # A second pass at what the first missed: the miss share times the hit share of the return.
                     h = self.hit_table()[(slot, "directional")]
-                    out += (1 - h) * h * self.blank_row(slot, face, s)
+                    ch["damage"] += (1 - h) * h * row
                 elif op == "reflect_projectiles":
-                    out += ref["cast"] * A["value_counter"]
+                    ch["answer"] += A["value_counter"]
                 elif op == "bag_reflect":
-                    out += ref["cast"] * A["value_counter"] * A["projectile_cast_share"]
+                    ch["answer"] += A["value_counter"] * A["projectile_cast_share"]
                 elif op == "pull_tick":
                     zone = next(x for x in self.cards[card]["effects"] if x["op"] == "zone")
                     push_total += num(e["distance"]) * zone["count"]
                 elif op == "tape":
-                    out += (num(e["stun"]) * ref["total"] * A["value_stun"] + num(e["slow"]) * num(e["slow_duration"]) * ref["skill"] * A["value_slow"]) * A["value_tape_cross"]
+                    ch["control"] += (num(e["stun"]) * A["value_stun"]
+                                      + num(e["slow"]) * num(e["slow_duration"]) * A["value_slow"] * ref["skill"] / ref["total"]) * A["value_tape_cross"]
                 elif op in ("reflect_stance", "flop"):
-                    out += ref["cast"] * A["value_counter"]
+                    ch["answer"] += A["value_counter"]
                 elif op in ("dash", "leap", "swap", "dash_back"):
-                    out += ref["cast"] * A["value_reposition"]
+                    ch["answer"] += A["value_reposition"]
                 elif op == "tether":
-                    out += num(e["duration"]) * ref["skill"] * A["value_slow"] * 0.3
+                    ch["control"] += num(e["duration"]) * A["value_slow"] * 0.3 * ref["skill"] / ref["total"]
                 elif op in ("bag", "escort_bag"):
-                    out += e.get("count", 1) * ref["cast"] * A["value_cover"]
-                elif op in ("cleanse", "control_guard", "displace_resist"):
-                    out += ref["cast"] * A["value_guard"]
+                    ch["answer"] += e.get("count", 1) * A["value_cover"]
+                elif op in ("cleanse", "control_guard", "displace_resist", "dispel_slow"):
+                    ch["answer"] += A["value_guard"]
                 elif op in ("burn", "rot"):
                     # Damage over time: the per-second row over its length (COMBAT.Burn* / Rot*, the skill-row floor).
-                    row = self.blank_row(slot, face, s)
                     if op == "burn":
-                        out += e.get("stacks", 1) * max(self.p["COMBAT.BurnPerSec"], self.p["COMBAT.BurnSkillRatioPerSec"] * row) * self.p["COMBAT.BurnSec"]
+                        ch["damage"] += e.get("stacks", 1) * max(p["COMBAT.BurnPerSec"], p["COMBAT.BurnSkillRatioPerSec"] * row) * p["COMBAT.BurnSec"]
                     else:
-                        out += max(self.p["COMBAT.RotPerSec"], self.p["COMBAT.RotSkillRatioPerSec"] * row) * self.p["COMBAT.RotSec"]
+                        ch["damage"] += max(p["COMBAT.RotPerSec"], p["COMBAT.RotSkillRatioPerSec"] * row) * p["COMBAT.RotSec"]
                 elif op in ("chill", "wet", "electrify"):
-                    out += ref["skill"] * A["value_element_status"]
+                    ch["damage"] += ref["skill"] * A["value_element_status"]
+                # ---- the effects that act on the rest of the build or on one target (the 1v1 values)
+                elif op == "shield_spend":
+                    # 憋着的气: the shield the build holds turns into damage on the hit (what its shields put up a cast).
+                    ch["damage"] += num(e["ratio"]) * self.build_shield(build, s) * A["shield_held_share"]
+                elif op == "shield_damage":
+                    ch["damage"] += num(e["ratio"]) * self.build_shield(build, s) * A["shield_held_share"]
+                elif op == "overheal_shield":
+                    ch["defense"] += min(num(e["damage_ratio"]) * row, num(e["shield_cap"]) * s["max_hp"]) * A["value_shield_kept"]
+                elif op == "shield_store":
+                    # The cast's effect goes into a shield that bursts when broken: half of it kept as a shield, the
+                    # burst landing when the opponent breaks it (guard_break_share).
+                    ch["defense"] += num(e["ratio"]) * row * A["value_shield_kept"]
+                    ch["damage"] += num(e["ratio"]) * row * A["guard_break_share"]
+                elif op == "guard_rebound":
+                    push_total += num(e["distance"]) * A["guard_break_share"]
+                    ch["tempo"] += num(e["refund"]) * A["guard_break_share"]
+                elif op == "self_buff":
+                    # 上头 / 扎马步: the top stat's buff for its duration (an even body's top stat is physique: taken
+                    # damage cut), 扎马步's flat cut. Defense: the share of the opponent's output it removes over the
+                    # buff's span, in raw damage.
+                    cut = num(e.get("cut", 0)) or num(e.get("by_stat", {}).get("stat_physique", {}).get("receive", 0))
+                    ch["defense"] += cut * num(e["duration"]) * ref["total"]
+                elif op == "quick_wit":
+                    ch["tempo"] += num(e["ratio"]) * cost / max(1e-9, ref["cast"] / ref["per_momentum"])
+                elif op == "hp_lead":
+                    push_total += num(e["distance"]) * A["hp_lead_share"]
+                    ch["control"] += num(e["slow"]) * num(e["slow_duration"]) * A["value_slow"] * A["hp_lead_share"] * ref["skill"] / ref["total"]
+                elif op == "slide_on":
+                    if push_total > 0:
+                        push_total += num(e["distance"])
+                elif op == "home_turf":
+                    if has("zone", "bag", "contact_trap"):
+                        ch["control"] *= 1 + num(e["ratio"]) * A["home_turf_uptime"]
+                        push_total *= 1 + num(e["ratio"]) * A["home_turf_uptime"]
+                elif op == "projectile_carry":
+                    push_total += A["carry_push_cm"]
+                elif op == "push_rebound":
+                    ch["control"] += self.wall_share(push_total or 150) * p["SKILL.AceWallStunSec"] * num(e["ratio"])
+                elif op == "double_stall":
+                    if has("zone", "zone_damage", "contact_trap", "bag"):
+                        ch["damage"] += A["double_stall_share"] * row
+                elif op == "element_keep":
+                    if self.carries_element(cards):
+                        ch["damage"] += A["element_keep_reactions"] * p["COMBAT.ElementSkillRatio"] * row * self.A["worst_reaction_ratio"] / 2
+                elif op == "reaction_momentum":
+                    if has("burn", "chill", "wet", "electrify", "rot"):
+                        ch["tempo"] += num(e["momentum"]) * A["reaction_rate_per_cast"] * ref["per_momentum"] / ref["cast"]
+                elif op == "reaction_element":
+                    if self.carries_element(cards):
+                        ch["damage"] += A["reaction_rate_per_cast"] * p["COMBAT.ElementSkillRatio"] * row
+                elif op == "element_handoff":
+                    if self.carries_element(cards):
+                        ch["damage"] += ref["skill"] * A["value_element_status"]
+                elif op == "zone_attach":
+                    if has("zone", "zone_damage", "contact_trap", "bag"):
+                        ch["damage"] += A["attach_hit_gain"] * row
+                elif op == "creation_burst":
+                    if has("zone", "zone_damage", "contact_trap", "bag"):
+                        ch["damage"] += num(e["ratio"]) * row * A["value_trap_trigger"]
+                elif op == "juggle":
+                    if push_total > 0:
+                        ch["control"] += num(e["extend"]) * A["value_stun"]
+                        ch["damage"] += num(e["landing_ratio"]) * row
+                elif op == "bulk_shove":
+                    if face == "self" or has("dash", "leap"):
+                        push_total += num(e["distance"])
+                elif op == "lock_break":
+                    ch["answer"] += A["value_reposition"]
+                elif op == "blink_back":
+                    ch["answer"] += A["value_reposition"] * 0.5
+                elif op == "demolish":
+                    if has("bag", "contact_trap"):
+                        ch["damage"] += row * A["value_trap_trigger"]
+                # One target in a one-on-one: these reach a second body only (zero here, by design of the mode).
+                elif op in ("projectile_pierce", "chain_bounce", "crowd_surge", "push_transfer", "share_yield"):
+                    pass
         if push_total > 0:
-            cap = self.combat["card_push_amp_cap"]
-            push_total = min(push_total, push_total)  # a card's own distance; the cap bounds amplifiers, not distances
-            out += self.ring_out_share(push_total) * ehp * A["avg_remaining_hp"]
-            out += self.wall_share(push_total) * (self.p["COMBAT.PinImpact"] * g + self.p["COMBAT.PinImpactADRatio"] * s["ad"]
-                                                  + self.p["SKILL.AceWallStunSec"] * ref["total"] * A["value_stun"])
+            ch["ringout"] += self.ring_out_share(push_total) * ehp * A["avg_remaining_hp"]
+            ch["damage"] += self.wall_share(push_total) * (p["COMBAT.PinImpact"] * g + p["COMBAT.PinImpactADRatio"] * s["ad"])
+            ch["control"] += self.wall_share(push_total) * p["SKILL.AceWallStunSec"] * A["value_stun"]
+        return ch
+
+    def build_shield(self, build, s):
+        """The shield a build's own cards put up a cast, on average (憋着的气 and 盾厚拳硬 read it)."""
+        if not build:
+            return 0.0
+        total = 0.0
+        for place in SLOTS:
+            total += self.per_cast(build.get(place, []), place, "directional", s, ("shield",))
+        return total / len(SLOTS)
+
+    def body_channels(self, layout, s, rates, landed, hit_rate):
+        """Per second: what the body cards add around the basics and the dash (the third punch's effects, dash
+        contacts, auras), in the channels of utility_channels; damage here is raw damage a second."""
+        A, p = self.A, self.p
+        ref = self.reference_output()
+        out = dict.fromkeys(self.CHANNELS, 0.0)
+        body = layout.get("body", [])
+        held = [c for v in layout.values() for c in v]
+        steps = p["COMBO.StepRatios"]
+        basics = s["attack_speed"] * A["basic_uptime"]
+        third = basics / len(steps)
+        dash_hits = A["dash_defensive_share"] * 0 + (1 - A["dash_defensive_share"]) / self.combat["dash_cooldown"] * A["dash_contact_share"]
+        for card in dict.fromkeys(self.resolve(body)):
+            for e in self.cards[card]["effects"]:
+                op = e["op"]
+                if op == "combo_momentum":
+                    out["tempo"] += third * num(e["momentum"]) * ref["per_momentum"] / ref["cast"]
+                elif op == "combo_knockback":
+                    out["ringout"] += third * self.ring_out_share(num(e["distance"]) * self.push_scale()) * self.target_ehp() * A["avg_remaining_hp"]
+                    out["control"] += third * self.wall_share(num(e["distance"])) * p["SKILL.AceWallStunSec"] * A["value_stun"]
+                elif op == "dash_contact_reset":
+                    out["answer"] += dash_hits * A["value_reposition"] * 2
+                elif op == "dash_phase":
+                    out["damage"] += dash_hits * s["ad"] * steps[0]
+                elif op == "dash_ram":
+                    out["damage"] += dash_hits * (num(e["base"]) * self.growth() + num(e["ad_ratio"]) * s["ad"])
+                    out["ringout"] += dash_hits * self.ring_out_share(num(e["distance"]) * self.push_scale()) * self.target_ehp() * A["avg_remaining_hp"]
+                elif op == "dash_ice":
+                    if self.carries_element(held):
+                        out["damage"] += dash_hits / max(1e-9, A["dash_contact_share"]) * ref["skill"] * A["value_element_status"]
+                elif op == "last_stand":
+                    # Once a ball, the last share of health holds for duration: that much of the opponent's output.
+                    out["defense"] += num(e["duration"]) * ref["total"] / A["ball_sec_ref"]
+                elif op == "armor_to_hp":
+                    out["defense"] += num(e["max_hp"]) * s["resist"] / A["ball_sec_ref"]
+                elif op == "lifesteal":
+                    out["defense"] += third * num(e["max_hp_ratio"]) * s["max_hp"] * A["value_heal_kept"]
+                elif op == "element_aura":
+                    if self.carries_element(held):
+                        out["damage"] += A["melee_hits_taken"] * ref["skill"] * A["value_element_status"] / 3
+                elif op == "heavy_mallet":
+                    over = max(0.0, s["attack_speed"] - num(e["threshold"]))
+                    out["damage"] += third * min(num(e["max_ratio"]), over * 100 * num(e["convert_ratio"])) * s["ad"] * steps[-1]
+                elif op == "skate_blade":
+                    if any(self.eff(c, "chill") for c in held):
+                        out["damage"] += basics * s["ad"] * sum(steps) / len(steps) * num(e["stats"]["AttackSpeedBonusRatio"]) * A["ice_uptime"]
+                elif op == "tonnage_crush":
+                    out["damage"] += third * num(e["max_hp_ratio"]) * s["max_hp"]
+                elif op == "fuel_the_fire":
+                    if any(self.eff(c, "burn") for c in held):
+                        out["damage"] += basics * num(e["settle_duration"]) * p["COMBAT.BurnPerSec"] * A["burn_uptime"] * 2
+                elif op == "breach":
+                    stacks = min(p["COMBAT.BreachMaxStacks"], basics * p["COMBAT.BreachSec"] * num(e["basic_stacks"]))
+                    cut = stacks * p["COMBAT.BreachPerStack"]
+                    # Less resist on the target: its raw health to kill falls by that share (taken at the ball level).
+                    out["damage_mult"] = out.get("damage_mult", 1.0) * (100 + s["resist"]) / (100 + max(0.0, s["resist"] - cut))
+                elif op == "thorns":
+                    ratio = num(e["ratio"]) + num(next((x for x in self.cards[card]["effects"] if x["op"] == "iron_hedgehog"), {"resist_ratio": 0}).get("resist_ratio", 0)) * s["resist"]
+                    out["damage"] += ratio * ref["skill"] * A["direct_hit_share"]
+                elif op == "chase_steal":
+                    stacks = min(e["max_stacks"], basics * num(e["duration"]))
+                    cut = stacks * num(e["resist_ratio"]) * s["resist"]
+                    out["damage_mult"] = out.get("damage_mult", 1.0) * (100 + s["resist"]) / (100 + max(0.0, s["resist"] - cut))
+                    out["control"] += stacks * num(e["ratio"]) * A["value_slow"] * A["chase_uptime"]
+                elif op == "overcap_extra_hit":
+                    over = max(0.0, s["attack_speed"] - num(e["threshold"]))
+                    out["damage"] += basics * over / num(e["step"]) * num(e["ratio"]) * s["ad"]
+                elif op == "eagle_stance":
+                    out["answer"] += 0.0
+                # combo_sweep (the third punch's fan) and hulking_presence's area reach a second body only.
         return out
 
     def reference_output(self):
@@ -1064,9 +1256,10 @@ class BrawlModel(Model):
                     if policy == "random":
                         card = rng.choice(shown)
                     elif policy == "family":
-                        mine = [c for c in shown if self.family_of.get(c) == family]
-                        dup = [c for c in shown if held.get(c, 0) == 1]
-                        card = (dup or mine or shown)[0]
+                        # A player who follows one family: the strongest of the offer's own-family cards and second
+                        # copies, else the strongest card.
+                        mine = [c for c in shown if self.family_of.get(c) == family or held.get(c, 0) == 1]
+                        card = max(mine or shown, key=lambda c: self.pick_value(layout, c, faces))
                     else:
                         card = max(shown, key=lambda c: self.pick_value(layout, c, faces))
                     if r == 0 and k == 0:
@@ -1111,26 +1304,56 @@ class BrawlModel(Model):
         trial = {k: list(v) for k, v in layout.items()}
         trial[min(places, key=lambda pl: len(trial[pl]))].append(card)
         r = self.rotation(faces, trial)
-        return r["total"] * r["ehp"]
+        ta, tb = self.duel_times(r, self.blank_rotation())
+        return tb / ta
+
+    def blank_rotation(self):
+        cache = self.__dict__.setdefault("_blank_rot", {})
+        if "r" not in cache:
+            cache["r"] = self.rotation()
+        return cache["r"]
 
     def round_table(self, policy, trials, seed):
+        """Each round's builds against a blank body and against themselves: damage output (skills and basics) over the
+        blank's, the seconds to take a blank, the mirror ball, duel power against a blank (its time to take the build over
+        the build's time to take it), and the non-damage channels a second (ring-out worth, control share, defense)."""
         builds = self.match_builds(policy, trials, seed)
         blank = self.rotation()
         rows = []
         for r in range(len(self.b["picks"]["per_round"])):
-            mult, ehp, ball = [], [], []
+            cols = {k: [] for k in ("mult", "ehp", "vs_blank", "mirror", "power", "ringout", "control", "defense", "answers")}
             for run in builds:
                 layout = run["stats"]["by_round"][r]
                 rot = self.rotation(layout=layout)
-                mult.append(rot["total"] / blank["total"])
-                ehp.append(rot["ehp"] / blank["ehp"])
-                ball.append(rot["ehp"] / rot["total"])
-            mult.sort()
-            n = len(mult)
+                ta, tb = self.duel_times(rot, blank)
+                cols["mult"].append(rot["total"] / blank["total"])
+                cols["ehp"].append(rot["ehp"] / blank["ehp"])
+                cols["vs_blank"].append(ta)
+                cols["mirror"].append(self.duel_times(rot, rot)[0])
+                cols["power"].append(tb / ta)
+                for key in ("ringout", "control", "defense", "answers"):
+                    cols[key].append(rot[key])
+            n = len(builds)
+            mult = sorted(cols["mult"])
+            power = sorted(cols["power"])
+            mean = lambda k: sum(cols[k]) / n
             rows.append({"round": r + 1, "cards": sum(self.b["picks"]["per_round"][: r + 1]),
-                         "output_mean": sum(mult) / n, "output_p10": mult[n // 10], "output_p90": mult[9 * n // 10],
-                         "ehp_mean": sum(ehp) / n, "ball_sec": sum(ball) / n})
+                         "output_mean": mean("mult"), "output_p10": mult[n // 10], "output_p90": mult[9 * n // 10],
+                         "ehp_mean": mean("ehp"), "vs_blank_sec": mean("vs_blank"), "ball_sec": mean("mirror"),
+                         "power_mean": mean("power"), "power_p10": power[n // 10], "power_p90": power[9 * n // 10],
+                         "ringout": mean("ringout"), "control": mean("control"), "defense": mean("defense"),
+                         "answers": mean("answers")})
         return rows, builds
+
+    def head_to_head(self, builds_a, builds_b, round_index=-1):
+        """P(a takes a ball, a set) between two policies' builds at the same round, averaged over pairs."""
+        balls = []
+        for x, y in zip(builds_a, builds_b):
+            ra = self.rotation(layout=x["stats"]["by_round"][round_index])
+            rb = self.rotation(layout=y["stats"]["by_round"][round_index])
+            balls.append(self.ball_win(ra, rb))
+        ball = sum(balls) / len(balls)
+        return {"ball": ball, "set": sum(self.first_to(b, self.b["match"]["set_wins"]) for b in balls) / len(balls)}
 
     # ---------------------------------------------------------------- signature cards
     def duel(self, layout, mods=None, guard=None, opp_layout=None):
@@ -1139,9 +1362,23 @@ class BrawlModel(Model):
         opponent's casts."""
         a = self.rotation(layout=layout, mods=mods)
         b = self.rotation(layout=opp_layout or layout, defender=guard)
-        # rally (回本): that share of the damage taken turns grey first and comes back as the build lands its casts.
-        taken = b["total"] * (1 - (mods or {}).get("rally", 0.0) * a["hit_rate"])
-        return (a["ehp"] / (taken + a["drain"])) / (b["ehp"] / a["total"])
+        ta, tb = self.duel_times(a, b, (mods or {}).get("rally", 0.0))
+        return tb / ta
+
+    def kill_rate(self, x, y):
+        """x's raw health removed from y a second: its damage and ring-out worth, less what y's answers negate of x's
+        skills and what y's control freezes of all of it (ASSUMPTIONS answer_cap, control_cap)."""
+        negated = min(self.A["answer_cap"], y.get("answers", 0.0) / max(1e-9, x.get("landed", 1.0)))
+        frozen = min(self.A["control_cap"], y.get("control", 0.0))
+        return (x["skill"] * (1 - negated) + x["basic"] + x.get("ringout", 0.0)) * (1 - frozen)
+
+    def duel_times(self, a, b, rally=0.0):
+        """Seconds a needs to take b and b needs to take a: the kill rates above, the defender's defense (shield and
+        heal kept a second) taken off what reaches it, its own health spending (drain) added, a rally share returned."""
+        ka, kb = self.kill_rate(a, b), self.kill_rate(b, a)
+        into_b = max(0.1 * ka, ka - b.get("defense", 0.0) + b.get("drain", 0.0))
+        into_a = max(0.1 * kb, kb * (1 - rally * a["hit_rate"]) - a.get("defense", 0.0) + a.get("drain", 0.0))
+        return b["ehp"] / into_b, a["ehp"] / into_a
 
     def per_cast(self, cards, slot, face, s, ops):
         """Shield or heal raw a landed cast of cards gives its caster (the value ledger's formulas, before kept shares)."""
@@ -1177,13 +1414,16 @@ class BrawlModel(Model):
             # The brawl 梭哈: the release takes the growth cap at once for whatever the bar holds (at least the skill's
             # cost; a starved bar holds about that); its skill comes back cooldown_up slower. (The plan's "no income
             # for 4 s" costs ten ordinary cards in this model: an income cut is paid by every other skill.)
-            g = {"dmg": {slot: self.rules["release_growth_cap"]}}
+            # Released into the window after the defender's dash and parry, it lands unanswered (the card says so: 梭哈
+            # can't be parried or dashed through), and the same answers fall on the other casts.
+            g = {"dmg": {slot: self.rules["release_growth_cap"]}, "unanswered": slot}
             return g, {}, {"cd": {slot: 1 + num(q["cooldown_up"])}}, {}, True
         if k == "hp_cost":
-            drain = base["rates"][slot] * self.cost(slot, "directional", layout[slot]) * num(q["hp_per_momentum"]) * s["max_hp"]
+            # Every skill pays in health (the brawl 血契 sits on the body).
+            drain = sum(base["rates"][sl] * self.cost(sl, "directional", layout[sl]) for sl in SLOTS) * num(q["hp_per_momentum"]) * s["max_hp"]
             heal = sum(base["rates"][sl] * self.per_cast(layout[sl], sl, "directional", s, ("heal", "skill_lifesteal"))
                        * self.hit_table()[(sl, "directional")] for sl in SLOTS)
-            return ({"cost": {slot: 0.0}, "drain": drain}, {}, {"drain": heal * num(q["heal_cut"])}, {},
+            return ({"cost": {sl: 0.0 for sl in SLOTS}, "drain": drain}, {}, {"drain": heal * num(q["heal_cut"])}, {},
                     base["throttle"] < self.A["starved_throttle"])
         if k == "combo_cast":
             third = s["attack_speed"] * self.A["basic_uptime"] / len(p["COMBO.StepRatios"])
@@ -1196,14 +1436,16 @@ class BrawlModel(Model):
             steps = p["COMBO.StepRatios"]
             flat = (len(steps) * steps[0]) / sum(steps)
             return ({"basic": self.A["ranged_basic_uptime"] / self.A["basic_uptime"]}, {},
-                    {"basic": flat * num(q["basic_ratio"])}, {}, True)
+                    {"basic": num(q["basic_ratio"])}, {}, True)
         if k == "double_dash":
             return {}, {"dash_charges": 2.0}, {}, {"dash_success": num(q["success_keep"])}, True
         if k == "move_turf":
             placed = sum(base["rates"][sl] * self.utility_raw([c for c in self.resolve(layout[sl]) if any(
                 self.eff(c, op) for op in ("bag", "contact_trap", "zone", "escort_bag"))], sl, "directional", s)
                 for sl in SLOTS) * (1 - base["answered"])
-            return {"dps_add": placed * self.A["relocate_gain"]}, {}, {}, {"dash_cd_add": num(q["dash_cd_add"])}, placed > 0
+            # The moved piece also goes off once where it lands (the brawl card's second line).
+            return ({"dps_add": placed * (self.A["relocate_gain"] + 1.0)}, {}, {}, {"dash_cd_add": num(q["dash_cd_add"])},
+                    placed > 0)
         if k == "spellblade_echo":
             echo = self.eff("card_spellblade_echo", "spellblade_echo")
             casts = sum(base["rates"].values())
@@ -1222,12 +1464,13 @@ class BrawlModel(Model):
         if k == "stolen_beat":
             # The second punch settles as the third: its weight and its stagger. The extra stagger counts in the hard
             # control budget (ASSUMPTIONS cc_budget_share, the audit's fix for this card).
+            # Every punch settles as the third: its weight and its stagger (the stagger counts in the hard control
+            # budget, ASSUMPTIONS cc_budget_share); backlash: every punch punch_cut lighter.
             steps = p["COMBO.StepRatios"]
-            new = [steps[0]] + [steps[-1]] * (len(steps) - 1)
             hits = s["attack_speed"] * self.A["basic_uptime"]
-            stun = min(hits / len(steps) * num(q["stagger_sec"]), self.A["cc_budget_share"])
-            return ({"basic": sum(new) / sum(steps), "dps_add": stun * base["total"] * self.A["value_stun"]}, {},
-                    {"basic": 1 - num(q["first_hit_cut"]) * steps[0] / sum(new)}, {}, True)
+            stun = min(hits * (len(steps) - 1) / len(steps) * num(q["stagger_sec"]), self.A["cc_budget_share"])
+            return ({"basic": len(steps) * steps[-1] / sum(steps), "dps_add": stun * base["total"] * self.A["value_stun"]}, {},
+                    {"basic": 1 - num(q["punch_cut"])}, {}, True)
         if k == "recoup":
             # Health paid and rally of the damage taken turn grey; landing casts wins it back (at the build's hit rate).
             spent = self.hp_spent(layout, base)
@@ -1307,8 +1550,9 @@ class BrawlModel(Model):
 
     def signature_layouts(self, trials=None):
         trials = trials or self.A["signature_trials"]
-        # The builds a player who takes the strongest card each pick has at the signature rounds.
-        builds = self.match_builds("greedy", trials, 17)
+        # The builds a player who follows one family has at the signature rounds (the plan's intended player; a card
+        # is worth less in a random build and more in the strongest one, see round_table).
+        builds = self.match_builds("family", trials, 17)
         return [run["stats"]["by_round"][r - 1] for run in builds for r in self.b["picks"]["signature_rounds"]]
 
     # ---------------------------------------------------------------- duel odds (roster)
@@ -1316,8 +1560,8 @@ class BrawlModel(Model):
         """P(a takes the ball): each side's time to kill is normal around its mean with the coefficient of variation cv
         (the spread a hit model leaves: which casts land); a ball is won by the faster kill."""
         cv = self.A["ball_time_cv"] if cv is None else cv
-        ta = b["ehp"] / (a["total"] * a_hit_scale)
-        tb = a["ehp"] / (b["total"] * b_hit_scale)
+        ta, tb = self.duel_times(a, b)
+        ta, tb = ta / a_hit_scale, tb / b_hit_scale
         sd = math.hypot(ta * cv, tb * cv)
         return 0.5 * (1 + math.erf((tb - ta) / (sd * math.sqrt(2))))
 
@@ -1366,7 +1610,10 @@ class BrawlModel(Model):
         layout = {k: list(v) for k, v in row["build"].items()}
         rot = dict(self.rotation(tuple(row["faces"]), layout, reaction=reaction_of_target))
         lost = self.flaw_cost(row, rot) * (1.0 if target == "player" else 0.5)
-        rot["total"] = (rot["skill"] * (1 - row["flaw"]["miss_rate"]) + rot["basic"]) * (1 - lost)
+        rot["skill"] *= (1 - row["flaw"]["miss_rate"]) * (1 - lost)
+        rot["basic"] *= 1 - lost
+        rot["ringout"] *= 1 - lost
+        rot["total"] = rot["skill"] + rot["basic"]
         return rot
 
     def roster_table(self):
@@ -1476,6 +1723,10 @@ def report(model, as_json=False, trials=400):
     rounds_greedy, builds_greedy = model.round_table("greedy", max(60, trials // 6), 5)
     rounds_family, builds_family = model.round_table("family", trials, 7)
     data["rounds"] = {"random": rounds_random, "greedy": rounds_greedy, "family": rounds_family}
+    n = min(len(builds_random), len(builds_family), len(builds_greedy))
+    data["head_to_head"] = {"family_vs_random": model.head_to_head(builds_family[:n], builds_random[:n]),
+                            "greedy_vs_random": model.head_to_head(builds_greedy[:n], builds_random[:n]),
+                            "greedy_vs_family": model.head_to_head(builds_greedy[:n], builds_family[:n])}
     data["offers"] = offer_stats(model, builds_random, builds_family)
     data["caps"] = cap_pressure(model)
     rows, cross, totals = model.roster_table() if model.b["roster"] else ([], {}, {})
@@ -1609,10 +1860,15 @@ def markdown(model, d):
                    f"({' + '.join(model.name(c) for c in r['first_cards'])} | {' + '.join(model.name(c) for c in r['second_cards'])})")
     for policy, rows in d["rounds"].items():
         out.append(f"\n## Rounds ({policy} picks)\n")
-        out.append("| round | cards | output x (p10..p90) | ehp x | ball |\n|---:|---:|---|---:|---:|")
+        out.append("| round | cards | damage output x (p10..p90) | ehp x | to take a blank | mirror ball | duel power vs blank (p10..p90) "
+                   "| ring-out /s | control share | defense /s |\n|---:|---:|---|---:|---:|---:|---|---:|---:|---:|")
         for r in rows:
             out.append(f"| {r['round']} | {r['cards']} | {r['output_mean']:.2f} ({r['output_p10']:.2f}..{r['output_p90']:.2f}) | "
-                       f"{r['ehp_mean']:.2f} | {r['ball_sec']:.1f} s |")
+                       f"{r['ehp_mean']:.2f} | {r['vs_blank_sec']:.1f} s | {r['ball_sec']:.1f} s | {r['power_mean']:.2f} "
+                       f"({r['power_p10']:.2f}..{r['power_p90']:.2f}) | {r['ringout']:.1f} | {pct(r['control'])} | {r['defense']:.1f} |")
+    out.append("\n## Head to head at round 6\n")
+    for key, v in d["head_to_head"].items():
+        out.append(f"- {key}: ball {pct(v['ball'])}, set {pct(v['set'])}")
     out.append("\n## Offers\n")
     for label, o in d["offers"].items():
         out.append(f"- {label}: " + ", ".join(f"{k} {v:.2f}" for k, v in o.items()))

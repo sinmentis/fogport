@@ -87,6 +87,32 @@ class BrawlModelTests(unittest.TestCase):
             second = {B.base_card(c) for c in row["second_cards"]}
             self.assertFalse(first & second, row)
 
+    def test_one_target_effects_are_worth_nothing_in_a_duel(self):
+        m = self.model
+        s = m.body()
+        for card in ("build_skewer", "build_contagion", "build_share"):
+            ch = m.utility_channels([card], "w", "directional", s)
+            self.assertEqual(sum(ch.values()), 0.0, card)
+
+    def test_control_and_defense_stay_out_of_damage_output(self):
+        m = self.model
+        snare = {"q": ["build_snare"], "w": [], "e": [], "body": []}
+        guard = {"q": ["build_guard"], "w": [], "e": [], "body": []}
+        blank = m.rotation()
+        self.assertGreater(m.rotation(layout=snare)["control"], 0.0)
+        self.assertGreater(m.rotation(layout=guard)["defense"], 0.0)
+        self.assertEqual(blank["control"], 0.0)
+        # A stun lengthens the opponent's time to kill: duel power above one with no more damage.
+        self.assertGreater(m.duel(snare, opp_layout={"q": [], "w": [], "e": [], "body": []}), 1.0)
+
+    def test_card_costs_do_not_reach_the_one_key_burst(self):
+        m = B.BrawlModel(copy.deepcopy(self.content), copy.deepcopy(self.brawl))
+        before = [round(r["damage"], 6) for r in m.burst_contract()]
+        m.build_rules["card_cost_scale"] = 1.0
+        m.__dict__.pop("_burst_cache", None)
+        after = [round(r["damage"], 6) for r in m.burst_contract()]
+        self.assertEqual(before, after)
+
     def test_the_brawl_contracts_hold(self):
         self.assertEqual(B.check(self.model), [])
 
