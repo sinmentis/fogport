@@ -83,21 +83,19 @@
   },
   "card_push_amp_cap": 1.5,
   "ability_damage_scale": {
-   "craft_q_directional": 0.7,
-   "craft_q_targeted": 0.95,
-   "craft_w_directional": 0.75,
-   "craft_w_targeted": 0.9,
-   "craft_e_directional": 0.95,
-   "craft_e_targeted": 0.75
+   "craft_q_directional": 0.75,
+   "craft_w_directional": 0.8,
+   "craft_e_directional": 0.75,
+   "craft_e_ground": 0.85,
+   "craft_e_targeted": 0.9
   },
   "ability_cadence_scale": {
-   "craft_q_ground": 0.77,
-   "craft_q_self": 0.74,
-   "craft_w_ground": 0.8,
-   "craft_w_self": 0.77,
-   "craft_e_ground": 0.71,
-   "craft_e_self": 0.91,
-   "craft_e_targeted": 0.75
+   "craft_q_ground": 0.95,
+   "craft_q_targeted": 0.91,
+   "craft_q_self": 0.83,
+   "craft_w_targeted": 0.74,
+   "craft_e_targeted": 0.72,
+   "craft_e_self": 0.74
   }
  },
  "build": {
@@ -229,6 +227,33 @@
   "opponent_total_min": 0.35,
   "opponent_total_max": 0.65
  },
+ "engine_hit": {
+  "reaction_mean_sec": 0.33,
+  "reaction_sd_sec": 0.08,
+  "source": "2026-12-24, 20 roster tournaments, 803 balls, LD_DUEL_CAST outcome=hit over all casts; craft_e_self from the last 10 (quickhand holds its E there). craft_w_targeted is in no roster kit: the mean of the other two targeted rows.",
+  "share": {
+   "directional": {
+    "q": 0.59,
+    "w": 0.62,
+    "e": 0.49
+   },
+   "ground": {
+    "q": 0.49,
+    "w": 0.57,
+    "e": 0.52
+   },
+   "targeted": {
+    "q": 0.65,
+    "w": 0.57,
+    "e": 0.48
+   },
+   "self": {
+    "q": 0.52,
+    "w": 0.71,
+    "e": 0.37
+   }
+  }
+ },
  "assumptions": {
   "worst_low_hp_tenths": 9,
   "worst_flight_share": 1.0,
@@ -324,7 +349,12 @@
    "card_eagle_stance",
    "card_heated_up",
    "card_sticky_fists",
-   "card_hands_first"
+   "card_hands_first",
+   "build_tab",
+   "build_leech",
+   "build_snare",
+   "build_tonnage",
+   "build_stance"
   ],
   "push": [
    "card_third_shove",
@@ -332,7 +362,6 @@
    "card_skate_blade",
    "card_hulking_presence",
    "build_heavy",
-   "build_tonnage",
    "build_run_hit",
    "build_skid",
    "build_turf",
@@ -370,7 +399,6 @@
    "build_fan_shot",
    "build_desperado",
    "build_charge",
-   "build_tab",
    "build_blood_money"
   ],
   "zone": [
@@ -389,10 +417,8 @@
    "card_held_breath",
    "build_guard",
    "build_mend",
-   "build_leech",
    "build_iron_head",
    "build_shake",
-   "build_stance",
    "build_hit_back",
    "build_burn_guard",
    "build_escort",
@@ -420,7 +446,6 @@
    "card_pass_through",
    "card_head_down",
    "card_ice_trail",
-   "build_snare",
    "build_gravity",
    "build_hook",
    "build_swap",

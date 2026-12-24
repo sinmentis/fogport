@@ -406,41 +406,35 @@
     ],
     "skills": {
       "craft_q_directional": {
-        "damage": 0.7
-      },
-      "craft_q_targeted": {
-        "damage": 0.95
-      },
-      "craft_w_directional": {
         "damage": 0.75
       },
-      "craft_w_targeted": {
-        "damage": 0.9
-      },
-      "craft_e_directional": {
-        "damage": 0.95
-      },
-      "craft_e_targeted": {
-        "damage": 0.75,
-        "cadence": 0.75
-      },
       "craft_q_ground": {
-        "cadence": 0.77
+        "cadence": 0.95
+      },
+      "craft_q_targeted": {
+        "cadence": 0.91
       },
       "craft_q_self": {
+        "cadence": 0.83
+      },
+      "craft_w_directional": {
+        "damage": 0.8
+      },
+      "craft_w_targeted": {
         "cadence": 0.74
       },
-      "craft_w_ground": {
-        "cadence": 0.8
-      },
-      "craft_w_self": {
-        "cadence": 0.77
+      "craft_e_directional": {
+        "damage": 0.75
       },
       "craft_e_ground": {
-        "cadence": 0.71
+        "damage": 0.85
+      },
+      "craft_e_targeted": {
+        "damage": 0.9,
+        "cadence": 0.72
       },
       "craft_e_self": {
-        "cadence": 0.91
+        "cadence": 0.74
       }
     }
   },
@@ -451,7 +445,7 @@
       "core": "build_breach",
       "skills": [
         "craft_q_targeted",
-        "craft_w_directional",
+        "craft_w_self",
         "craft_e_directional"
       ],
       "cards": [
@@ -471,7 +465,12 @@
         "card_eagle_stance",
         "card_heated_up",
         "card_sticky_fists",
-        "card_hands_first"
+        "card_hands_first",
+        "build_tab",
+        "build_leech",
+        "build_snare",
+        "build_tonnage",
+        "build_stance"
       ]
     },
     {
@@ -489,7 +488,6 @@
         "card_skate_blade",
         "card_hulking_presence",
         "build_heavy",
-        "build_tonnage",
         "build_run_hit",
         "build_skid",
         "build_turf",
@@ -547,7 +545,6 @@
         "build_fan_shot",
         "build_desperado",
         "build_charge",
-        "build_tab",
         "build_blood_money"
       ]
     },
@@ -586,10 +583,8 @@
         "card_held_breath",
         "build_guard",
         "build_mend",
-        "build_leech",
         "build_iron_head",
         "build_shake",
-        "build_stance",
         "build_hit_back",
         "build_burn_guard",
         "build_escort",
@@ -637,7 +632,6 @@
         "card_pass_through",
         "card_head_down",
         "card_ice_trail",
-        "build_snare",
         "build_gravity",
         "build_hook",
         "build_swap",

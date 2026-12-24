@@ -705,22 +705,39 @@ class BrawlModel(Model):
             cache[key] = out
         return dict(cache[key])
 
+    def engine_hit(self, reaction=None, ideal=None):
+        """The hit share of every slot and face as the engine counts it (brawl_mode.json engine_hit: roster tournaments,
+        LD_DUEL_CAST outcomes). It holds what the geometry leaves out: a targeted cast is dashed or parried about half the
+        time, a self cast misses who has stepped out. Answers are already in it; the self row is the whole share, so it is
+        divided by self_in_range, which its readers multiply back.
+        reaction: the target's; the shares were counted on targets of the roster's mean reaction (engine_hit.reaction), and
+        the geometry says how much more or less lands on a slower or a quicker one."""
+        rows = self.b["engine_hit"]["share"]
+        out = {(slot, face): num(rows[face][slot]) / (self.A["self_in_range"] if face == "self" else 1.0)
+               for slot in SLOTS for face in FACES}
+        if reaction:
+            seen = self.hit_table(*reaction, ideal)
+            base = self.hit_table(num(self.b["engine_hit"]["reaction_mean_sec"]), num(self.b["engine_hit"]["reaction_sd_sec"]), ideal)
+            out = {key: min(1.0, share * seen[key] / base[key]) if key[1] != "self" else share for key, share in out.items()}
+        return out
+
     # ---------------------------------------------------------------- sustained output
     def rotation(self, faces=("directional", "directional", "directional"), layout=None, hit=None, reaction=None, utility=True,
-                 mods=None, defender=None, ideal=None):
+                 mods=None, defender=None, ideal=None, measured=False):
         """Sustained damage per second (before resistance) of a Q/W/E rotation plus basics, momentum-bounded, with the
         hit model's shares, the defender's answers and the self face's in-range uptime.
 
         mods (a signature card's levers, all default to none): dmg/extra/cd/cd_add/cost per slot, income and
         income_cut, basic, dps_add, ehp/ehp_add, drain (own health spent a second), installment (a cast the bar cannot
-        pay waits sec_per_momentum a missing point instead). defender: the target's own dash levers (answered_share)."""
+        pay waits sec_per_momentum a missing point instead). defender: the target's own dash levers (answered_share).
+        measured: the engine's hit shares (engine_hit, answers included) in place of the geometry and answered_share."""
         mods = mods or {}
         layout = layout or {"q": [], "w": [], "e": [], "body": []}
         channels = []
         held = [c for v in layout.values() for c in v]
         s = self.body(held)
         reaction = reaction or (self.A["reaction_mean_sec"], self.A["reaction_sd_sec"])
-        hit = hit or self.hit_table(*reaction, ideal)
+        hit = hit or (self.engine_hit(reaction, ideal) if measured else self.hit_table(*reaction, ideal))
         casts = []
         for slot, face in zip(SLOTS, faces):
             ability = f"craft_{slot}_{face}"
@@ -772,7 +789,7 @@ class BrawlModel(Model):
             landed = sum(c[0] * c[3] for c in casts)
         casts = [c[:4] for c in casts]
         rate_total = sum(rate for rate, _, _, _ in casts) * throttle
-        answered = self.answered_share(rate_total, landed / max(1e-9, sum(r for r, _, _, _ in casts)), *reaction, defender)
+        answered = 0.0 if measured else self.answered_share(rate_total, landed / max(1e-9, sum(r for r, _, _, _ in casts)), *reaction, defender)
         free = mods.get("unanswered")
         if free:
             # A cast saved for the defender's spent answers (梭哈 after the dash and the parry): it lands unanswered, and
@@ -1177,13 +1194,13 @@ class BrawlModel(Model):
 
     # ---------------------------------------------------------------- delivery parity
     def parity(self, scales=None):
-        """Realized one-on-one damage per second of each face on each slot (blank, even body): damage x hit share x the
-        self face's in-range share / cooldown. CONTRACT delivery_parity: the four faces of a slot within its spread."""
+        """Realized one-on-one damage per second of each face on each slot (blank, even body): damage x the engine's hit
+        share (engine_hit) / cooldown. CONTRACT delivery_parity: the four faces of a slot within its spread."""
         saved = (dict(self.combat["ability_damage_scale"]), dict(self.combat["ability_cadence_scale"]))
         if scales is not None:
             self.combat["ability_damage_scale"] = {k: v for k, v in scales.items() if v <= 1}
             self.combat["ability_cadence_scale"] = {k: round(1 / v, 2) for k, v in scales.items() if v > 1}
-        hit = self.hit_table()
+        hit = self.engine_hit()
         s = self.body()
         rows = {}
         for slot in SLOTS:
@@ -1643,9 +1660,10 @@ class BrawlModel(Model):
     def opponent_rotation(self, row, reaction_of_target, target=None, distance=None):
         """An opponent's output against a target that reacts at reaction_of_target: its faces and build, its own aim kept
         at (1 - miss_rate), less what its flaw hands a target that plays around it (target None: another opponent, who
-        exploits it at half the rate)."""
+        exploits it at half the rate). Hits as the engine counts them (engine_hit)."""
         layout = {k: list(v) for k, v in row["build"].items()}
-        rot = dict(self.rotation(tuple(row["faces"]), layout, reaction=reaction_of_target, ideal=distance or row["ideal_cm"]))
+        rot = dict(self.rotation(tuple(row["faces"]), layout, reaction=reaction_of_target, ideal=distance or row["ideal_cm"],
+                                 measured=True))
         lost = self.flaw_cost(row, rot) * (1.0 if target == "player" else 0.5)
         rot["skill"] *= (1 - row["flaw"]["miss_rate"]) * (1 - lost)
         rot["basic"] *= 1 - lost
@@ -1673,7 +1691,7 @@ class BrawlModel(Model):
         for row in roster:
             o_react = (row["flaw"]["reaction_mean_sec"], row["flaw"]["reaction_sd_sec"])
             # The ball is played at the distance the opponent keeps, for both sides.
-            pairs = [(self.rotation(player["faces"], mine, reaction=o_react, ideal=row["ideal_cm"]),
+            pairs = [(self.rotation(player["faces"], mine, reaction=o_react, ideal=row["ideal_cm"], measured=True),
                       self.opponent_rotation({**row, "build": theirs}, p_react, "player"))
                      for mine, theirs in zip(self.roster_samples(player), self.roster_samples(row))]
             p_ball = sum(self.ball_win(me, them) for me, them in pairs) / len(pairs)
