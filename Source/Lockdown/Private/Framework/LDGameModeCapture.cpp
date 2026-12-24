@@ -197,7 +197,8 @@ ELDCommitReject ALDGameMode::PublishCaptureEligibility(const FLDGameplayWritePer
     case ELDCaptureEligibilityChange::PhaseRetired:
         // #198: a field life retired by a field -> rest boundary leaves the spray roster like a death, without a kill.
         Kind = ELDCaptureEventKind::Died;
-        PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && MatchPhase == ELDMatchPhase::Rest;
+        // 淫人王 plan v2: the brawl retires every duel body between balls and rounds inside its one field phase.
+        PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && (MatchPhase == ELDMatchPhase::Rest || IsBrawlMode());
         break;
     case ELDCaptureEligibilityChange::ProtectionEnded:
         Kind = ELDCaptureEventKind::ProtectionEnded;

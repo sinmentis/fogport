@@ -27,6 +27,7 @@
 #include "World/LDCampLifecycle.h"
 #include "World/LDWorldQueryTypes.h"
 #include "Framework/LDBrawlRoster.h"
+#include "Framework/LDBrawlBoard.h"
 
 namespace LDOpponentControllerDetail
 {
@@ -665,6 +666,16 @@ void ALDOpponentController::Tick(float DeltaSeconds)
         {
             Policy.BreakoutGoal = FName(Entry->BreakoutGoal);
             Policy.bBreakoutDrawn = true;
+        }
+    }
+    Policy.DuelRival.Invalidate();
+    if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld()))
+    {
+        const TArray<FLDBrawlBoardRow>& Rows = Board->GetView().Rows;
+        for (const FLDBrawlBoardRow& Row : Rows)
+        {
+            if (Row.Contender != Binding.GetContender() || Row.Ring == 255 || Row.bDuelDone || !Rows.IsValidIndex(Row.Opponent)) { continue; }
+            Policy.DuelRival = Rows[Row.Opponent].Contender;
         }
     }
     const FLDOpponentDecision Decision = [&]()

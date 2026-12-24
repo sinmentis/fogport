@@ -6206,6 +6206,16 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
             Body(Leave.GetValue());
             return Finish(State.Mode, EReason::EngageTarget);
         }
+        // 淫人王 plan v2: a brawl duelist fights its duel rival whenever it sees it (the ring holds nothing else).
+        if (State.DuelRival.IsValid())
+        {
+            for (const auto* Enemy : C.Enemies)
+            {
+                if (Enemy->ContenderId != State.DuelRival || Enemy->bProtected) { continue; }
+                Body(EngageBody(C, *Enemy));
+                return Finish(EMode::Engage, EReason::EngageTarget);
+            }
+        }
         // B01 T03-02: a camp member that walls off the kept walk with no way round is fought through.
         if (const FLDOpponentUnit* Wall = bInArena ? nullptr : WallingUnit(Frame))
         {

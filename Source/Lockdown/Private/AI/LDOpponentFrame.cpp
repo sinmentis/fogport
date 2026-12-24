@@ -81,8 +81,9 @@ bool ReadPublicPOIs(const FLDDemoWorldGeometry& World, const FLDDemoContentSnaps
     Out.Reset();
     const auto& References = Catalog.Get().World;
     // Camps come from the camp domain's single read-only roster of the validated roots.
+    // A scene-layout world (the brawl arena) has no camp anchors and no classic camp roster.
     FLDCampRoster Roster;
-    if (!LDCamp::BuildRoster(Catalog.Get(), World, Roster, Error)) { return false; }
+    if (!World.bSceneLayout && !LDCamp::BuildRoster(Catalog.Get(), World, Roster, Error)) { return false; }
     for (const auto& Camp : Roster.Camps)
     {
         FLDOpponentPOI POI;
