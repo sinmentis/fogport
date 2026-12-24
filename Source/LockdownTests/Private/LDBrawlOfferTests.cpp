@@ -5,10 +5,6 @@
 #include "LDTestApprovedFixture.h"
 #include "Misc/FileHelper.h"
 #include "UI/LDBrawlPick.h"
-#include "Development/LDDemoContentText.h"
-#include "Framework/LDDemoEntry.h"
-#include "Internationalization/StringTableRegistry.h"
-#include "Misc/ScopeExit.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -54,13 +50,6 @@ bool FLDBrawlFamilyPickTest::RunTest(const FString&)
     if (!Setup(*this, Content, Start)) { return false; }
     TestEqual(TEXT("Classic content opens with an ordinary offer"), uint8(LDProgression::OpeningSource(FLDDemoContentDefinitions())),
         uint8(ELDCardOfferSource::Opening));
-    // The names the pick page shows come from the registered display text, as in a match; the registry is left as it was.
-    const bool bHadText = FStringTableRegistry::Get().FindStringTable(LDDemoContentText::TableId()).IsValid();
-    TSharedPtr<const FLDDemoContentSnapshot> Runtime;
-    FString TextError;
-    const bool bText = LDDemoEntry::LoadRuntimeContent(Runtime, TextError);
-    ON_SCOPE_EXIT { if (!bHadText) { FStringTableRegistry::Get().UnregisterStringTable(LDDemoContentText::TableId()); } };
-    if (!TestTrue(TEXT("The display text is registered: ") + TextError, bText)) { return false; }
     // Every family: its three deliveries, and its core card on one of them (or the body) at once.
     for (const FLDBrawlFamily& Family : Content.Build.Families)
     {
@@ -79,10 +68,14 @@ bool FLDBrawlFamilyPickTest::RunTest(const FString&)
             TestTrue(FString::Printf(TEXT("%s's skill %d"), *Family.Id.ToString(), Slot), Held != INDEX_NONE && Out.Actives[Held].Id == Family.Skills[Slot]);
         }
         TestEqual(TEXT("The family is kept"), Progression.Family, Family.Id);
-        // The pick page can tell it apart: its name, how it fights and three named skills.
-        LDBrawlPick::FFamily Shown;
-        TestTrue(FString::Printf(TEXT("%s has its card on the pick page"), *Family.Id.ToString()), LDBrawlPick::FamilyOf(Content, Family.Core, LDHUD::FSlotKeys(), Shown)
-            && Shown.Name == Family.Name && !Shown.How.IsEmpty() && !Shown.Skills[0].Name.IsEmpty() && !Shown.Skills[1].Name.IsEmpty() && !Shown.Skills[2].Name.IsEmpty());
+        // The pick page can tell it apart: how it fights, and an approved name for its core card and each of its skills. The text
+        // is read from the content's own rows: the display string table is process-wide and other tests own its state.
+        TestFalse(FString::Printf(TEXT("%s says how it fights"), *Family.Id.ToString()), LDBrawlPick::WayOf(Family.Id).IsEmpty());
+        for (const FName Id : {Family.Core, Family.Skills[0], Family.Skills[1], Family.Skills[2]})
+        {
+            const FLDDemoDisplayDefinition* Display = Content.FindDisplay(Id.ToString());
+            TestTrue(FString::Printf(TEXT("%s has an approved name"), *Id.ToString()), Display && !Display->NameText.IsEmpty());
+        }
     }
     // The first pick: three families, the other offers waiting behind it.
     FLDProgressionState Queue;

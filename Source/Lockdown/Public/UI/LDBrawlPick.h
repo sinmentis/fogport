@@ -43,6 +43,8 @@ namespace LDBrawlPick
         FString Name, How;
         FSkill Skills[3];
     };
+    // How the family Id wins its duel, in one line; empty for an id without a line here.
+    LOCKDOWN_API FString WayOf(FName Id);
     // The family whose core card Core is; false when the ruleset has none.
     LOCKDOWN_API bool FamilyOf(const FLDDemoContentDefinitions& Content, FName Core, const LDHUD::FSlotKeys& Keys, FFamily& Out);
     // The cards' boxes on a layer of this size, centred, for Count options.

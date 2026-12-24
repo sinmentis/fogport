@@ -104,19 +104,25 @@ LDBuildRing::FView LDBrawlPick::PublicRing(const FLDBrawlBoardRow& Row, const FL
     return LDBuildRing::Build(In);
 }
 
-bool LDBrawlPick::FamilyOf(const FLDDemoContentDefinitions& Content, FName Core, const LDHUD::FSlotKeys& Keys, FFamily& Out)
+FString LDBrawlPick::WayOf(FName Id)
 {
-    Out = FFamily();
-    const FLDBrawlFamily* Family = Content.Build.FamilyOfCore(Core);
-    if (!Family) { return false; }
-    Out.Name = Family->Name;
     // How each one wins its duel, after its cards and its opponent's habits (docs/systems/BRAWL_COMBAT.md).
     static const TPair<const TCHAR*, const TCHAR*> Ways[] = {
         {TEXT("fists"), TEXT("贴到脸上，用拳头打死他")}, {TEXT("push"), TEXT("把他推出圈，不用打空血")},
         {TEXT("element"), TEXT("站远处烧他，伤害一直跳")}, {TEXT("burst"), TEXT("远处连着扔，一轮打掉半管血")},
         {TEXT("zone"), TEXT("地上埋雷，让他没地方站")}, {TEXT("counter"), TEXT("等他出手，挡住再还手")},
         {TEXT("tempo"), TEXT("技能转得快，一直压着他")}, {TEXT("hook"), TEXT("把他钩过来打，打完就冲走")}};
-    for (const auto& Way : Ways) { if (Family->Id == Way.Key) { Out.How = Way.Value; } }
+    for (const auto& Way : Ways) { if (Id == Way.Key) { return Way.Value; } }
+    return FString();
+}
+
+bool LDBrawlPick::FamilyOf(const FLDDemoContentDefinitions& Content, FName Core, const LDHUD::FSlotKeys& Keys, FFamily& Out)
+{
+    Out = FFamily();
+    const FLDBrawlFamily* Family = Content.Build.FamilyOfCore(Core);
+    if (!Family) { return false; }
+    Out.Name = Family->Name;
+    Out.How = WayOf(Family->Id);
     for (int32 Slot = 0; Slot < 3 && Slot < Family->Skills.Num(); ++Slot)
     {
         FSkill& Skill = Out.Skills[Slot];
