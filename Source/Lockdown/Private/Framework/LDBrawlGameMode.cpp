@@ -11,6 +11,8 @@
 #include "Framework/LDBrawlBoard.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Framework/LDPlayerController.h"
+#include "Framework/LDGameState.h"
+#include "Containers/Ticker.h"
 #include "Development/LDDevelopmentDirector.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "TimerManager.h"
@@ -141,6 +143,42 @@ void ALDBrawlGameMode::TryStartBrawl()
 }
 
 #if !UE_BUILD_SHIPPING
+void ALDBrawlGameMode::StartRoomDriver(ALDPlayerController& Controller)
+{
+    if (!FParse::Param(FCommandLine::Get(), TEXT("LDBrawlFromRoom")) || !Controller.IsLocalController()
+        || Cast<ALDBrawlGameMode>(Controller.GetWorld()->GetAuthGameMode())) { return; }
+    TWeakObjectPtr<ALDPlayerController> Weak(&Controller);
+    double NextAt = 0;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, NextAt](float) mutable
+    {
+        ALDPlayerController* PC = Weak.Get();
+        const ALDGameState* State = PC && PC->GetWorld() ? PC->GetWorld()->GetGameState<ALDGameState>() : nullptr;
+        if (!PC) { return false; }
+        if (!State || FPlatformTime::Seconds() < NextAt) { return true; }
+        NextAt = FPlatformTime::Seconds() + 1.;
+        const FLDLobbyView& Lobby = State->DemoLobby;
+        if (Lobby.Phase != ELDMatchPhase::Lobby || !Lobby.Generation) { return true; }
+        if (Lobby.Ruleset != ELDRuleset::Brawl)
+        {
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_ROOM_DRIVER step=select"));
+            PC->SetBrawlMode(true);
+            return true;
+        }
+        const FLDLobbyMember* Self = Lobby.Members.FindByPredicate([PC](const FLDLobbyMember& Row)
+            { return Row.ContenderId == PC->OwnerState.ContenderId; });
+        if (!Self || !Self->Ready)
+        {
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_ROOM_DRIVER step=ready"));
+            PC->SetDemoReady(true);
+            return true;
+        }
+        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_ROOM_DRIVER step=start can_start=%d blocker=%s"), Lobby.CanStart ? 1 : 0,
+            *LDLog::Quote(Lobby.StartBlocker));
+        PC->StartDemoMatch();
+        return false;
+    }), .25f);
+}
+
 bool ALDBrawlGameMode::BenchHostForTelemetry(FString& Error)
 {
     ALDPlayerController* Host = LobbyHost.Get();

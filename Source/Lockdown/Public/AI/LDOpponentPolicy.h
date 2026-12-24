@@ -709,6 +709,8 @@ struct FLDOpponentPolicyState
     // for none; decided once, at the first card offer seen (BreakoutCard: that offer's goal card, its pick).
     FName BreakoutGoal;
     bool bBreakoutDrawn = false;
+    // 淫人王 plan v2: this round's duel rival from the public brawl board (invalid outside a brawl duel).
+    FGuid DuelRival;
     FGuid BreakoutOfferId;
     FString BreakoutCard;
     // Turf Rush: the ground point of the last walk this adapter sent in the final field.
