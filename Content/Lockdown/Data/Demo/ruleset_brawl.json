@@ -14692,11 +14692,11 @@
         "card_heated_up",
         "card_sticky_fists",
         "card_hands_first",
-        "build_tab",
+        "build_tonnage",
         "build_leech",
         "build_snare",
-        "build_tonnage",
-        "build_stance"
+        "build_stance",
+        "build_ball_kick"
       ],
       "core": "build_breach",
       "id": "fists",
@@ -14720,7 +14720,6 @@
         "build_bulldozer",
         "build_bouncy",
         "build_ap_push",
-        "build_ball_kick",
         "build_bowling",
         "build_juggle",
         "build_no_loitering"
@@ -14730,8 +14729,8 @@
       "name": "推人撞墙",
       "skills": [
         "craft_q_directional",
-        "craft_w_self",
-        "craft_e_ground"
+        "craft_w_ground",
+        "craft_e_targeted"
       ]
     },
     {
@@ -14771,7 +14770,9 @@
         "build_fan_shot",
         "build_desperado",
         "build_charge",
-        "build_blood_money"
+        "build_blood_money",
+        "build_tab",
+        "build_shield_store"
       ],
       "core": "build_fan_shot",
       "id": "burst",
@@ -14808,14 +14809,12 @@
       "cards": [
         "card_held_breath",
         "build_guard",
-        "build_mend",
         "build_iron_head",
         "build_shake",
         "build_hit_back",
         "build_burn_guard",
         "build_escort",
         "build_flop",
-        "build_shield_store",
         "build_share",
         "build_shield_strike",
         "card_spiky_hide"
@@ -14842,7 +14841,8 @@
         "build_pump",
         "build_refresh",
         "card_setup_line",
-        "card_combo_chain"
+        "card_combo_chain",
+        "build_mend"
       ],
       "core": "build_rapid_fire",
       "id": "tempo",
@@ -14892,10 +14892,6 @@
     "VISION.RadiusCm"
   ],
   "rules": {
-    "BRAWL.ArenaRadius": {
-      "cm": 700,
-      "unit": "cm"
-    },
     "BRAWL.BallCapSec": {
       "ms": 60000,
       "unit": "ms"
@@ -14909,10 +14905,6 @@
       "unit": "ms"
     },
     "BRAWL.DuelWins": 2,
-    "BRAWL.EntryRadius": {
-      "cm": 550,
-      "unit": "cm"
-    },
     "BRAWL.EntrySec": {
       "ms": 3000,
       "unit": "ms"

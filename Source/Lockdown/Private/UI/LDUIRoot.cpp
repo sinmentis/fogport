@@ -1841,6 +1841,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     {
         const FLDCombatOwnerView& Own=PC.CombatView;
         In.bParry=Own.bDuelParry;In.ParryReadyAtMs=Own.DuelParryReadyAtMs;In.ParryUntilMs=Own.DuelParryUntilMs;In.ActLockUntilMs=Own.DuelActLockUntilMs;
+        In.ParryRefusals=PC.GetParryRefusals();
     }
 #if WITH_DEV_AUTOMATION_TESTS
     // The preview presses F every 15 s, catching on even cycles and whiffing on odd ones (11 s cooldown).

@@ -254,7 +254,7 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
     if (!TestEqual(TEXT("Six roster opponents"), Roster.Num(), 6)) { return false; }
     const ELDOpponentDuelFlaw Flaws[] = {ELDOpponentDuelFlaw::EdgeChase, ELDOpponentDuelFlaw::PredictableRoute, ELDOpponentDuelFlaw::EarlyDash,
         ELDOpponentDuelFlaw::StaysHome, ELDOpponentDuelFlaw::FixedParry, ELDOpponentDuelFlaw::DrySpell};
-    const int32 Reactions[] = {270, 350, 330, 290, 350, 400};
+    const int32 Reactions[] = {270, 400, 320, 310, 360, 430};
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestEqual(FString::Printf(TEXT("%s's flaw"), Roster[Index].Name), uint8(LDOpponentPolicy::DuelFlawOf(Roster[Index].Flaw)), uint8(Flaws[Index]));

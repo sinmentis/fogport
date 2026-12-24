@@ -350,11 +350,11 @@
    "card_heated_up",
    "card_sticky_fists",
    "card_hands_first",
-   "build_tab",
+   "build_tonnage",
    "build_leech",
    "build_snare",
-   "build_tonnage",
-   "build_stance"
+   "build_stance",
+   "build_ball_kick"
   ],
   "push": [
    "card_third_shove",
@@ -368,7 +368,6 @@
    "build_bulldozer",
    "build_bouncy",
    "build_ap_push",
-   "build_ball_kick",
    "build_bowling",
    "build_juggle",
    "build_no_loitering"
@@ -399,7 +398,9 @@
    "build_fan_shot",
    "build_desperado",
    "build_charge",
-   "build_blood_money"
+   "build_blood_money",
+   "build_tab",
+   "build_shield_store"
   ],
   "zone": [
    "card_crowd_hit",
@@ -416,14 +417,12 @@
   "counter": [
    "card_held_breath",
    "build_guard",
-   "build_mend",
    "build_iron_head",
    "build_shake",
    "build_hit_back",
    "build_burn_guard",
    "build_escort",
    "build_flop",
-   "build_shield_store",
    "build_share",
    "build_shield_strike",
    "card_spiky_hide"
@@ -440,7 +439,8 @@
    "build_pump",
    "build_refresh",
    "card_setup_line",
-   "card_combo_chain"
+   "card_combo_chain",
+   "build_mend"
   ],
   "hook": [
    "card_pass_through",
@@ -1018,7 +1018,7 @@
    "gain_text": "第三拳命中免费放出这一列技能",
    "backlash_text": "该技能自身冷却变长",
    "params": {
-    "cooldown_up": 0.45
+    "cooldown_up": 0.42
    }
   },
   {
@@ -1054,7 +1054,7 @@
    "gain_text": "冲刺把最新摆件搬到脚下，落地立刻触发一次",
    "backlash_text": "冲刺冷却变长",
    "params": {
-    "dash_cd_add": 5.0
+    "dash_cd_add": 2.0
    }
   },
   {
@@ -1206,7 +1206,7 @@
     "kind": "predictable_route",
     "share": 0.25,
     "text": "在圈中间没办法，急着换位，路线好猜：你守在中间时他的技能落空这一份",
-    "reaction_mean_sec": 0.35,
+    "reaction_mean_sec": 0.4,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1246,7 +1246,7 @@
     "kind": "early_dash",
     "share": 0.25,
     "text": "被逼到边上就慌，冲刺交得早：贴上去之后他少一次回答",
-    "reaction_mean_sec": 0.33,
+    "reaction_mean_sec": 0.32,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1284,7 +1284,7 @@
     "kind": "stays_home",
     "share": 0.3,
     "text": "不肯离开阵地，缩圈一来就乱：你不进阵时他的摆件白放",
-    "reaction_mean_sec": 0.29,
+    "reaction_mean_sec": 0.31,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1323,7 +1323,7 @@
     "kind": "fixed_parry",
     "share": 0.3,
     "text": "架招时机固定，可以骗：骗掉架招后他的反打落空",
-    "reaction_mean_sec": 0.35,
+    "reaction_mean_sec": 0.36,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1363,7 +1363,7 @@
     "kind": "dry_spell",
     "sec": 2,
     "text": "劲用光后有两秒左右什么都放不出",
-    "reaction_mean_sec": 0.4,
+    "reaction_mean_sec": 0.43,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },

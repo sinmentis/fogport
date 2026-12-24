@@ -80,9 +80,19 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     // The second seed wins the championship 3-1.
     for (int32 Ball = 0; Ball < 3; ++Ball) { Table.ScoreBall(0, 1, Half, Error); }
     TestTrue(TEXT("Championship decided"), Table.Duels()[0].IsDone());
-    for (int32 Ring = 1; Ring < 3; ++Ring) { TestTrue(TEXT("Decided by its first knockout"), Table.ScoreBall(Ring, 0, Full, Error)); }
+    for (int32 Ring = 1; Ring < 3; ++Ring)
+    {
+        const uint64 Before = Table.GetRevision();
+        TestTrue(TEXT("Decided by its first knockout"), Table.ScoreBall(Ring, 0, Full, Error));
+        TestTrue(TEXT("A ball moves the revision"), Table.GetRevision() != Before);
+    }
     TestTrue(TEXT("No places before the round counts"), Table.FinalPlaces().IsEmpty());
+    // The board is built again only when the table's revision moves (ALDBrawlGameMode::BoardFacts).
+    const uint64 BeforeTally = Table.GetRevision();
     if (!TestTrue(TEXT("The placement round counts"), Table.TallyRound(Error))) { return false; }
+    const uint64 AfterTally = Table.GetRevision();
+    TestTrue(TEXT("A tally moves the revision"), AfterTally != BeforeTally);
+    TestTrue(TEXT("Tallied twice, nothing moves"), Table.TallyRound(Error) && Table.GetRevision() == AfterTally);
     TestEqual(TEXT("The settle already shows the champion"), Table.FinalPlaces().Num() > 0 ? Table.FinalPlaces()[0] : -1, 1);
     TestFalse(TEXT("While the round is still open"), Table.IsOver());
     if (!TestTrue(TEXT("Closes placement"), Table.CloseRound(Error))) { return false; }

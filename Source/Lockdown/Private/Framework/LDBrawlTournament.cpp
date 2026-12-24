@@ -30,6 +30,7 @@ LDBrawlBall::EEnd LDBrawlBall::Judge(const ELDBrawlFall (&Fallen)[2], int32& Out
 
 bool FLDBrawlTournament::Begin(const FLDBrawlRules& InRules, FString& Error)
 {
+    ++Revision;
     if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.PlacementWins < 1 || InRules.FinalWins < 1
         || InRules.FinalLeaderHead < 0 || InRules.FinalLeaderHead >= InRules.FinalWins)
     {
@@ -70,6 +71,7 @@ TArray<TPair<int32, int32>> FLDBrawlTournament::RobinPairs(int32 Seats, int32 Ro
 
 bool FLDBrawlTournament::PairRound(FString& Error)
 {
+    ++Revision;
     if (IsOver() || bPaired)
     {
         Error = IsOver() ? TEXT("The brawl table is over.") : TEXT("This round is already paired.");
@@ -129,6 +131,7 @@ int32 FLDBrawlTournament::NextRivalOf(int32 Seed) const
 bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer,
     const int64* DealtBp)
 {
+    ++Revision;
     if (OutScorer) { *OutScorer = INDEX_NONE; }
     if (!bPaired || !RoundDuels.IsValidIndex(Ring) || RoundDuels[Ring].IsDone() || (Scorer != INDEX_NONE && Scorer != 0 && Scorer != 1))
     {
@@ -179,6 +182,7 @@ bool FLDBrawlTournament::TallyRound(FString& Error)
         return false;
     }
     if (bTallied) { Error.Reset(); return true; }
+    ++Revision;
     LastLost.Reset();
     for (const FLDBrawlDuel& Duel : RoundDuels)
     {
@@ -211,6 +215,7 @@ bool FLDBrawlTournament::TallyRound(FString& Error)
 
 bool FLDBrawlTournament::CloseRound(FString& Error)
 {
+    ++Revision;
     if (!TallyRound(Error)) { return false; }
     ++CurrentRound;
     bPaired = false;

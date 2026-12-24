@@ -306,6 +306,7 @@ public:
     // One player-facing notice (a failure or a removed protection) for the HUD's single toast line; every post shows,
     // even when it repeats the previous text. Order progress and arrival are never posted (UI review P1).
     void PostIntentNotice(const FString& Text);
+    uint32 GetParryRefusals() const { return ParryRefusals; }
     // A child confirmation or a text edit owns input (MOVEMENT_INPUT_AND_CAMERA input ownership): no new world command, armed preview or camera input
     // starts; accepted orders keep running.
     bool IsWorldInputCaptured() const;
@@ -328,6 +329,8 @@ public:
     UFUNCTION(Server,Reliable) void ServerSetEmpowerHost(uint32 Generation,uint64 Sequence,ELDCombatEntry Host);
     // 淫人王 step 2: the innate parry (F in a brawl; ALDCombatDirector::StartDuelParry). A refusal is only logged.
     UFUNCTION(Server,Reliable) void ServerDuelParry(uint32 Generation);
+    // The parry was refused: Reason is posted as a notice and the F slot flashes (LDBrawlHud, ParryRefusals counts them).
+    UFUNCTION(Client,Reliable) void ClientDuelParryRefused(const FString& Reason);
     // 连珠炮 (Review1-A): while the own barrage fires (CombatView.BarrageSequence / BarrageUntilMs) the owner client sends its
     // pointer heading and ground point every BarrageAimIntervalSeconds (SyncBarrageAim); the server takes it only for the
     // current life and barrage (ALDCombatDirector::SubmitBarrageAim). Never sent outside that window.
@@ -356,6 +359,7 @@ private:
     // The last refused host request (its sequence and reason; 0 = none yet).
     uint64 EmpowerHostRefusedSequence=0;
     FString EmpowerHostRefusal;
+    uint32 ParryRefusals=0;
     // 连珠炮 (Review1-A): the owner client's aim sync for its own open barrage, throttled (the next send no earlier than this
     // real time).
     void SyncBarrageAim();
