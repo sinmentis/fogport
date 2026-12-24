@@ -9,6 +9,8 @@
 #include "UI/LDTerms.h"
 #include "UI/LDUIFonts.h"
 #include "UI/LDPracticeSteps.h"
+#include "UI/LDBrawlHud.h"
+#include "Framework/LDBrawlBoard.h"
 #include "LDUIRoot.generated.h"
 
 class UBorder;
@@ -239,7 +241,7 @@ private:
     UPROPERTY() TObjectPtr<UWidget> PracticeCard;
     LDPracticeSteps::FTracker PracticeSteps;
     void TickPracticeSteps(const ALDPlayerController& PC,bool bShown);
-    // 淫人王 plan v2: the brawl board line over the HUD (round, own duel, record), from ALDBrawlBoard.
+    // 淫人王: builds the brawl read model, plays its moments and shows its layer (LDBrawlHud).
     void TickBrawlBoard(const ALDPlayerController& PC,bool bShown);
     // Title and room entry share the left edge, not the match workshop's layout.
     UPROPERTY() TObjectPtr<USizeBox> FrontendPage;
@@ -329,8 +331,19 @@ private:
     UPROPERTY() TObjectPtr<UWidget> PracticeRow;
     UPROPERTY() TObjectPtr<UWidget> BrawlRow;
     UPROPERTY() TObjectPtr<UTextBlock> BrawlState;
-    UPROPERTY() TObjectPtr<UTextBlock> BrawlBoardLine;
-    UPROPERTY() TObjectPtr<UTextBlock> BrawlTableLine;
+    // 淫人王: the painted layer (LDBrawlHud) and the next opponent's build shown in a pick window.
+    UPROPERTY() TObjectPtr<UWidget> BrawlLayer;
+    UPROPERTY() TObjectPtr<USizeBox> BrawlFoeBuild;
+    uint32 BrawlFoeBuildKey=0;
+    LDBrawlHud::FModel BrawlModel;
+    LDBrawlHud::FMoments BrawlMoments;
+    bool bBrawlTableHeld=false;
+    double BrawlProbeAskedAt=-10.;
+    int64 BrawlPreviewStartMs=-1;
+    FLDBrawlBoardView BrawlPreview;
+    double BrawlSignOnAt=-1.;
+    UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
+    UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;
     // The line-up's places (RebuildRoster changes only the ones that changed) and the two 「+ AI」 places, right and left.
     TArray<FLDLobbyPlace> LobbySeats;

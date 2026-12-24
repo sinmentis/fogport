@@ -45,7 +45,9 @@ namespace
         TEXT("DailyReveal"), TEXT("BossTell"), TEXT("MilestonePickStack"), TEXT("TurfSprayLoop"), TEXT("TurfPaused"),
         TEXT("AmbienceStreet"), TEXT("AmbienceCoast"), TEXT("AmbienceMountain"), TEXT("AmbienceSchool"),
         TEXT("CarrierPing"), TEXT("WeatherRain"), TEXT("WeatherCold"), TEXT("WeatherTyphoon"), TEXT("WeatherHeat"),
-        TEXT("ShieldLoop"), TEXT("FrostTick"), TEXT("SelfKill"), TEXT("LowHealthHeart")
+        TEXT("ShieldLoop"), TEXT("FrostTick"), TEXT("SelfKill"), TEXT("LowHealthHeart"),
+        TEXT("BrawlReveal"), TEXT("BrawlFinalIntro"), TEXT("BrawlBell"), TEXT("BrawlScoreFor"), TEXT("BrawlScoreAgainst"),
+        TEXT("BrawlDuelWon"), TEXT("BrawlDuelLost"), TEXT("BrawlChampion"), TEXT("BrawlCrowned")
     };
     static_assert(UE_ARRAY_COUNT(AudioCueIds) == int32(ELDAudioCue::Count), "Every cue number needs exactly one stable id or a retired hole.");
 

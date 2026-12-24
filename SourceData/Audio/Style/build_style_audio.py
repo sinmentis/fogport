@@ -1350,6 +1350,91 @@ def weather_heat(n):  # 高温: cicadas swelling and dropping away in the trees,
     return finish_bed(loop_room(y, 0.9, 0.18, 7000))
 
 
+# ---- 淫人王 (docs/systems/BRAWL_UI.md): the back-street night court. Music-layer stingers in the same A dorian funk; the
+# ball's bell is a real thing struck (a length of steel scaffold pipe hung by the ring), the crown is the north wall's neon
+# tube switching on.
+def brawl_reveal(n):  # M4: the next opponent steps up: a record dragged back, a low kick and bass hit, two stabs climbing
+    hit = 0.2
+    return finish_m(seq(1.4, (0, scratch([(0.09, 0.24, 0.08), (0.08, 0.08, 0.2)]), 0.55),
+                        (hit, dry_kick(), 0.9), (hit, funk_bass(hz("A1") * 2, 0.5, slide_from=hz("G2"), glide=0.03), 0.75),
+                        (hit, stab(["A3", "C4", "E4", "G4"], 0.12), 0.55), (hit + BEAT / 2, stab(["B3", "D4", "F#4", "A4"], 0.2), 0.6),
+                        (hit, clipped_hat(), 0.3), (hit + BEAT / 2, clipped_hat(), 0.25)))
+
+
+def brawl_final_intro(n):  # M4: the championship called: a long rise, one heavy hit with the bass sliding down to A, a dark ninth held
+    hit = 0.75
+    return finish_m(seq(2.8, (0, riser(0.75, 250, 5000), 0.45), (0.5, scratch([(0.12, 0.3, 0.06)]), 0.4),
+                        (hit, dry_kick(), 1.0), (hit, break_snare(0.14), 0.6), (hit, hat(True, 0.6), 0.22),
+                        (hit, funk_bass(hz("A2"), 1.3, slide_from=hz("E3"), glide=0.12), 0.8),
+                        (hit, chord(rhodes, ["A3", "C4", "E4", "G4", "B4"], strum=0.02, seconds=1.9, vel=0.85), 0.75),
+                        (hit + BEAT, stab(["A3", "D4", "G4"], 0.18), 0.4), (hit + 1.5 * BEAT, dry_kick(), 0.6)))
+
+
+def brawl_bell(n):  # the ball goes live: a steel scaffold pipe hung by the ring struck twice with a wrench, ringing out
+    pipe = lambda f: knock(f, ((1, 2.76, 5.4, 8.93), (0.5, 0.3, 0.14, 0.07)), 1.2)
+    clank = lambda: knock(2600, METAL, 0.05) * 0.6
+    strike = lambda f, g: mixdown((0, pipe(f), 0), (0, clank(), -4), (0, pipe(f * 1.007), -6))
+    return on_frame(finish_a(mixdown((0, strike(740, 0), -1), (0.17, strike(740, 0), 0), (0.17, lp(dry_kick(), 400), -14)), 1.3, 0.2))
+
+
+def brawl_score_for(n):  # M4: a ball taken: the kick and a bass slide up, a bright stab answered on the off-beat
+    return finish_m(seq(1.1, (0, dry_kick(), 0.95), (0, break_snare(), 0.45), (0, funk_bass(hz("A2"), 0.35, slide_from=hz("E2"), glide=0.04), 0.7),
+                        (0, stab(["E4", "A4", "C#5"], 0.12), 0.6), (BEAT / 2, stab(["G4", "B4", "E5"], 0.22), 0.6),
+                        (BEAT / 2, clipped_hat(), 0.3), (BEAT / 2, bongo(460), 0.3)))
+
+
+def brawl_score_against(n):  # M4: a ball lost: a muted stab and the bass dropping a fourth, cut dry
+    return finish_m(seq(0.9, (0, dry_kick(), 0.7), (0, stab(["C4", "E4", "G4"], 0.1), 0.55),
+                        (0, funk_bass(hz("A2"), 0.45, slide_from=hz("D3"), glide=0.09), 0.75),
+                        (BEAT / 2, stab(["B3", "D4", "F4"], 0.14), 0.45)), 0.03)
+
+
+def brawl_duel_won(n):  # M4: a duel won: one bar of the groove, then everything opens on A major nine with the arpeggio going up
+    bar = groove_bar(4)
+    hit = len(bar) / RATE
+    arp = ("A4", "C#5", "E5", "G#5", "B5", "E6")
+    return finish_m(seq(hit + 1.9, (0, bar, 0.8), (hit, dry_kick(), 0.9), (hit, hat(True, 0.5), 0.2),
+                        (hit, chord(rhodes, ["A3", "C#4", "E4", "G#4", "B4"], strum=0.012, seconds=1.7, vel=0.9), 0.8),
+                        (hit, funk_bass(hz("A2"), 0.9, slide_from=hz("E2")), 0.7),
+                        *[(hit + 0.1 + 0.07 * i, pluck(hz(f), 0.3, 1.3, 0.1), 0.26) for i, f in enumerate(arp)]))
+
+
+def brawl_duel_lost(n):  # M4: a duel lost: two beats of the groove, then the tape slowing down on the held chord
+    hold = seq(1.0, (0, dry_kick(), 0.8), (0, funk_bass(hz("A2"), 0.8), 0.8), (0, stab(["G3", "C4", "E4"], 0.6), 0.55))
+    return finish_m(np.concatenate([groove_bar(2), hp(tape_stop(hold, 0.75), 70)]), 0.05)
+
+
+def neon_on(seconds=1.4):
+    """A neon tube switching on: the transformer's click, two stuttering arcs, then the steady 100 Hz buzz with its hiss."""
+    t = tt(seconds)
+    lit = np.zeros(len(t))
+    for a, b, g in ((0.0, 0.06, 1.0), (0.16, 0.21, 0.8), (0.38, seconds, 0.75)):
+        lit[n_of(a):n_of(b)] = g
+    lit = np.convolve(lit, np.ones(n_of(0.004)) / n_of(0.004), "same")
+    buzz = hum(seconds, 100, 2.5) * lit
+    hiss = lp(hp(noise(seconds), 6000), 9000) * 0.03 * lit
+    clicks = mixdown((0, knock(3400, BUCKLE, 0.03), 0), (0.16, knock(3200, BUCKLE, 0.03), -4), (0.38, spark(0.05), -6))
+    return mixdown((0, lp(buzz, 3500), -6), (0, hiss, -8), (0, clicks, -2))
+
+
+def brawl_crowned(n):  # someone crowned: the 淫人王 sign on the north wall flickering on, one low stab under it as it catches
+    return finish_m(seq(1.9, (0, neon_on(1.6), 0.9), (0.38, stab(["A2", "E3", "A3", "C4"], 0.4), 0.5), (0.38, dry_kick(), 0.45)), 0.2)
+
+
+def brawl_champion(n):  # M4: the local player crowned: the sign catches, a record cut back, then two bars of the groove fully open
+    sign = neon_on(1.2)
+    hit = 0.62
+    arp = ("A4", "C#5", "E5", "G#5", "B5", "C#6", "E6", "G#6")
+    groove = np.concatenate([groove_bar(4), groove_bar(4)])
+    return finish_m(seq(hit + 2 * 4 * BEAT + 2.0, (0, sign, 0.6), (0.3, scratch([(0.1, 0.24, 0.06), (0.08, 0.06, 0.24), (0.1, 0.24, 0.1)]), 0.45),
+                        (hit, groove, 0.65), (hit, hat(True, 0.5), 0.2),
+                        (hit, chord(rhodes, ["A3", "C#4", "E4", "G#4", "B4"], strum=0.012, seconds=2.0, vel=0.9), 0.65),
+                        *[(hit + 0.1 + 0.08 * i, pluck(hz(f), 0.3, 1.3, 0.1), 0.24) for i, f in enumerate(arp)],
+                        (hit + 8 * BEAT, dry_kick(), 0.9), (hit + 8 * BEAT, hat(True, 0.7), 0.22),
+                        (hit + 8 * BEAT, chord(rhodes, ["A3", "C#4", "E4", "G#4", "B4", "F#5"], strum=0.02, seconds=1.9, vel=0.95), 0.8),
+                        (hit + 8 * BEAT, funk_bass(hz("A2"), 1.2, slide_from=hz("E2")), 0.75)), 0.3)
+
+
 SOUNDS = {
     "swing_light": (swing_light, 3), "swing_finisher": (swing_finisher, 3), "hit_basic": (hit_basic, 3),
     "skill_water": (skill_water, 3), "wound_splat": (wound_splat, 3),
@@ -1375,6 +1460,9 @@ SOUNDS = {
     "ui_recipe": (ui_recipe, 1), "daily_reveal": (daily_reveal, 2), "boss_tell": (boss_tell, 3),
     "milestone_pick_stack": (milestone_pick_stack, 3), "turf_spray_loop": (turf_spray_loop, 1), "turf_paused": (turf_paused, 1),
     "carrier_ping": (carrier_ping, 1),
+    "brawl_reveal": (brawl_reveal, 1), "brawl_final_intro": (brawl_final_intro, 1), "brawl_bell": (brawl_bell, 1),
+    "brawl_score_for": (brawl_score_for, 1), "brawl_score_against": (brawl_score_against, 1), "brawl_duel_won": (brawl_duel_won, 1),
+    "brawl_duel_lost": (brawl_duel_lost, 1), "brawl_champion": (brawl_champion, 1), "brawl_crowned": (brawl_crowned, 1),
 }
 # The ambience and weather beds: one stereo Ogg Vorbis loop each (Style/<stem>.ogg), long enough that the waves do not repeat audibly.
 AMBIENCE = {"ambience_street": ambience_street, "ambience_coast": ambience_coast,
@@ -1406,6 +1494,9 @@ CUES = {
     "ambience_school": "AmbienceSchool",
     "weather_rain": "WeatherRain", "weather_cold": "WeatherCold", "weather_typhoon": "WeatherTyphoon",
     "weather_heat": "WeatherHeat",
+    "brawl_reveal": "BrawlReveal", "brawl_final_intro": "BrawlFinalIntro", "brawl_bell": "BrawlBell", "brawl_score_for": "BrawlScoreFor",
+    "brawl_score_against": "BrawlScoreAgainst", "brawl_duel_won": "BrawlDuelWon", "brawl_duel_lost": "BrawlDuelLost",
+    "brawl_champion": "BrawlChampion", "brawl_crowned": "BrawlCrowned",
 }
 
 
