@@ -661,6 +661,8 @@ struct FLDOpponentDuelMemory
     // stays_home: the spot it holds this life.
     FVector HomeCm = FVector::ZeroVector;
     bool bHome = false;
+    // Since when the rival has kept out of reach of that spot (-1: he is near it).
+    int64 HomeFarSinceMs = -1;
     // early_dash: the foe's current approach was answered with the dash already.
     bool bApproachDashed = false;
     // The ground point of the last duel walk sent (a near repeat keeps that walk instead of re-sending it).
@@ -1209,6 +1211,8 @@ namespace LDOpponentPolicy
     constexpr int64 DuelDashOpenMs = 4000;
     constexpr int64 DuelParryOpenMs = 10000;
     constexpr int64 DuelParryMarginMs = 60;
+    // stays_home: how long a rival may keep away from its spot before it moves the spot next to him.
+    constexpr int64 DuelHomePatienceMs = 6000;
     // The reaction time to one visible attack: a stable normal draw of the roster's mean and spread (fixed_parry: the mean,
     // every time), clamped to [mean - 2 spread, mean + 3 spread] and at least 120 ms, less half the duel cadence (the
     // decision that answers comes on average that late).

@@ -2217,6 +2217,20 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
         Low.Self.HpP2 = Low.Self.MaxHpP2 / 5;
         FLDOpponentPolicyState Stays;
         bGood &= Test.TestTrue(TEXT("A low body in a duel fights on"), LDOpponentPolicy::Decide(Low, C, Stays).Mode == EMode::Engage);
+        // stays_home holds its spot, but a rival who keeps away for DuelHomePatienceMs still gets a fight: it moves next to him.
+        auto Home = Frame;
+        Home.DuelThreats.Reset();
+        Home.Self.Duel.Flaw = ELDOpponentDuelFlaw::StaysHome;
+        Home.Self.Duel.Family = ELDOpponentDuelFamily::Zone;
+        Home.Self.Duel.PreferCm = 450;
+        Home.Units = {Unit(2, ELDOpponentUnitKind::Contender, 0, 650)};
+        FLDOpponentPolicyState Holder;
+        const auto Held = LDOpponentPolicy::Decide(Home, C, Holder);
+        bGood &= Test.TestTrue(TEXT("stays_home holds its spot at first"), Held.Body.Kind != EBody::MoveGround && Held.Body.Kind != EBody::AttackUnit);
+        Home.Public.NowMs += LDOpponentPolicy::DuelHomePatienceMs;
+        const auto Moved = LDOpponentPolicy::Decide(Home, C, Holder);
+        bGood &= Test.TestTrue(TEXT("and walks up to a rival who keeps away"), Moved.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(Moved.Body.Point, Home.Units[0].FootCm) < 650.);
     }
 
     // 回头拼: a recovering body with a nearly dead pursuer in attack range turns on him.

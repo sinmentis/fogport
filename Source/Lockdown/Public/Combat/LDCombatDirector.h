@@ -2876,7 +2876,8 @@ private:
     // missed): the cast telemetry and the whiff recovery (DUEL.Whiff).
     struct FDuelCastWatch
     {
-        TWeakPtr<FLDCombatCastLedger> Ledger;
+        // Held until the judgement: a flight's ledger is otherwise freed as soon as its hit lands.
+        TSharedPtr<FLDCombatCastLedger> Ledger;
         FLDCombatBodyRef Caster;
         FName Active;
         int32 Slot=INDEX_NONE;

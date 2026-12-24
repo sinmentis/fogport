@@ -224,7 +224,7 @@ bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
     {
         const FDuelCastWatch& Watch=DuelCasts[Index];
         if (NowMs<Watch.JudgeAtMs) { continue; }
-        const TSharedPtr<FLDCombatCastLedger> Ledger=Watch.Ledger.Pin();
+        const TSharedPtr<FLDCombatCastLedger> Ledger=Watch.Ledger;
         const bool bStruck=Ledger && Ledger->bDuelStruck;
         const TCHAR* Outcome=bStruck ? TEXT("hit") : Ledger && Ledger->bDuelParried ? TEXT("parried")
             : Ledger && Ledger->bDuelGuarded ? TEXT("dashed") : TEXT("missed");
