@@ -89,6 +89,8 @@ public:
     UFUNCTION(Server,Reliable) void ServerLeaveDemoRoom();
     UFUNCTION(Server,Reliable) void ServerSkipBrawlSettle();
     UFUNCTION(Server,Reliable) void ServerCycleBrawlWatch(bool bNext);
+    // 淫人王: this machine's effects are loaded and warmed for the arena, once per arena (ALDBrawlGameMode::NoteEffectsReady).
+    UFUNCTION(Server,Reliable) void ServerBrawlEffectsReady();
     UFUNCTION(Client,Reliable) void ClientRestoreRequestCursors(uint32 Generation,uint64 BuildNext,uint64 BuildPending,
         uint64 DevNext,uint64 DevPending,uint64 DirectThrough,uint64 SessionThrough,uint32 MoveOrder,uint32 MoveEpoch);
     UFUNCTION(Server,Reliable) void ServerDemoSessionCommand(const FLDSessionRequest& Request);
@@ -369,6 +371,9 @@ private:
     // Posts a room command refusal as IntentFeedback under a new serial marked refused.
     void PostRoomRefusal(const FString& Reason);
     bool bControlsSuppressed=false;
+    // The brawl board this machine reported its loaded effects for.
+    TWeakObjectPtr<const AActor> EffectsReportedFor;
+    void ReportBrawlEffects();
     UPROPERTY() TObjectPtr<class UInputMappingContext> NavigationInputContext;
     bool bNavigationContextActive=false;
     // Keys that were physically down when local input was released: each is ignored until it is let go once, so a

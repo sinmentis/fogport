@@ -42,6 +42,15 @@ namespace LDBrawlBall
     LOCKDOWN_API EEnd Judge(const ELDBrawlFall (&Fallen)[2], int32& OutScorer);
 }
 
+namespace LDBrawlLoad
+{
+    // The pick window holds the fight back while a present human's effects still load, at most this long, once per player:
+    // a machine that never reports cannot hold the match.
+    inline constexpr int64 MaxWaitMs = 20000;
+    // SinceMs is when the wait began (0: it has not).
+    constexpr bool Holds(bool bMissing, int64 SinceMs, int64 NowMs) { return bMissing && (SinceMs == 0 || NowMs - SinceMs < MaxWaitMs); }
+}
+
 namespace LDBrawlWatch
 {
     // Open has bit r set while ring r has a duel to watch. The ring a seat without a duel of its own now watches: Current while

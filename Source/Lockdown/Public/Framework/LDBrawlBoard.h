@@ -64,6 +64,9 @@ struct FLDBrawlBoardView
     // 0-based round; Rounds - 1 is the placement round (its first duel the championship).
     UPROPERTY() uint8 Round = 0;
     UPROPERTY() uint8 Rounds = 6;
+    // The pick window is over but a player's machine still loads its effects: the fight starts when it is done, or after
+    // LDBrawlLoad::MaxWaitMs (StageEndsMs is 0 meanwhile).
+    UPROPERTY() bool bWaitingForLoad = false;
     // Server ms the stage ends (pick window, settle), 0 when open-ended; ServerNowMs is the authority clock at publication.
     UPROPERTY() int64 StageEndsMs = 0;
     UPROPERTY() int64 ServerNowMs = 0;

@@ -50,6 +50,11 @@ void ALDPlayerController::ServerCycleBrawlWatch_Implementation(bool bNext)
     if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->CycleWatch(*this, bNext); }
 }
 
+void ALDPlayerController::ServerBrawlEffectsReady_Implementation()
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->NoteEffectsReady(*this); }
+}
+
 void ALDPlayerController::ReturnFromPractice()
 {
     SendDemoSessionCommand(ELDSessionCommand::ReturnFromPractice);

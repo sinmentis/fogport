@@ -208,6 +208,8 @@ public:
     // WarmGhost registers an afterimage copy of a body's mesh the first time that mesh is shown.
     void WarmGhost(const USkeletalMeshComponent& Source);
     int32 WarmedSystems() const { return WarmedCount; }
+    // The background load and every warm-up step are done: no effect of this world stalls its first use.
+    bool IsReady() const { return bAssetsLoaded && WarmNext >= WarmQueue.Num(); }
     // Finishes the background load and every remaining warm-up step now (a DEV capture before its first shot); Need names
     // the caller in LD_VFX_LATE_SYNC.
     void FinishLoadingNow(const TCHAR* Need);

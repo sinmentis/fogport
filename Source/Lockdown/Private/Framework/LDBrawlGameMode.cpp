@@ -315,7 +315,7 @@ int64 ALDBrawlGameMode::NextModeDueMs() const
     const int64 Soon = AuthorityNowMs + 50;
     if (Stage == EStage::Waiting || bCloseDue) { return Soon; }
     int64 Due = MAX_int64;
-    if (Stage == EStage::Pick && (bAutoPickDue || bAutoPicked)) { return Soon; }
+    if (Stage == EStage::Pick && (bAutoPickDue || bAutoPicked || LoadWaitSinceMs > 0)) { return Soon; }
     if ((Stage == EStage::Pick || Stage == EStage::Settle) && StageEndsMs > 0) { Due = StageEndsMs; }
     // A pick window also ends early once every human has picked: the next second looks again.
     if (Stage == EStage::Pick) { Due = FMath::Min(Due, AuthorityNowMs + 1000); }
@@ -435,6 +435,41 @@ bool ALDBrawlGameMode::HumansSkippedSettle() const
         if (!SettleSkipped.Contains(Id)) { return false; }
     }
     return bAnyHuman;
+}
+
+void ALDBrawlGameMode::NoteEffectsReady(ALDPlayerController& Controller)
+{
+    bool bKnown = false;
+    EffectsReady.Add(&Controller, &bKnown);
+    if (!bKnown) { UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_EFFECTS_READY at_ms=%lld"), AuthorityNowMs); }
+}
+
+bool ALDBrawlGameMode::HoldForEffects(int64 Now)
+{
+    TArray<ALDPlayerController*> Missing;
+    for (const FGuid& Id : RosterOrder)
+    {
+        ALDPlayerController* Controller = IsHumanWaitedFor(Id) ? FindContenderController(Id) : nullptr;
+        if (Controller && !EffectsReady.Contains(Controller)) { Missing.Add(Controller); }
+    }
+    if (LDBrawlLoad::Holds(!Missing.IsEmpty(), LoadWaitSinceMs, Now))
+    {
+        if (LoadWaitSinceMs == 0)
+        {
+            LoadWaitSinceMs = FMath::Max<int64>(Now, 1);
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_LOAD_WAIT round=%d players=%d"), Table.Round(), Missing.Num());
+        }
+        return true;
+    }
+    if (LoadWaitSinceMs > 0)
+    {
+        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_LOAD_WAIT_END round=%d waited_ms=%lld missing=%d"), Table.Round(), Now - LoadWaitSinceMs,
+            Missing.Num());
+    }
+    // Whoever is still loading after the whole wait is not waited for again.
+    for (ALDPlayerController* Late : Missing) { EffectsReady.Add(Late); }
+    LoadWaitSinceMs = 0;
+    return false;
 }
 
 bool ALDBrawlGameMode::HumansPicked() const
@@ -830,7 +865,7 @@ bool ALDBrawlGameMode::AdvanceFlow(const FLDGameplayWritePermit& Permit, FString
     // What nobody picked in time is picked for them, by the opponents' own scoring, in this boundary's Transactions phase
     // (AdvanceModeTransactions); the fight starts at the next boundary with everything installed.
     if (bPickOver && !bAutoPicked && AnyOfferOpen()) { bAutoPickDue = true; }
-    else if (bPickOver)
+    else if (bPickOver && !HoldForEffects(Now))
     {
         // Every ring enters the fight together: both bodies stand again at their ends (the new cards installed, every
         // cooldown ready), protected BRAWL.EntrySec from now, and the first ball starts then.
@@ -967,7 +1002,8 @@ void ALDBrawlGameMode::PublishBoard()
     View.Stage = uint8(Stage);
     View.Round = uint8(FMath::Min(Table.Round(), Rules.Rounds() - 1));
     View.Rounds = uint8(Rules.Rounds());
-    View.StageEndsMs = StageEndsMs;
+    View.bWaitingForLoad = Stage == EStage::Pick && LoadWaitSinceMs > 0;
+    View.StageEndsMs = View.bWaitingForLoad ? 0 : StageEndsMs;
     View.ServerNowMs = AuthorityNowMs;
     TArray<int32> Ranked = Table.FinalPlaces();
     if (Ranked.IsEmpty()) { Ranked = Table.Ranking(); }

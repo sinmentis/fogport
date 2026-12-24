@@ -507,8 +507,20 @@ void ALDPlayerController::PlayerTick(float Delta)
     UpdateDownedView(Delta);
     UpdateMusic();
     if (!GetLocalPlayer() || IsFrontend()) { return; }
+    ReportBrawlEffects();
     TRACE_CPUPROFILER_EVENT_SCOPE(LDPlayerTick_PlaytestTrace);
     Trace().Tick(*this);
+}
+
+void ALDPlayerController::ReportBrawlEffects()
+{
+    const ALDBrawlBoard* Board=ALDBrawlBoard::Find(GetWorld());
+    if (!Board || EffectsReportedFor.Get()==Board) { return; }
+    // A machine that draws nothing has nothing to load.
+    const ULDImpactFxSubsystem* Effects=FApp::CanEverRender() ? GetWorld()->GetSubsystem<ULDImpactFxSubsystem>() : nullptr;
+    if (Effects && !Effects->IsReady()) { return; }
+    EffectsReportedFor=Board;
+    ServerBrawlEffectsReady();
 }
 
 void ALDPlayerController::UpdateDownedView(float DeltaSeconds)

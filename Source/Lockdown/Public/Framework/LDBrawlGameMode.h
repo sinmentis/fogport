@@ -159,7 +159,13 @@ public:
     void SkipSettle(ALDPlayerController& Controller);
     // A watching player asks for the next or previous ring still fighting (ServerCycleBrawlWatch).
     void CycleWatch(ALDPlayerController& Controller, bool bNext);
+    // A player's machine has its effects in memory: the first cast of the fight will not freeze it.
+    void NoteEffectsReady(ALDPlayerController& Controller);
 private:
+    // The fight still waits for a present human's effects (LDBrawlLoad); the wait itself ends here when it runs out.
+    bool HoldForEffects(int64 Now);
+    TSet<TWeakObjectPtr<ALDPlayerController>> EffectsReady;
+    int64 LoadWaitSinceMs = 0;
     TSet<FGuid> SettleSkipped;
     bool HumansSkippedSettle() const;
 #if !UE_BUILD_SHIPPING

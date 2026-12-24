@@ -230,4 +230,17 @@ bool FLDBrawlWatchTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlLoadTest, "Lockdown.Rules.Brawl.LoadWait",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlLoadTest::RunTest(const FString&)
+{
+    using namespace LDBrawlLoad;
+    TestFalse(TEXT("Everyone loaded: the fight starts"), Holds(false, 0, 45000));
+    TestTrue(TEXT("Someone still loads: it waits"), Holds(true, 0, 45000));
+    TestTrue(TEXT("Up to the cap"), Holds(true, 45000, 45000 + MaxWaitMs - 1));
+    TestFalse(TEXT("Never past it"), Holds(true, 45000, 45000 + MaxWaitMs));
+    TestFalse(TEXT("The last one done ends it early"), Holds(false, 45000, 46000));
+    return true;
+}
+
 #endif

@@ -74,6 +74,7 @@
 - 有人中途离开，或断线超过 `LIFE.DisconnectSettleSec`：他这一球判负，之后每球都判负；断线的人重连后从下一球接着打。选牌窗和结算不等断线的人。
 - 站位被挡住：每秒记一条 `LD_BRAWL_PLACE_BLOCKED`；1 秒后改用入场点旁边最近的空位；10 秒还站不上就带原因停下对局，不会无声卡住。
 - 名次表在进入结算的那一刻就计入本回合（`FLDBrawlTournament::TallyRound`）。冠军战没有结算：1.5 秒收尾一过就计入并关局。
+- 选牌窗结束时，如果还有在场真人的机器没加载完特效，就再等，最多 20 秒（`LDBrawlLoad::MaxWaitMs`），超时照常开打；同一名玩家一局最多等一次。等待时战绩板 `bWaitingForLoad` 为真、`StageEndsMs` 为 0。日志：`LD_BRAWL_EFFECTS_READY`、`LD_BRAWL_LOAD_WAIT`、`LD_BRAWL_LOAD_WAIT_END`。
 - 冠军战最后打是协调在 2026-12-24 按画面审计定的，Shun 还没有确认，可以改回同时打（`ALDBrawlGameMode::IsFinalWaiting`）。等待时公开战绩板上 0 号擂台的 `Ball` 是 0（Idle），开打时记 `LD_BRAWL_FINAL_START`。
 - 观战：自己的对决打完（收尾 1.5 秒后），或在等冠军战，身体离场，画面自动跟一座还在打的擂台；那一场打完换到下一座，都打完就停在最后一座，直到下一回合。服务器把被跟的人那份合法画面发给观战的人（和候补席同一条路，`ALDGameMode::ModeWatchFocus`、`ALDVisionDirector::PublishWatchers`），客户端用 `ALDPlayerController::IsWatching()` 判断，`BenchFocus` 是被跟的人。换场接口是 `CycleBrawlWatch(bNext)`，按键由界面加。
 - 选牌窗里身体就站在新擂台的入场点上（受保护）；开打时再整体重站一次，让刚装上的牌和冷却生效。
