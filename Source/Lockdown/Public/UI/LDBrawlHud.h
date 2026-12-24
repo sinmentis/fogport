@@ -240,6 +240,17 @@ namespace LDBrawlHud
     // The room page while 淫人王 is chosen: the arena's neon sign switched on OnAge seconds ago over the key art's harbour sky,
     // with the mode's rules in one line under it (OnAge negative: off, nothing painted).
     LOCKDOWN_API void PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, double Now);
+    // Every duel of the round, the own one among them, by ring.
+    LOCKDOWN_API TArray<FDuel> RoundDuels(const FModel& Model);
+    // The curtain over the travel into the arena (ULDBrawlEntry): seconds since it fell, since the pairings are known and
+    // since it started to lift (negative: not yet).
+    struct FEntryView
+    {
+        double Age = -1., PairedAge = -1., LeaveAge = -1.;
+        TArray<FDuel> Duels;
+    };
+    inline constexpr double EntryLeaveSeconds = .45;
+    LOCKDOWN_API void PaintEntry(const LDUIPaint::FContext& P, const FEntryView& View, double Now);
     // The room's rule line for 淫人王.
     LOCKDOWN_API FString LobbyRuleLine();
 }

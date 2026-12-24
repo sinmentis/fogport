@@ -10,6 +10,7 @@ class ALDCharacter;
 class ALDPlayerController;
 class ULDHumanoidVisualComponent;
 class UAnimSequence;
+namespace LDBrawlLooks { struct FLook; }
 
 // 淫人王 staging (docs/systems/BRAWL_UI.md): how a knockout, a caught parry and a won duel are shown, and what the camera
 // frames meanwhile. Pure curves over local seconds; nothing here moves a body, scores or decides anything.
@@ -91,6 +92,9 @@ public:
 private:
     void HoldRing(float Seconds);
     void PoseFighters();
+    // Every opponent in sight wears its family's outfit (LDBrawlLooks), the thrown body too.
+    void DressFighters();
+    const LDBrawlLooks::FLook* LookOfSeat(uint8 Seat) const;
     struct FFallen
     {
         TWeakObjectPtr<ALDBodyPuppet> Puppet;

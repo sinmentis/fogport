@@ -349,7 +349,8 @@ namespace
         const EMoment Kind = Moments.Current(Now);
         const double Age = Moments.Age(Kind, Now);
         const double Span = LDBrawlHud::MomentSeconds(Kind);
-        const float Cx = float(Size.X) * .5f, Cy = float(Size.Y) * (M.Stage == LDBrawlHud::EStage::Settle ? .2f : .3f);
+        // High over the ring: the bodies the word is about stand and fall round the middle of the picture.
+        const float Cx = float(Size.X) * .5f, Cy = float(Size.Y) * (M.Stage == LDBrawlHud::EStage::Settle ? .2f : .23f);
         const int32 L = P.Layer + 40;
         FString Word, Sub;
         FLinearColor Slab = LDBroadcast::Ink, Ink = LDBroadcast::White, Edge = LDBroadcast::White;
@@ -1124,4 +1125,87 @@ void LDBrawlHud::PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, doub
     const FVector2D Line(At.X, Word.Max.Y + 22.);
     FillSlab(W, P.Layer, FBox2D(FVector2D(Line.X - 230., Line.Y - 17.), FVector2D(Line.X + 230., Line.Y + 17.)), LDBroadcast::Ink.CopyWithNewOpacity(.8f));
     Text(W, P.Layer + 1, TEXT("五场循环赛 · 第一对第二打冠军战 · 约 10 分钟"), Plain(18.f), Line, LDBroadcast::White, FVector2D(.5, .5));
+}
+
+TArray<LDBrawlHud::FDuel> LDBrawlHud::RoundDuels(const FModel& Model)
+{
+    TArray<FDuel> Duels = Model.Others;
+    if (Model.bHasDuel)
+    {
+        FDuel& Own = Duels.AddDefaulted_GetRef();
+        Own.Side[0] = Model.Me;
+        Own.Side[1] = Model.Foe;
+        Own.Ring = Model.OwnRing;
+        Own.Target = Model.Target;
+        Own.bFinal = Model.bFinal;
+    }
+    Duels.Sort([](const FDuel& A, const FDuel& B) { return A.Ring < B.Ring; });
+    return Duels;
+}
+
+void LDBrawlHud::PaintEntry(const LDUIPaint::FContext& P, const FEntryView& View, double Now)
+{
+    if (View.Age < 0.) { return; }
+    // Painted in 1080p units: the curtain hangs on the raw viewport, outside the interface's own scale.
+    const FVector2D Raw(P.Geometry.GetLocalSize());
+    if (Raw.X <= 0. || Raw.Y <= 0.) { return; }
+    const float Scale = float(Raw.Y / 1080.);
+    const FGeometry Whole = P.Geometry.MakeChild(FVector2f(float(Raw.X), float(Raw.Y)) / Scale, FSlateLayoutTransform(Scale));
+    const FVector2D Size(Whole.GetLocalSize());
+    // It lifts away upward, faster as it goes.
+    const float Leave = View.LeaveAge < 0. ? 0.f : LDTween::Progress(View.LeaveAge, EntryLeaveSeconds, LDTween::ECurve::EaseIn);
+    const FGeometry Moved = Whole.MakeChild(Whole.GetLocalSize(), FSlateLayoutTransform(FVector2f(0.f, -Leave * float(Size.Y + 40.))));
+    const FContext C(P.Elements, P.Layer, Moved, P.Opacity * LDTween::Progress(View.Age, .2, LDTween::ECurve::EaseOut));
+    const int32 L = P.Layer;
+    const float Cx = float(Size.X) * .5f;
+    Block(C, L, FBox2D(FVector2D(-4., -4.), Size + FVector2D(4., 4.)), LDBroadcast::Ink);
+    // The court's bulb light falls behind the sign.
+    C.Halo(L + 1, LDUIPaint::EShape::Rounded, FBox2D(FVector2D(Cx - 260., 150.), FVector2D(Cx + 260., 210.)), 30.f, LDBrawlStyle::Neon.CopyWithNewOpacity(.10f), 320.f);
+    NeonText(C, L + 2, TEXT("淫人王"), 120.f, FVector2D(Cx, 180.), NeonFlicker(View.Age - .25, Now));
+    Text(C, L + 2, TEXT("六个人 · 五场循环 · 第一对第二打冠军战"), Plain(24.f), FVector2D(Cx, 286.), LDBroadcast::Grey, FVector2D(.5, .5));
+
+    // Three rings, three pairings: empty plates while the arena loads, then each pair lands in its row.
+    constexpr float RowH = 132.f, RowGap = 22.f, Plate = 96.f, Half = 640.f;
+    const float Top = 372.f;
+    for (int32 Row = 0; Row < 3; ++Row)
+    {
+        const float Y = Top + Row * (RowH + RowGap), Mid = Y + RowH * .5f;
+        const FBox2D Lane(FVector2D(Cx - Half, Y), FVector2D(Cx + Half, Y + RowH));
+        const bool bPaired = View.PairedAge >= 0. && View.Duels.IsValidIndex(Row);
+        const FDuel* Duel = bPaired ? &View.Duels[Row] : nullptr;
+        const bool bMine = Duel && (Duel->Side[0].bSelf || Duel->Side[1].bSelf);
+        const double Age = bPaired ? View.PairedAge - .14 * Row : -1.;
+        const float In = Age < 0. ? 0.f : LDTween::Progress(Age, LDMotionTokens::Flip, LDTween::ECurve::Back);
+        FillSlab(C, L + 1, Lane, bMine ? LDBroadcast::Raised : LDBroadcast::White.CopyWithNewOpacity(.045f));
+        if (bMine) { Rule(C, L + 2, FVector2D(Lane.Min.X, Lane.Max.Y), Lane.Max, LDBroadcast::Orange, 3.f); }
+        if (Age < 0.)
+        {
+            // A light runs along the empty lanes while the arena loads.
+            const double Run = FMath::Frac(Now * .45 - Row * .16);
+            const double X = Lane.Min.X + Lane.GetSize().X * Run;
+            Block(C.WithOpacity(float(FMath::Sin(Run * UE_DOUBLE_PI))), L + 2, FBox2D(FVector2D(FMath::Max(Lane.Min.X, X - 60.), Lane.Max.Y - 3.),
+                FVector2D(FMath::Min(Lane.Max.X, X + 60.), Lane.Max.Y)), LDBrawlStyle::Neon);
+        }
+        Text(C, L + 3, TEXT("VS"), FigureFont(40.f), FVector2D(Cx, Mid), bMine ? LDBroadcast::Orange : LDBroadcast::White.CopyWithNewOpacity(Age < 0. ? .2f : .8f), FVector2D(.5, .5));
+        for (int32 Hand = 0; Hand < 2; ++Hand)
+        {
+            const double Out = Hand == 0 ? -1. : 1.;
+            const double PlateX = Cx + Out * (90. + Plate * .5 + (1. - double(In)) * (Age < 0. ? 0. : 220.));
+            const FBox2D At(FVector2D(PlateX - Plate * .5, Mid - Plate * .5), FVector2D(PlateX + Plate * .5, Mid + Plate * .5));
+            if (Age < 0.) { Frame(C, L + 2, At, LDBroadcast::White.CopyWithNewOpacity(.12f), 2.f); continue; }
+            // My own side reads on the left.
+            const FSide& Side = Duel->Side[Duel->Side[1].bSelf ? 1 - Hand : Hand];
+            const FContext S = C.WithOpacity(FMath::Clamp(In, 0.f, 1.f));
+            SeatPlate(S, L + 3, At, Side.Seat);
+            const double TextX = PlateX + Out * (Plate * .5 + 26.);
+            const FVector2D Align(Hand == 0 ? 1. : 0., .5);
+            float NamePx = 46.f;
+            const FString Name = Fitted(Side.Name, 46.f, Half - 90.f - Plate - 60.f, NamePx);
+            Text(S, L + 3, Name, Heavy(NamePx), FVector2D(TextX, Mid - 16.), Side.bSelf ? LDBroadcast::Orange : LDBroadcast::White, Align);
+            Text(S, L + 3, Side.bSelf ? FString(TEXT("你")) : Side.Family.IsEmpty() ? FString(TEXT("真人")) : Side.Family, Plain(22.f), FVector2D(TextX, Mid + 28.),
+                LDBroadcast::Grey, Align);
+        }
+    }
+    const FString Foot = View.PairedAge < 0. ? FString(TEXT("正在进场")) : FString(TEXT("第一回合 · 先选牌，再开打"));
+    Text(C, L + 3, Foot, Plain(22.f), FVector2D(Cx, Top + 3 * (RowH + RowGap) + 40.f), LDBroadcast::White.CopyWithNewOpacity(.8f), FVector2D(.5, .5));
 }

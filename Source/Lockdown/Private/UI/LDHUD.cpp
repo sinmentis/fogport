@@ -31,6 +31,7 @@
 #include "UI/LDChoicesPanel.h"
 #include "UI/LDComponentStorage.h"
 #include "UI/LDWorkshop.h"
+#include "UI/LDBrawlPick.h"
 #include "UI/LDWorkshopModel.h"
 #include "Scalability.h"
 #include "Engine/Texture2D.h"
@@ -2192,6 +2193,12 @@ TSharedRef<SWidget> ULDHUD::RebuildWidget()
                 WorkshopGround->Page=Workshop;
                 auto* GroundSlot=Canvas->AddChildToCanvas(WorkshopGround);GroundSlot->SetAnchors(FAnchors(0,0,1,1));GroundSlot->SetOffsets(FMargin(0));GroundSlot->SetZOrder(-1);
             }
+            BrawlPick=CreateWidget<ULDBrawlPick>(PC);
+            if(BrawlPick)
+            {
+                BrawlPick->Arrange=[this](){bBrawlArrange=true;};
+                auto* PickSlot=Canvas->AddChildToCanvas(BrawlPick);PickSlot->SetAnchors(FAnchors(0,0,1,1));PickSlot->SetOffsets(FMargin(0));PickSlot->SetZOrder(8);
+            }
         }
         else{UE_LOG(LogLDUI,Error,TEXT("LD_HUD_WORKSHOP_CREATION_FAILED"));}
         // The main panels the root opens one at a time. The 构筑 panel draws nothing (the ring shows its decisions), so only the
@@ -2323,12 +2330,33 @@ TArray<FSlateRect> ULDHUD::WorldLabelReservedAreas(const FGeometry& PaintGeometr
     }
     return Areas;
 }
+bool ULDHUD::IsBrawlPickShown() const{return BrawlPick&&BrawlPick->IsShown();}
+void ULDHUD::PresentBrawlPick(bool bWanted,bool bCovered,const FLDDemoContentDefinitions* Content,const FLDBrawlBoardRow* Me,int32 MySeat,const FLDBrawlBoardRow* Foe,int32 FoeSeat)
+{
+    const auto* PC=Cast<ALDPlayerController>(GetOwningPlayer());
+    if(!BrawlPick||!PC){return;}
+    if(!bWanted){bBrawlArrange=false;}
+    ULDBrawlPick::FInput In;
+    In.bShown=bWanted&&!bCovered&&!bBrawlArrange;
+    if(In.bShown)
+    {
+        BrawlPick->Choices=ChoicesPanel;
+        In.Page=Workshop;In.Content=Content;In.Keys=HudSlotKeys(*PC);
+        In.Me=Me;In.MySeat=MySeat;In.Foe=Foe;In.FoeSeat=FoeSeat;
+        const TConstArrayView<FName> Picks=LDControlActions::Picks();
+        for(int32 Index=0;Index<UE_ARRAY_COUNT(In.PickKeys)&&Index<Picks.Num();++Index){In.PickKeys[Index]=PC->BindingLabel(Picks[Index]);}
+    }
+    const bool bWas=BrawlPick->IsShown();
+    BrawlPick->Present(In);
+    if(bWas!=BrawlPick->IsShown()){MarkReadModelDirty();}
+}
 bool ULDHUD::IsUIAt(FVector2D P,bool bAllowMinimapHover) const
 {
     if(Minimap&&Minimap->IsDragging()){return true;}
     // P4-C: the practice room's toggle strip takes its own clicks.
     if(DevTestPanel&&DevTestPanel->IsStripHit(P)){return true;}
     if(MatchLinks&&MatchLinks->IsVisible()&&MatchLinks->GetCachedGeometry().IsUnderLocation(P)){return true;}
+    if(BrawlPick&&BrawlPick->IsHit(P)){return true;}
     if(Workshop&&Workshop->IsHit(P)){return true;}
     // The vote's cards and the death view's spawn rows take the pointer; the rest of either lets it through.
     if(DailyVoteStage&&DailyVoteStage->IsVisible())
@@ -4133,10 +4161,12 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
         In.Progression=Progression;In.Match=O.Match;In.Content=Content;In.Combat=OwnCombat;
         In.Snapshot=DisplayContent.Get();In.NowMs=bClock?NowMs:-1;
         In.Stage=BuildStage;In.Keys=HudSlotKeys(*PC);
-        In.bVeiled=ScoreHold==LDHUD::EScoreboardHold::Board;
+        const bool bBoardVeil=ScoreHold==LDHUD::EScoreboardHold::Board;
+        // The pick page stands in for this one: the model stays alive behind it.
+        In.bVeiled=bBoardVeil||IsBrawlPickShown();
         // P3-F: a closed or veiled pick page keeps the shield of its last refresh (FLDWorkshopStatsGate), so shield ticks never
         // rebuild its invisible batches' CraftPreview; it refreshes on opening when the shield moved meanwhile.
-        In.Stats=WorkshopStatsGate.Gate(ChoiceStats,bWorkshopOpen&&In.bShown&&!In.bVeiled);
+        In.Stats=WorkshopStatsGate.Gate(ChoiceStats,bWorkshopOpen&&In.bShown&&!bBoardVeil);
         In.DashKey=PC->BindingLabel(TEXT("Dash"));In.StatKey=PC->BindingLabel(TEXT("Details"));In.BuildKey=PC->BindingLabel(TEXT("Workshop"));
         In.Attributes=OwnCombat?OwnCombat->Attributes:TArray<FLDCombatAttributeRowView>();
         In.RestIndex=bRestPhase?int32(Public.Timeline.RestIndex):INDEX_NONE;
@@ -5420,7 +5450,12 @@ bool ULDHUD::HandleContextualKeyPress(const FKey& Key,bool bAlt,bool bCtrl,bool 
             if(SpawnIdx!=INDEX_NONE){SelectSpawnCandidate(SpawnIdx);return true;}
         }
     }
-    // 5) The open build page: the pick keys take an option of the first open batch.
+    // 5) The open build page (or the brawl's pick page over it): the pick keys take an option of the first open batch.
+    if(!bAlt&&!bCtrl&&!bShift&&BrawlPick&&BrawlPick->HandleKey(SlotOf(LDControlActions::Picks())))
+    {
+        MarkReadModelDirty();
+        return true;
+    }
     if(!bAlt&&!bCtrl&&!bShift&&Workshop&&Workshop->HandleKey(SlotOf(LDControlActions::Picks()),false))
     {
         MarkReadModelDirty();

@@ -6,9 +6,11 @@
 #include "Components/AudioComponent.h"
 #include "Core/LDLog.h"
 #include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
 #include "Art/LDArtCatalog.h"
 #include "Art/LDArtSubsystem.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Character/LDBrawlLooks.h"
 #include "Character/LDCharacter.h"
 #include "Character/LDBasketballAnimInstance.h"
 #include "Character/LDCombatVfxCatalog.h"
@@ -1298,6 +1300,10 @@ void ULDHumanoidVisualComponent::WearParts(const FLinearColor& Identity, const F
         if (Part) { Part->DestroyComponent(); }
     }
     Worn.Reset();
+    // The mesh is back in its catalog pose with none of the brawl outfit on.
+    Dressed = nullptr;
+    DressedFrom = INDEX_NONE;
+    Build = FVector::OneVector;
     if (!Art) { return; }
     UObject* Outer = GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this);
     for (const FLDArtAttachment& Spec : Art->Attachments)
@@ -1450,6 +1456,78 @@ void ULDHumanoidVisualComponent::SetGrowPct(uint8 Pct)
     Grown.SetLocation(Loc);
     Mesh->SetRelativeTransform(Grown);
     HeightCm = Art->HeightCm * Scale;
+    ApplyBuild();
+}
+
+void ULDHumanoidVisualComponent::ApplyBuild()
+{
+    if (!Mesh || Build.Equals(FVector::OneVector)) { return; }
+    // The mesh stands on its own origin at the feet: a taller build grows up from the floor.
+    FVector At = Mesh->GetRelativeLocation();
+    At.Z = -HalfHeight + (At.Z + HalfHeight) * Build.Z;
+    Mesh->SetRelativeLocation(At);
+    Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * Build);
+    HeightCm *= float(Build.Z);
+}
+
+void ULDHumanoidVisualComponent::DressBrawl(const LDBrawlLooks::FLook* Look)
+{
+    if (Look == Dressed || !Art || !Mesh || !Mesh->GetSkeletalMeshAsset()) { return; }
+    if (DressedFrom != INDEX_NONE)
+    {
+        for (int32 Index = Worn.Num() - 1; Index >= DressedFrom; --Index)
+        {
+            if (UMeshComponent* Part = Worn[Index]) { Paints.Remove(Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))); Part->DestroyComponent(); }
+            Worn.RemoveAt(Index);
+        }
+        DressedFrom = INDEX_NONE;
+    }
+    // Back to the catalog's pose at the growth it has, then the new build over it.
+    Build = FVector::OneVector;
+    Mesh->SetRelativeTransform(Art->MeshTransform);
+    HeightCm = Art->HeightCm;
+    const uint8 Grown = GrowPct;
+    GrowPct = 0;
+    SetGrowPct(Grown);
+    Dressed = Look;
+    if (!Look) { return; }
+    Build = FVector(Look->Breadth, Look->Breadth, Look->Height);
+    ApplyBuild();
+    static const TCHAR* const ShapePaths[] = {TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Sphere.Sphere"),
+        TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cone.Cone")};
+    auto* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lockdown/Art/Materials/M_ArtSurface.M_ArtSurface"));
+    if (!ensureMsgf(Surface, TEXT("The art surface is missing; rerun the art import"))) { return; }
+    const FReferenceSkeleton& Skeleton = Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+    UObject* Outer = GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this);
+    DressedFrom = Worn.Num();
+    for (const LDBrawlLooks::FPiece& Piece : Look->Pieces)
+    {
+        const int32 Bone = Skeleton.FindBoneIndex(Piece.Bone);
+        auto* Shape = LoadObject<UStaticMesh>(nullptr, ShapePaths[int32(Piece.Shape)]);
+        if (!ensureMsgf(Bone != INDEX_NONE && Shape, TEXT("Brawl look %s: no bone %s"), *Look->Family, *Piece.Bone.ToString())) { continue; }
+        // Placed in body space at the reference pose, then carried by the bone.
+        const FTransform Rest = FAnimationRuntime::GetComponentSpaceTransform(Skeleton, Skeleton.GetRefBonePose(), Bone) * Art->MeshTransform;
+        const double Unit = Piece.Bone == TEXT("head") ? (double(Art->HeightCm) - HalfHeight - Rest.GetLocation().Z) / LDBrawlLooks::HeadCm : 1.;
+        const FTransform Placed(Piece.Turn, Rest.GetLocation() + Piece.At * Unit, Piece.SizeCm * Unit / 100.);
+        auto* Part = NewObject<UStaticMeshComponent>(Outer, MakeUniqueObjectName(Outer, UStaticMeshComponent::StaticClass(), TEXT("BrawlWorn")), RF_Transient);
+        Part->SetStaticMesh(Shape);
+        Part->SetupAttachment(Mesh, Piece.Bone);
+        Part->SetRelativeTransform(Placed.GetRelativeTransform(Rest));
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetReceivesDecals(false);
+        Part->SetVisibility(GetVisibleFlag());
+        Part->SetHiddenInGame(Mesh->bHiddenInGame);
+        if (IsRegistered()) { Part->RegisterComponent(); }
+        UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(Surface, this);
+        Paint->SetVectorParameterValue(ULDArtCatalog::TintParameter, Piece.bSeat ? AppliedIdentity : Piece.Ink);
+        Paint->SetVectorParameterValue(ULDArtCatalog::FlashParameter, FLinearColor::Black);
+        Paint->SetScalarParameterValue(TEXT("Roughness"), .55f);
+        Part->SetMaterial(0, Paint);
+        Paints.Add(Paint);
+        Worn.Add(Part);
+    }
 }
 
 void ULDHumanoidVisualComponent::ApplyMonsterLook(uint8 CreatureId, uint8 InLookVariant)
@@ -1541,6 +1619,7 @@ void ULDHumanoidVisualComponent::ApplyLook(const FLDArtCharacter* Look, const FL
     {
         Mesh->SetRelativeTransform(Art->MeshTransform);
         HeightCm = Art->HeightCm;
+        ApplyBuild();
         StrideScale = 1.f;
         Mesh->Activate();
         Mesh->SetHiddenInGame(false);

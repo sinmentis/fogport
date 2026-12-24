@@ -571,7 +571,7 @@ void ALDBrawlArena::BuildStatic()
     SignLight->SetLightColor(BrawlAccent(ArenaIndex));
     SignLight->SetAttenuationRadius(1700.f);
     SignLight->SetCastShadows(false);
-    SignLight->SetIntensity(520.f);
+    SignLight->SetIntensity(380.f);
     // Two low lights in the ring's colour behind the west and east onlookers: they edge the figures, the walls and the props,
     // and stop short of the ring's middle.
     for (int32 I = 0; I < RimLights.Num(); ++I)
@@ -707,11 +707,11 @@ void ALDBrawlArena::Apply(bool bAnimate)
     Pillars->SetCollisionEnabled(State.bPillars ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 
     // Lights: a live ring is lit; an idle one keeps a dim key so it still reads as a place.
-    KeyLight->SetIntensity(State.bLive ? 5200.f : 1300.f);
+    KeyLight->SetIntensity(State.bLive ? 4300.f : 1300.f);
     BackLight->SetIntensity(State.bLive ? 320.f : 120.f);
     LampLight->SetIntensity(State.bLive ? 900.f : 400.f);
     for (UPointLightComponent* Light : StringLights) { if (Light) { Light->SetIntensity(State.bLive ? 620.f : 260.f); } }
-    for (UPointLightComponent* Light : RimLights) { if (Light) { Light->SetIntensity(State.bLive ? 900.f : 520.f); } }
+    for (UPointLightComponent* Light : RimLights) { if (Light) { Light->SetIntensity(State.bLive ? 380.f : 240.f); } }
     if (BulbPaint) { BulbPaint->SetVectorParameterValue(ULDArtCatalog::FlashParameter, State.bLive ? BrawlBulbGlow : BrawlBulbGlow * .35f); }
 
     if (FloorPaint)

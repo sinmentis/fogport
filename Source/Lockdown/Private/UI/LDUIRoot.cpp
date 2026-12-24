@@ -1902,13 +1902,21 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
         BrawlModel.ResultsAge=BrawlResultsAt<0.?-1.:Now-BrawlResultsAt;
     }
     TickBrawlPick(PC,Now);
+    if(PC.HUDUI)
+    {
+        // The big-card pick page stands in for the build page through the pick window.
+        const auto RowOf=[View](int32 Row)->const FLDBrawlBoardRow*{return View&&View->Rows.IsValidIndex(Row)?&View->Rows[Row]:nullptr;};
+        const bool bPicking=bShown&&BrawlModel.Stage==LDBrawlHud::EStage::Pick&&(BrawlModel.StageLeft<0.f||BrawlModel.StageLeft>.3f)
+            &&ActiveMainPanel()==ELDUIMainPanel::Choices;
+        PC.HUDUI->PresentBrawlPick(bPicking,bBrawlTableHeld,ResultDefinitions(),RowOf(BrawlModel.Me.Row),BrawlModel.Me.Seat,RowOf(BrawlModel.Foe.Row),BrawlModel.Foe.Seat);
+    }
     const ESlateVisibility Wanted=bShown&&BrawlModel.Stage!=LDBrawlHud::EStage::Hidden?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
     if(BrawlLayer->GetVisibility()!=Wanted){BrawlLayer->SetVisibility(Wanted);}
     // The next opponent's cards under the duel bar for the whole pick window (the plan: you see what you pick against).
     // On the results page the champion's build stands on the other side of them.
     const bool bCrownBuild=BrawlModel.ResultsAge>=.4;
     const int32 BuildRow=bCrownBuild?BrawlModel.Champion.Row:BrawlModel.Foe.Row;
-    const bool bBuild=Wanted!=ESlateVisibility::Collapsed&&!bBrawlTableHeld&&View&&View->Rows.IsValidIndex(BuildRow)
+    const bool bBuild=Wanted!=ESlateVisibility::Collapsed&&!bBrawlTableHeld&&!(PC.HUDUI&&PC.HUDUI->IsBrawlPickShown())&&View&&View->Rows.IsValidIndex(BuildRow)
         &&(bCrownBuild||(BrawlModel.Stage==LDBrawlHud::EStage::Pick&&BrawlModel.bHasDuel));
     if(bBuild)
     {

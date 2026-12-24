@@ -5,6 +5,7 @@
 #include "Core/LDLog.h"
 #include "Camera/CameraComponent.h"
 #include "Character/LDCameraSettings.h"
+#include "Character/LDBrawlLooks.h"
 #include "Character/LDCharacter.h"
 #include "Character/LDHumanoidVisualComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -85,6 +86,11 @@ void ALDBrawlArenaPreview::StartPlay()
         Shots.Add({FString::Printf(TEXT("arena%d_framed"), I), I, Framed, LDBrawlArena::FramingFocus(BrawlBodyAt(I, 0))});
         Shots.Add({FString::Printf(TEXT("arena%d_wide"), I), I, Game * 1.75, FVector2D(0, 120.)});
     }
+    // The six outfits up close, from the game camera's side of the ring.
+    for (int32 I = 0; I < LDBrawlArena::SiteCount * 2; ++I)
+    {
+        Shots.Add({FString::Printf(TEXT("look%d"), I), I / 2, 430.f, BrawlBodyAt(I / 2, I % 2)});
+    }
     FActorSpawnParameters Params;
     Camera = GetWorld()->SpawnActor<ACameraActor>(Params);
     Camera->GetCameraComponent()->SetFieldOfView(LDCamera::FieldOfView);
@@ -113,6 +119,7 @@ void ALDBrawlArenaPreview::Pose()
             Look->SetupAttachment(Root);
             Look->RegisterComponent();
             Look->ApplyPalette(uint8(I * 2 + Side));
+            Look->DressBrawl(LDBrawlLooks::All().IsValidIndex(I * 2 + Side) ? &LDBrawlLooks::All()[I * 2 + Side] : nullptr);
             Bodies.Add(Body);
             Looks.Add(Look);
         }

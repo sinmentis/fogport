@@ -37,6 +37,8 @@ class ULDChoicesPanel;
 class ULDComponentStorage;
 class ULDStatBar;
 class ULDWorkshop;
+class ULDBrawlPick;
+struct FLDBrawlBoardRow;
 class ULDWorkshopGround;
 class UVerticalBox;
 class ULDDevTestPanel;
@@ -283,6 +285,11 @@ public:
     UPROPERTY() TObjectPtr<ULDComponentStorage> Storage;
     // The build workshop (APP_SPEC §7 构筑): the full view of the 构筑 tray, open while the tray is open (ULDWorkshop).
     UPROPERTY() TObjectPtr<ULDWorkshop> Workshop;
+    // 淫人王: the big-card pick page that stands in for the workshop while a batch waits in the pick window (ULDBrawlPick).
+    UPROPERTY() TObjectPtr<ULDBrawlPick> BrawlPick;
+    // The brawl board's word for it each frame (ULDUIRoot): bWanted while the build page is open in the pick window.
+    void PresentBrawlPick(bool bWanted,bool bCovered,const FLDDemoContentDefinitions* Content,const FLDBrawlBoardRow* Me,int32 MySeat,const FLDBrawlBoardRow* Foe,int32 FoeSeat);
+    bool IsBrawlPickShown() const;
     // The open build page's side scrims, under every HUD surface (ULDWorkshopGround).
     UPROPERTY() TObjectPtr<ULDWorkshopGround> WorkshopGround;
     // The own point-bought stats under the name in the band's identity block: hover a stat for its "+", one click commits
@@ -1238,6 +1245,8 @@ private:
     LDHUD::FCardStats ChoiceStats;
     // P3-F: the build page's view of ChoiceStats (the live shield only while the page shows).
     FLDWorkshopStatsGate WorkshopStatsGate;
+    // The player asked for the build page itself (the pick page's own button), until it closes.
+    bool bBrawlArrange=false;
     // Approved public definitions used only for display labels; loaded once per widget.
     TSharedPtr<const FLDDemoContentSnapshot> DisplayContent;
     bool bDisplayContentTried=false;

@@ -2347,6 +2347,12 @@ const LDHUD::FCraftSlotPreview* ULDWorkshop::PreviewOn(FName Card,int32 HostInde
     if(!PreviewMemo.bBuild){return nullptr;}
     return PreviewMemo.Slots.FindByPredicate([HostIndex](const LDHUD::FCraftSlotPreview& Row){return Row.Slot==uint8(HostIndex-1);});
 }
+const LDHUD::FCraftSlotPreview* ULDWorkshop::OptionPreview(int32 Batch,int32 Index) const
+{
+    if(!Ring.Batches.IsValidIndex(Batch)||!Ring.Batches[Batch].Options.IsValidIndex(Index)){return nullptr;}
+    const FOption& Option=Ring.Batches[Batch].Options[Index];
+    return Option.Form==ELDCardForm::Build?PreviewOn(Option.Id,Option.TargetHost):nullptr;
+}
 bool ULDWorkshop::CardPointPreview(FName Card,LDHUD::FStatHoverPreview& Out) const
 {
     const FLDDemoContentDefinitions* Content=Latest.Content;

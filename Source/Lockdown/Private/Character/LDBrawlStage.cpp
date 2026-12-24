@@ -19,6 +19,7 @@
 #include "Vision/LDWorldViewRelay.h"
 #include "World/LDBrawlArena.h"
 #include "World/LDBrawlCrowd.h"
+#include "Character/LDBrawlLooks.h"
 
 namespace LDBrawlStageDetail
 {
@@ -132,8 +133,32 @@ void ULDBrawlStage::Tick(float DeltaSeconds)
         if (ALDBodyPuppet* Puppet = Each.Puppet.Get()) { Puppet->Destroy(); }
         Fallen.RemoveAt(I);
     }
+    DressFighters();
     PoseFighters();
     SeatCrowd();
+}
+
+const LDBrawlLooks::FLook* ULDBrawlStage::LookOfSeat(uint8 Seat) const
+{
+    const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld());
+    const ALDGameState* State = GetWorld()->GetGameState<ALDGameState>();
+    if (!Board || !State) { return nullptr; }
+    for (const FLDBrawlBoardRow& Row : Board->GetView().Rows)
+    {
+        if (!Row.Family.IsEmpty() && LDHUD::SeatOf(State->DemoLobby, Row.Contender) == int32(Seat)) { return LDBrawlLooks::OfFamily(Row.Family); }
+    }
+    return nullptr;
+}
+
+void ULDBrawlStage::DressFighters()
+{
+    if (!FApp::CanEverRender()) { return; }
+    const auto Dress = [this](AActor& Actor)
+    {
+        auto* Body = Actor.IsHidden() ? nullptr : Actor.FindComponentByClass<ULDHumanoidVisualComponent>();
+        if (Body && Body->PaletteSlot() != MAX_uint8) { Body->DressBrawl(LookOfSeat(Body->PaletteSlot())); }
+    };
+    for (TActorIterator<ALDObservedEntityProxy> It(GetWorld()); It; ++It) { Dress(**It); }
 }
 
 void ULDBrawlStage::SeatCrowd()
@@ -223,6 +248,7 @@ void ULDBrawlStage::NoteFall(uint8 Seat, const FVector& Floor, float Yaw, const 
     const int32 Index = Arena ? Arena->GetArenaIndex() : INDEX_NONE;
     FFallen& Added = Fallen.AddDefaulted_GetRef();
     Added.Puppet = ALDBodyPuppet::SpawnThrown(*World, Seat, Floor, Yaw, Away);
+    if (ALDBodyPuppet* Thrown = Added.Puppet.Get(); Thrown && Thrown->FallingBody()) { Thrown->FallingBody()->DressBrawl(LookOfSeat(Seat)); }
     Added.Ring = Index;
     Added.At = Clock;
     if (Index == INDEX_NONE || Index != Ring) { return; }

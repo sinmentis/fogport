@@ -4,6 +4,9 @@
 #include "Framework/LDBrawlBoard.h"
 #include "Framework/LDCaptureTypes.h"
 #include "UI/LDBrawlHud.h"
+#include "UI/LDBrawlPick.h"
+#include "Character/LDBrawlLooks.h"
+#include "Framework/LDBrawlRoster.h"
 #include "World/LDBrawlArena.h"
 #include "World/LDBrawlCrowd.h"
 
@@ -128,6 +131,62 @@ bool FLDBrawlHudResultsTest::RunTest(const FString&)
         TestTrue(TEXT("The places leave the middle to the champion and the bottom to the buttons"), Box.Min.X > Size.X * .54 && Box.Max.X < Size.X
             && Box.Max.Y < Size.Y - 150.);
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlPickPageTest, "Lockdown.Rules.Brawl.PickPage",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlPickPageTest::RunTest(const FString&)
+{
+    // Every character ten wide.
+    const auto Ten = [](const FString& Piece) { return 10.f * Piece.Len(); };
+    const TArray<FString> Lines = LDBrawlPick::Wrap(TEXT("命中把敌人拉过来，击退甩到身后"), 80.f, 4, Ten);
+    TestTrue(TEXT("Text breaks at the width and no line opens with a closing mark"), Lines.Num() == 3 && Lines[0].Len() <= 8 && Lines[1].Len() <= 8
+        && !Lines[1].StartsWith(TEXT("，")) && FString::Join(Lines, TEXT("")) == TEXT("命中把敌人拉过来，击退甩到身后"));
+    const TArray<FString> Figures = LDBrawlPick::Wrap(TEXT("伤害加到一共1250点"), 80.f, 4, Ten);
+    TestTrue(TEXT("A figure moves down whole"), Figures.Num() == 2 && Figures[1].StartsWith(TEXT("1250")));
+    const TArray<FString> Cut = LDBrawlPick::Wrap(TEXT("一二三四五六七八九十"), 50.f, 1, Ten);
+    TestTrue(TEXT("Past the last line it is cut inside the width"), Cut.Num() == 1 && Cut[0].EndsWith(TEXT("…")) && Cut[0].Len() <= 5);
+    for (const FVector2D& Size : {FVector2D(1920., 1080.), FVector2D(1440., 1080.)})
+    {
+        for (int32 Count = 1; Count <= 4; ++Count)
+        {
+            const TArray<FBox2D> Boxes = LDBrawlPick::CardBoxes(Count, Size);
+            bool bClear = Boxes.Num() == Count;
+            for (int32 I = 0; I < Boxes.Num(); ++I)
+            {
+                bClear &= Boxes[I].Min.X >= 0. && Boxes[I].Max.X <= Size.X && Boxes[I].Max.Y < Size.Y - 120. && (I == 0 || Boxes[I].Min.X > Boxes[I - 1].Max.X);
+            }
+            TestTrue(TEXT("The cards stand apart on the page"), bClear);
+        }
+    }
+    // The curtain into the arena names every pairing of the round once, by ring.
+    LDBrawlHud::FModel Model;
+    Model.bHasDuel = true;
+    Model.OwnRing = 1;
+    Model.Me.Row = 0;
+    Model.Me.bSelf = true;
+    Model.Foe.Row = 3;
+    Model.Others.SetNum(2);
+    Model.Others[0].Ring = 2;
+    Model.Others[1].Ring = 0;
+    const TArray<LDBrawlHud::FDuel> Duels = LDBrawlHud::RoundDuels(Model);
+    TestTrue(TEXT("Three pairings, the own one among them"), Duels.Num() == 3 && Duels[0].Ring == 0 && Duels[1].Ring == 1 && Duels[2].Ring == 2 && Duels[1].Side[0].bSelf);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlLooksTest, "Lockdown.Rules.Brawl.Looks",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlLooksTest::RunTest(const FString&)
+{
+    for (const FLDBrawlRosterEntry& Entry : LDBrawlRoster::Entries())
+    {
+        const LDBrawlLooks::FLook* Look = LDBrawlLooks::OfFamily(Entry.Family);
+        TestTrue(FString::Printf(TEXT("%s wears an outfit of their own"), Entry.Name), Look && Look->Pieces.Num() >= 3);
+        TestTrue(FString::Printf(TEXT("%s keeps a build near the shared body"), Entry.Name), Look && Look->Breadth >= .9 && Look->Breadth <= 1.15
+            && Look->Height >= .92 && Look->Height <= 1.06);
+    }
+    TestTrue(TEXT("A human wears none"), LDBrawlLooks::OfFamily(FString()) == nullptr);
     return true;
 }
 

@@ -851,7 +851,9 @@ void ULDNavigationComponent::ClientOrderReceipt_Implementation(const FLDOrderRec
     {
         Status=LDNavigationDetail::ReceiptText(Receipt,bLocal && bLocalStop);
         // A refused automatic follow-up attack only means the body stays after its cast; the status line still says why.
-        if (!(Identity==AutoAttackIdentity && Receipt.Status==ELDOrderStatus::Rejected))
+        // In a brawl a fallen target ends the ball, which the whole picture already says.
+        const bool bBallOver=Receipt.Failure==ELDOrderFailure::TargetDied && LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+        if (!bBallOver && !(Identity==AutoAttackIdentity && Receipt.Status==ELDOrderStatus::Rejected))
         { PC->PostIntentNotice(LDNavigationDetail::NoticeText(Receipt)); }
     }
     RefreshLocalActive();
