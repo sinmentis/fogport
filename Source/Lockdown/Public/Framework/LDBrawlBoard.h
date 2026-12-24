@@ -46,7 +46,9 @@ struct FLDBrawlBoardRing
     UPROPERTY() int64 LiveAtMs = 0;
     UPROPERTY() int64 BallStartMs = 0;
     UPROPERTY() uint8 Balls = 0;
-    // How the last ball ended: 0 none, 1 ko, 2 cap, 3 cap_tie, 4 left; and the side that scored it (255: none).
+    // How the last ball ended: 0 none, 1 ko, 2 cap, 3 cap_tie (replayed), 4 left, 5 tie_damage (a second tie, given to the
+    // side with more duel damage), 6 tie_draw (the duel drawn), 7 tie_seed (the championship to the higher standing); and the
+    // side that scored it (255: none).
     UPROPERTY() uint8 LastEnd = 0;
     UPROPERTY() uint8 LastScorerSide = 255;
 };

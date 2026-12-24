@@ -47,12 +47,14 @@ def summarize(folder: Path) -> dict:
         for d in duels:
             winner, loser = name(d["winner"]), name(d["loser"])
             won, lost = (int(x) for x in d["ko"].split("-"))
-            for who, k_for, k_against, win in ((winner, won, lost, 1), (loser, lost, won, 0)):
+            drawn = d.get("draw") == "1"
+            for who, k_for, k_against, win in ((winner, won, lost, 0 if drawn else 1), (loser, lost, won, 0)):
                 row = seats.get(who)
                 if row is None:
                     continue
                 row["duels"] += 1
                 row["wins"] += win
+                row["draws"] = row.get("draws", 0) + (1 if drawn else 0)
                 row["kos_for"] += k_for
                 row["kos_against"] += k_against
         places = []
