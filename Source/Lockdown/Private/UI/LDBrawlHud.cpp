@@ -524,7 +524,7 @@ namespace
             Text(R, L + 3, FString::FromInt(Row.Wins), FigureFont(26.f), FVector2D(Line.Max.X - 232., Line.GetCenter().Y), LDBroadcast::White, FVector2D(.5, .5));
             Text(R, L + 3, FString::FromInt(Row.Draws), FigureFont(26.f), FVector2D(Line.Max.X - 182., Line.GetCenter().Y), LDBroadcast::Grey, FVector2D(.5, .5));
             Text(R, L + 3, FString::FromInt(Row.Losses), FigureFont(26.f), FVector2D(Line.Max.X - 132., Line.GetCenter().Y), LDBroadcast::Grey, FVector2D(.5, .5));
-            Text(R, L + 3, FString::Printf(TEXT("%+d"), Row.NetKOs), FigureFont(24.f), FVector2D(Line.Max.X - 56., Line.GetCenter().Y),
+            Text(R, L + 3, Row.NetKOs == 0 ? FString(TEXT("0")) : FString::Printf(TEXT("%+d"), Row.NetKOs), FigureFont(24.f), FVector2D(Line.Max.X - 56., Line.GetCenter().Y),
                 Row.NetKOs > 0 ? LDBroadcast::White : LDBroadcast::Grey, FVector2D(.5, .5));
         }
         if (!bOver && M.Stage == LDBrawlHud::EStage::Settle && M.StageLeft >= 0.f)
@@ -639,7 +639,9 @@ namespace
         const FContext S = P.WithOpacity(FMath::Min(1.f, Step));
         const float Y = float(Size.Y) * .765f, Plate = 84.f;
         const FVector2D NameSize = Measure(M.Champion.Name, Heavy(60.f));
-        const double Half = (NameSize.X + Plate + 28.) * .5 + 36.;
+        FString Under = LDBrawlHud::Record(M.Champion);
+        if (M.Champion.FoeRow != INDEX_NONE) { Under += FString::Printf(TEXT("  ·  冠军战 %d : %d"), M.Champion.KOs, M.Champion.FoeKOs); }
+        const double Half = (FMath::Max(NameSize.X, Measure(Under, Plain(20.f)).X) + Plate + 28.) * .5 + 36.;
         const FBox2D Slab(FVector2D(Cx - Half, Y - 54. + (1. - Step) * 30.), FVector2D(Cx + Half, Y + 54. + (1. - Step) * 30.));
         S.Halo(L + 3, LDUIPaint::EShape::Rounded, Slab, 10.f, LDBrawlStyle::Bulb.CopyWithNewOpacity(.35f), 110.f);
         FillSlab(S, L + 4, Slab, LDBroadcast::Ink.CopyWithNewOpacity(.92f));
@@ -647,8 +649,6 @@ namespace
         const FVector2D PlateAt(Slab.Min.X + 36., Slab.GetCenter().Y - Plate * .5);
         SeatPlate(S, L + 5, FBox2D(PlateAt, PlateAt + FVector2D(Plate, Plate)), M.Champion.Seat);
         Text(S, L + 5, M.Champion.Name, Heavy(60.f), FVector2D(PlateAt.X + Plate + 28., Slab.GetCenter().Y - 12.), M.bSelfChampion ? LDBroadcast::Orange : LDBroadcast::White, FVector2D(0., .5));
-        FString Under = LDBrawlHud::Record(M.Champion);
-        if (M.Champion.FoeRow != INDEX_NONE) { Under += FString::Printf(TEXT("  ·  冠军战 %d : %d"), M.Champion.KOs, M.Champion.FoeKOs); }
         Text(S, L + 5, Under, Plain(20.f), FVector2D(PlateAt.X + Plate + 28., Slab.GetCenter().Y + 34.), LDBroadcast::Grey, FVector2D(0., .5));
         if (A - 1.0 < LDMotionTokens::Ring * 1.5) { LDFx::Burst(P, L + 6, Slab, LDBrawlStyle::Bulb, (A - 1.0) / 1.5, 1.4f); }
     }
@@ -701,7 +701,7 @@ namespace
             {
                 Text(R, L + 3, FString::Printf(TEXT("%d : %d"), Row.KOs, Row.FoeKOs), FigureFont(26.f), FVector2D(ScoreX, Mid), LDBroadcast::White, FVector2D(.5, .5));
             }
-            Text(R, L + 3, FString::Printf(TEXT("%+d"), Row.NetKOs), FigureFont(24.f), FVector2D(NetX, Mid), Row.NetKOs > 0 ? LDBroadcast::White : LDBroadcast::Grey, FVector2D(.5, .5));
+            Text(R, L + 3, Row.NetKOs == 0 ? FString(TEXT("0")) : FString::Printf(TEXT("%+d"), Row.NetKOs), FigureFont(24.f), FVector2D(NetX, Mid), Row.NetKOs > 0 ? LDBroadcast::White : LDBroadcast::Grey, FVector2D(.5, .5));
         }
     }
 

@@ -2967,7 +2967,8 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     else{HudSetText(Cast<UTextBlock>(ScoreToggle->GetContent()),PC->BindingLabel(TEXT("Scoreboard"))+
         (bBrawlWorld?TEXT("  战绩"):Public.Showdown.bStarted?TEXT("  比分"):TEXT("  战况")));}
     // The build ring grows around the character: the strip, the minimap and the score bug stay in play while it is open.
-    HudSetShown(Band,bShow,ESlateVisibility::Visible);
+    // Someone else is on screen: the own body, down until its next ball, has no strip to show.
+    HudSetShown(Band,bShow&&!(bBrawlWorld&&PC->IsWatching()),ESlateVisibility::Visible);
     HudSetShown(PromptFrame,bShow&&!bWorkshopOpen,ESlateVisibility::Visible);HudSetShown(MapColumn,bShow&&!bBrawlWorld,ESlateVisibility::Visible);
     HudSetShown(PhaseBanner,bShow&&!bDeathWait&&!bBrawlWorld,ESlateVisibility::SelfHitTestInvisible);
     HudSetShown(ResultPanel,bResults&&!Overlay,ESlateVisibility::Visible);
@@ -5290,6 +5291,8 @@ void ULDHUD::AnimateLane(double UiNow)
 void ULDHUD::PresentPersonalLane(double UiNow,bool bShown)
 {
     PersonalNotices.RemoveAll([UiNow](const FPersonalNotice& Item){return UiNow-Item.At>=HudNoticeSeconds(uint8(Item.Tone));});
+    // The brawl's pick page says itself what was put on; only a refusal still speaks over its cards.
+    if(IsBrawlPickShown()){PersonalNotices.RemoveAll([](const FPersonalNotice& Item){return Item.Tone!=ENoticeTone::Reject;});}
     const bool bLane=bShown&&!PersonalNotices.IsEmpty();
     HudSetShown(PersonalLaneBox,bLane,ESlateVisibility::HitTestInvisible);
     // Each row's rise, glide, fade and knock are animated every frame (AnimateLane from AnimateCombatFx); the build only has to

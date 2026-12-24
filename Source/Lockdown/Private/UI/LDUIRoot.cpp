@@ -865,7 +865,7 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
         BrawlLayer->SetVisibility(ESlateVisibility::Collapsed);
         BrawlFoeBuild=WidgetTree->ConstructWidget<USizeBox>();
         UCanvasPanelSlot* BuildSlot=Canvas.AddChildToCanvas(BrawlFoeBuild);
-        BuildSlot->SetAnchors(FAnchors(.5f,0));BuildSlot->SetAlignment(FVector2D(.5,0));BuildSlot->SetAutoSize(true);BuildSlot->SetZOrder(-1);
+        BuildSlot->SetAnchors(FAnchors(.5f,0));BuildSlot->SetAlignment(FVector2D(.5,0));BuildSlot->SetAutoSize(true);BuildSlot->SetZOrder(0);
         BrawlFoeBuild->SetVisibility(ESlateVisibility::Collapsed);
         // Under the settle's table: end the wait for the next round (it ends once every present human asked).
         BrawlSkipButton=LDWidgets::Button(WidgetTree,TEXT("跳过  空格"),[this](){SkipBrawlSettle();},true,TEXT("BrawlSkipSettle"));

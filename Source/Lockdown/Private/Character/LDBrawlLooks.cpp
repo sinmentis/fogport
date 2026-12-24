@@ -82,11 +82,11 @@ namespace
             L.Family = TEXT("摆件阵地");
             L.Breadth = 1.08;
             L.Height = .95;
-            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-25., 0., -16.), FVector(26., 42., 54.), LookOlive));
-            L.Pieces.Add(LookPiece(LookBack, EShape::Drum, FVector(-24., 0., 19.), FVector(18., 18., 66.), LookTan, FRotator(0., 0., 90.)));
-            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-25., 26., -22.), FVector(20., 12., 26.), LookTan));
-            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-25., -26., -22.), FVector(20., 12., 26.), LookTan));
-            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-39., 0., -18.), FVector(4., 26., 22.), LookOrange));
+            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-21., 0., -19.), FVector(26., 42., 54.), LookOlive));
+            L.Pieces.Add(LookPiece(LookBack, EShape::Drum, FVector(-19., 0., 15.), FVector(18., 18., 66.), LookTan, FRotator(0., 0., 90.)));
+            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-21., 26., -25.), FVector(20., 12., 26.), LookTan));
+            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-21., -26., -25.), FVector(20., 12., 26.), LookTan));
+            L.Pieces.Add(LookPiece(LookBack, EShape::Box, FVector(-35., 0., -21.), FVector(4., 26., 22.), LookOrange));
             L.Pieces.Add(LookPiece(LookHead, EShape::Ball, FVector(-1., 0., 17.), FVector(27., 25., 16.), LookOlive));
             L.Pieces.Add(LookPiece(LookHead, EShape::Box, FVector(15., 0., 15.), FVector(15., 19., 2.), LookOlive));
         }
