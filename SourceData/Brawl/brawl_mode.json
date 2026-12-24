@@ -186,7 +186,8 @@
    "build_leap",
    "build_fan_shot"
   ],
-  "family_first_share": 0.5
+  "family_first_share": 0.5,
+  "card_cost_scale": 0.5
  },
  "picks": {
   "per_round": [
@@ -280,7 +281,25 @@
   "moving_share": 0.7,
   "starved_throttle": 0.95,
   "relocate_gain": 1.0,
-  "flaw_exploit_share": 0.5
+  "flaw_exploit_share": 0.5,
+  "dash_contact_share": 0.5,
+  "shield_held_share": 0.5,
+  "guard_break_share": 0.5,
+  "hp_lead_share": 0.5,
+  "home_turf_uptime": 0.5,
+  "carry_push_cm": 200,
+  "double_stall_share": 0.3,
+  "element_keep_reactions": 0.5,
+  "reaction_rate_per_cast": 0.3,
+  "attach_hit_gain": 0.3,
+  "ball_sec_ref": 18,
+  "melee_hits_taken": 0.5,
+  "ice_uptime": 0.3,
+  "burn_uptime": 0.5,
+  "direct_hit_share": 0.6,
+  "chase_uptime": 0.3,
+  "control_cap": 0.6,
+  "answer_cap": 0.6
  },
  "families": {
   "fists": [
@@ -941,10 +960,10 @@
    "from": "build_all_in",
    "kind": "all_in",
    "place": "skill",
-   "gain_text": "付光全部劲（至少本技能的费用），出手倍率直接拿满",
+   "gain_text": "付光全部劲（至少本技能的费用），出手倍率直接拿满，这一下架不住也冲刺躲不开",
    "backlash_text": "这个技能冷却变长",
    "params": {
-    "cooldown_up": 0.25
+    "cooldown_up": 0.15
    }
   },
   {
@@ -952,11 +971,11 @@
    "name": "血契",
    "from": "build_blood_pact",
    "kind": "hp_cost",
-   "place": "skill",
-   "gain_text": "这个技能用血付费",
+   "place": "body",
+   "gain_text": "所有技能用血付费，不花劲",
    "backlash_text": "生效期间受到的治疗打折",
    "params": {
-    "hp_per_momentum": 0.0012,
+    "hp_per_momentum": 0.0003,
     "heal_cut": 0.5
    }
   },
@@ -969,7 +988,7 @@
    "gain_text": "第三拳命中免费放出这一列技能",
    "backlash_text": "该技能自身冷却变长",
    "params": {
-    "cooldown_up": 1.4
+    "cooldown_up": 0.45
    }
   },
   {
@@ -979,9 +998,9 @@
    "kind": "long_arm",
    "place": "body",
    "gain_text": "普攻变远程飞行物",
-   "backlash_text": "失去第三拳的加重，远程拳伤害打折",
+   "backlash_text": "远程拳伤害打折",
    "params": {
-    "basic_ratio": 0.9
+    "basic_ratio": 0.85
    }
   },
   {
@@ -993,7 +1012,7 @@
    "gain_text": "冲刺拆成两段充能",
    "backlash_text": "冲刺没有无敌帧",
    "params": {
-    "success_keep": 0.7
+    "success_keep": 0.75
    }
   },
   {
@@ -1002,10 +1021,10 @@
    "from": "card_move_turf",
    "kind": "move_turf",
    "place": "body",
-   "gain_text": "冲刺把自己最新的摆件搬到脚下",
+   "gain_text": "冲刺把最新摆件搬到脚下，落地立刻触发一次",
    "backlash_text": "冲刺冷却变长",
    "params": {
-    "dash_cd_add": 0.5
+    "dash_cd_add": 3.0
    }
   },
   {
@@ -1017,7 +1036,7 @@
    "gain_text": "技能后两拳炸元素圈",
    "backlash_text": "所有技能劲耗变高",
    "params": {
-    "cost_up": 0.25
+    "cost_up": 0.15
    }
   },
   {
@@ -1029,7 +1048,7 @@
    "gain_text": "劲不够也能放，差额折成额外冷却",
    "backlash_text": "差额折成的冷却（自带）",
    "params": {
-    "sec_per_momentum": 0.15
+    "sec_per_momentum": 0.1
    }
   },
   {
@@ -1041,8 +1060,8 @@
    "gain_text": "护盾不到期，攒下的带进下一球",
    "backlash_text": "护盾量打折",
    "params": {
-    "store_max_hp": 0.3,
-    "shield_cut": 0.2
+    "store_max_hp": 0.5,
+    "shield_cut": 0.1
    }
   },
   {
@@ -1051,11 +1070,11 @@
    "from": null,
    "kind": "stolen_beat",
    "place": "body",
-   "gain_text": "第二拳也按第三拳结算（加重和顿挫）",
-   "backlash_text": "第一拳伤害降低",
+   "gain_text": "每一拳都按第三拳结算（加重和顿挫，顿挫计入硬控预算）",
+   "backlash_text": "每一拳伤害降低",
    "params": {
     "stagger_sec": 0.15,
-    "first_hit_cut": 0.15
+    "punch_cut": 0.05
    }
   },
   {
@@ -1067,7 +1086,7 @@
    "gain_text": "付出的血和挨打掉的一部分血先变虚血，打中对手就回来",
    "backlash_text": "生命上限降低",
    "params": {
-    "rally": 0.25,
+    "rally": 0.3,
     "max_hp_cut": 0.07
    }
   },
@@ -1081,7 +1100,7 @@
    "backlash_text": "站定的时候两样都没有",
    "params": {
     "attack_speed": 0.15,
-    "dash_cd_cut": 0.25
+    "dash_cd_cut": 0.4
    }
   }
  ],
@@ -1099,19 +1118,21 @@
    "seed": 200,
    "build": {
     "q": [
-     "build_mine"
+     "card_long_reach",
+     "build_pump"
     ],
     "w": [
-     "card_combo_chain"
+     "build_vanish",
+     "card_encore"
     ],
     "e": [
-     "build_fan_shot"
+     "build_mine",
+     "build_snare"
     ],
     "body": [
-     "card_hang_on",
-     "card_eagle_stance",
-     "card_kill_streak",
-     "card_hang_on"
+     "card_wide_swing",
+     "card_punch_heal",
+     "card_charge_up"
     ]
    },
    "flaw": {
@@ -1136,33 +1157,29 @@
    "seed": 201,
    "build": {
     "q": [
-     "build_ball_kick",
-     "build_turf",
-     "build_turf",
      "build_ball_kick"
     ],
     "w": [
-     "build_no_loitering",
-     "build_bulldozer",
-     "build_skid"
+     "build_soak",
+     "build_leech",
+     "build_wave"
     ],
     "e": [
-     "build_tonnage",
-     "build_tonnage",
-     "build_boomerang"
+     "build_pump",
+     "build_heavy",
+     "build_heavy",
+     "build_bowling",
+     "build_pump"
     ],
     "body": [
-     "card_hulking_presence",
-     "card_kill_streak",
-     "card_hulking_presence",
-     "card_heated_up"
+     "card_hulking_presence"
     ]
    },
    "flaw": {
     "kind": "predictable_route",
     "share": 0.25,
     "text": "在圈中间没办法，急着换位，路线好猜：你守在中间时他的技能落空这一份",
-    "reaction_mean_sec": 0.32,
+    "reaction_mean_sec": 0.31,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    }
@@ -1180,33 +1197,32 @@
    "seed": 202,
    "build": {
     "q": [
-     "build_soak",
-     "build_pass_it_on",
-     "build_skewer",
-     "build_pass_it_on"
+     "build_ice",
+     "build_iron_head",
+     "build_iron_head",
+     "build_long_soak"
     ],
     "w": [
-     "build_wall",
-     "build_blaze",
-     "build_shield_store"
+     "build_charge",
+     "build_frost",
+     "build_rot"
     ],
     "e": [
-     "build_frost",
-     "build_frost",
-     "build_wave",
-     "build_charge",
-     "build_wave"
+     "build_blaze",
+     "build_louder_blast",
+     "build_blaze",
+     "build_leech"
     ],
     "body": [
-     "card_third_shove",
-     "card_third_shove"
+     "card_third_breath",
+     "card_live_wire"
     ]
    },
    "flaw": {
     "kind": "early_dash",
     "share": 0.25,
     "text": "被逼到边上就慌，冲刺交得早：贴上去之后他少一次回答",
-    "reaction_mean_sec": 0.3,
+    "reaction_mean_sec": 0.35,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    }
@@ -1224,32 +1240,32 @@
    "seed": 203,
    "build": {
     "q": [
-     "build_demolish",
      "build_mine",
-     "build_gift",
-     "build_mine",
-     "build_gift",
-     "build_demolish"
+     "card_crowd_hit",
+     "card_crowd_hit",
+     "build_mine"
     ],
     "w": [
-     "build_swap",
-     "build_wall",
-     "build_bulk"
+     "build_tape",
+     "build_mend",
+     "build_gift"
     ],
     "e": [
-     "build_tonnage",
-     "build_tape",
-     "build_tape"
+     "build_bulk",
+     "build_iron_head",
+     "build_bulk",
+     "build_pump",
+     "build_iron_head"
     ],
     "body": [
-     "card_charge_up"
+     "card_hulking_presence"
     ]
    },
    "flaw": {
     "kind": "stays_home",
     "share": 0.3,
     "text": "不肯离开阵地，缩圈一来就乱：你不进阵时他的摆件白放",
-    "reaction_mean_sec": 0.27,
+    "reaction_mean_sec": 0.35,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    }
@@ -1267,32 +1283,31 @@
    "seed": 204,
    "build": {
     "q": [
-     "build_shield_store",
-     "build_bowling",
-     "build_leash"
+     "build_flop",
+     "build_escort",
+     "build_escort"
     ],
     "w": [
-     "build_escort",
-     "build_escort",
-     "build_mend"
+     "build_burn_guard",
+     "card_held_breath",
+     "build_iron_head"
     ],
     "e": [
-     "build_hit_back",
-     "card_held_breath",
-     "build_shield_strike"
+     "build_heavy",
+     "build_shield_store",
+     "build_hit_back"
     ],
     "body": [
+     "build_tally",
      "card_spiky_hide",
-     "card_third_breath",
-     "card_spiky_hide",
-     "card_skate_blade"
+     "card_live_wire"
     ]
    },
    "flaw": {
     "kind": "fixed_parry",
     "share": 0.3,
     "text": "架招时机固定，可以骗：骗掉架招后他的反打落空",
-    "reaction_mean_sec": 0.31,
+    "reaction_mean_sec": 0.35,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    }
@@ -1310,31 +1325,32 @@
    "seed": 205,
    "build": {
     "q": [
-     "build_wall",
-     "build_rapid_fire",
-     "build_ice"
+     "build_recoil",
+     "build_bulldozer",
+     "build_recoil",
+     "build_rapid_fire"
     ],
     "w": [
-     "build_iron_head",
-     "card_setup_line",
-     "card_setup_line"
+     "build_hit_back",
+     "build_gravity",
+     "card_next_up"
     ],
     "e": [
-     "card_next_up",
-     "build_quick_brain",
-     "card_next_up",
-     "card_combo_chain"
+     "build_pump",
+     "card_encore",
+     "build_blaze"
     ],
     "body": [
-     "card_bump_reset",
-     "card_bump_reset"
+     "card_third_shove",
+     "card_heated_up",
+     "card_third_shove"
     ]
    },
    "flaw": {
     "kind": "dry_spell",
     "sec": 3,
     "text": "劲用光后有三秒左右什么都放不出",
-    "reaction_mean_sec": 0.32,
+    "reaction_mean_sec": 0.42,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    }
@@ -1353,25 +1369,25 @@
   "seed": 101,
   "build": {
    "q": [
+    "build_hot_hand",
     "build_skewer",
-    "build_blood_money",
-    "card_practice",
-    "build_skewer",
-    "build_blood_money"
+    "build_hot_hand",
+    "build_skewer"
    ],
    "w": [
-    "build_mend",
-    "build_fan_shot"
+    "build_tab",
+    "build_hook",
+    "build_wall"
    ],
    "e": [
-    "build_boomerang",
-    "build_tab",
-    "build_boomerang",
-    "build_tab"
+    "build_leech",
+    "build_let_fly",
+    "build_blaze",
+    "build_blaze"
    ],
    "body": [
-    "card_bump_reset",
-    "card_spiky_hide"
+    "card_head_down",
+    "card_charge_up"
    ]
   }
  },
