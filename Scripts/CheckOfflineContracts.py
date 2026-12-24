@@ -413,8 +413,9 @@ def check_brawl_ruleset(root, brawl):
     for key, name in BRAWL_RULE_KEYS.items():
         same(name, brawl["rules"][key], rules[name])
     same("BUILD.AmpsPerSkill", brawl["build"]["amp_per_skill"], rules["BUILD.AmpsPerSkill"])
-    for name in ("BUILD.CardCostScale", "BUILD.AmpCardCostScale"):
-        same(name, brawl["build"]["card_cost_scale"], rules[name])
+    for key, name in (("card_cost_scale", "BUILD.CardCostScale"), ("amp_card_cost_scale", "BUILD.AmpCardCostScale"),
+                      ("sustain_scale", "BUILD.SustainScale")):
+        same(name, brawl["build"][key], rules[name])
     for slot, name in (("q", "Q"), ("w", "W"), ("e", "E"), ("body", "Body")):
         same(f"BUILD.SlotCap{name}", brawl["build"]["slot_caps"][slot], rules[f"BUILD.SlotCap{name}"])
     body = set(brawl["build"]["body_amps"])
@@ -427,6 +428,14 @@ def check_brawl_ruleset(root, brawl):
     same("build.skills", scales, build["skills"])
     if any(row.endswith("_targeted") and "damage" in scale for row, scale in build["skills"].items()):
         same("DUEL.LockDamage (the lock-on's price is in its row scales)", 1, overlay["combat"]["DUEL.LockDamage"]["value"])
+    # The roster the match plays (LDBrawlRoster.cpp) is the one the model balances.
+    code = (root / "Source/Lockdown/Private/Framework/LDBrawlRoster.cpp").read_text(encoding="utf-8")
+    played = [(name, family, flaw, int(mean) / 1000, int(sd) / 1000, int(prefer)) for name, family, flaw, mean, sd, prefer in re.findall(
+        r'\{TEXT\("([^"]+)"\), TEXT\("[^"]+"\), TEXT\("(\w+)"\), TEXT\("[^"]+"\), TEXT\("\w+"\),\s*'
+        r'TEXT\("(\w+)"\), \d+, (\d+), (\d+), \d+, (\d+),', code)]
+    model = [(row["name"], row["family"], row["flaw"]["kind"], row["flaw"]["reaction_mean_sec"], row["flaw"]["reaction_sd_sec"],
+              row["ideal_cm"]) for row in brawl["roster"]]
+    same("roster (LDBrawlRoster.cpp)", model, played)
     return errors
 
 

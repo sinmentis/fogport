@@ -216,8 +216,10 @@ void ALDCombatDirector::CancelWindupForDash(FLDCombatEntityRecord& Record, FLDBo
     if (!Body.Action.IsSet()) { return; }
     const ELDCombatEntry Cancelled=Body.Action->Entry;
     const ELDCombatActionKind WindupKind=Body.Action->Kind;
+    const FLDCombatAction Cut=Body.Action.GetValue();
     // Unreleased: nothing was paid; the receipt says it was cancelled.
     AbandonAction(Body,ELDCombatReject::Cancelled);
+    PayDuelFeint(Record,Body,Cut,NowMs,TEXT("dash"));
     if (WindupKind!=ELDCombatActionKind::Ability || Record.bUnlimitedSkills) { return; }
     const FLDDemoContentSnapshot* Content=Catalog();
     FLDCombatTrack* Track=TrackFor(Record,Cancelled);
@@ -411,7 +413,11 @@ FLDCombatActionReceipt ALDCombatDirector::CancelAction(const FLDCombatCaller& Ca
     if (auto* Body=FindEntityBody(Caller.EntityId); Body && Body->Action.IsSet()
         && Body->Action->Key.Origin==ELDCombatRequestOrigin::Direct
         && Body->Action->Key.DirectSequence<=Record->CancelledThrough)
-    { AbandonAction(*Body,ELDCombatReject::Cancelled); }
+    {
+        const FLDCombatAction Cut=Body->Action.GetValue();
+        AbandonAction(*Body,ELDCombatReject::Cancelled);
+        PayDuelFeint(*Record,*Body,Cut,Mode->GetAuthorityNowMs(),TEXT("stop"));
+    }
     Receipt.Phase=ELDCombatPhase::Finished;
     Receipt.Reject=ELDCombatReject::Cancelled;
     return Receipt;
@@ -1848,7 +1854,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     // Only an action that displaces its caster is a dash for the root matrix (a ground zone is not).
     Gate.bDash=LDCombatSourceRules::DisplacesCaster(*ValuesDef);
     Gate.Roots=&Body.Roots;
-    Gate.bControlBlocked=IsCastBlocked(Body,Source.Kind);
+    Gate.bControlBlocked=IsCastBlocked(Body,Source.Kind,Action.bAutoRecast);
     Gate.bDisplacementBlocked=IsActionBlocked(Body,ELDCombatControlAction::Displacement);
     Reject=LDCombatSourceRules::ActiveGate(Gate,Content->Get().Policies);
     if (Reject!=ELDCombatReject::None) { return true; }
@@ -1907,10 +1913,11 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
                 if (Duel.AnyOn() && Body.Victim.Kind==ELDVictimKind::Contender)
                 {
                     const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
-                    const int64 WhiffMs=LDCombatDuel::WhiffMs(Duel,Slot);
-                    if (WhiffMs>0) { Body.DuelActLockUntilMs=FMath::Max(Body.DuelActLockUntilMs,Now+WhiffMs); }
-                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld"),
-                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs);
+                    const int64 WhiffMs=LDCombatDuel::RecoverMs(Duel,Slot,0,false);
+                    StartDuelRecovery(Body,Source,Action.Entry,0,false,Now);
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld gap_cm=%.0f"),
+                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs,
+                        FVector::Dist2D(Foot,TargetFoot));
                 }
             }
             return true;
@@ -2227,18 +2234,34 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     if (DuelRules().AnyOn() && !bInnate && !Action.bAutoRecast && Action.BarrageShot==0 && Source.Kind==ELDCombatSourceKind::Learned
         && Body.Victim.Kind==ELDVictimKind::Contender && LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::Damage))
     {
-        int64 ResolveMs=150;
-        if (TargetDef.Mode==ELDDemoTargetMode::DirectionProjectile)
+        // ResolveMs: when its last blow can have landed (the telemetry's judgement). PassMs: when it reaches the rival, from
+        // which an E's recovery counts.
+        int64 ResolveMs=0, PassMs=0;
+        const double GapCm=DuelGapCm(Body,Actor);
+        double CastCm=0;
+        FString RangeError;
+        const double SpeedCm=LDCombatSourceRules::FlightSpeedCmPerSec(TargetDef,*ValuesDef);
+        if ((TargetDef.Mode==ELDDemoTargetMode::DirectionProjectile || TargetDef.Mode==ELDDemoTargetMode::Unit) && SpeedCm>0.
+            && CastRangeCm(Body,TargetDef,CastCm,RangeError))
         {
-            double CastCm=0;
-            FString RangeError;
-            const double SpeedCm=LDCombatSourceRules::FlightSpeedCmPerSec(TargetDef,*ValuesDef);
-            if (CastRangeCm(Body,TargetDef,CastCm,RangeError) && SpeedCm>0.)
-            { ResolveMs=FMath::RoundToInt64(CastCm/SpeedCm*1000.)+150; }
+            PassMs=LDCombatDuel::PassMs(GapCm,CastCm,SpeedCm);
+            ResolveMs=LDCombatDuel::PassMs(-1.,CastCm,SpeedCm);
+            // A flight that comes back may strike on its way home.
+            if (LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::ProjectileReturn)) { ResolveMs*=2; }
         }
-        else if (const FLDDemoEffectDefinition* Landing=LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::GroundImpact))
-        { ResolveMs=Landing->DelayMs+150; }
-        WatchDuelCast(Body,CastLedger,Action.Entry,Source.DefinitionId,TargetDef.Mode,Now,ResolveMs);
+        for (const ELDDemoEffectOp Travel : {ELDDemoEffectOp::Leap,ELDDemoEffectOp::Dash})
+        {
+            if (const FLDDemoEffectDefinition* Move=LDCA::FindEffect(*ValuesDef,Travel)) { PassMs=FMath::Max(PassMs,Move->DurationMs); }
+        }
+        if (const FLDDemoEffectDefinition* Landing=LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::GroundImpact))
+        { PassMs=FMath::Max(PassMs,Landing->DelayMs); }
+        if (Terms.BarrageShots>1) { PassMs+=Terms.BarrageWindowMs; ResolveMs+=Terms.BarrageWindowMs; }
+        ResolveMs=FMath::Max(ResolveMs,PassMs)+150;
+        const bool bLaid=LDCombatDuel::Lays(TargetDef.Mode,*ValuesDef);
+        const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
+        WatchDuelCast(Body,CastLedger,Action.Entry,Source.DefinitionId,TargetDef.Mode,Now,ResolveMs,
+            LDCombatDuel::RecoverMs(DuelRules(),Slot,PassMs,bLaid),bLaid,GapCm);
+        StartDuelRecovery(Body,Source,Action.Entry,PassMs,bLaid,Now);
     }
     // A ground or locked release may carry the line its tape or wall lies along (a drag from where it was pressed).
     if (TargetDef.Mode==ELDDemoTargetMode::GroundPoint || TargetDef.Mode==ELDDemoTargetMode::Unit)
@@ -3212,6 +3235,16 @@ bool ALDCombatDirector::IsActionBlocked(const FLDBodyCombatState& Body, ELDComba
 
 bool ALDCombatDirector::IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const
 {
+    // 淫人王 step 2: a release's or a parry's recovery leaves no basic, skill or dash until it ends (walking stays free), a
+    // stagger holds the walk alone.
+    if (AtMs<FMath::Max(Body.DuelActLockUntilMs,Body.DuelRecoverUntilMs) && (Action==ELDCombatControlAction::Basic
+        || Action==ELDCombatControlAction::Cast || Action==ELDCombatControlAction::Skill)) { return true; }
+    if (AtMs<Body.DuelStaggerUntilMs && Action==ELDCombatControlAction::Move) { return true; }
+    return IsControlledAt(Body,Action,AtMs);
+}
+
+bool ALDCombatDirector::IsControlledAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const
+{
     const auto* Mode=Core();
     const auto* Content=Catalog();
     if (!Mode || !Content) { return false; }
@@ -3219,10 +3252,7 @@ bool ALDCombatDirector::IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCom
     // A knockback blocks every voluntary action while its displacement lasts (#112 R4).
     return LDCombatControl::Blocks(Body.Roots,Body.Disarms,Body.Stuns,Now,Content->Get().Policies,Action,&Body.Silences)
         || LDControl::TauntBlocks(Body.Taunt,Now,Action)
-        || Body.Knockbacks.ContainsByPredicate([Now](const FLDCombatRoot& Row) { return Row.ExpiresAtMs>Now; })
-        // 淫人王 step 2: a whiffed release or parry leaves no basic and no skill until its recovery ends (walking stays free).
-        || (Now<Body.DuelActLockUntilMs && (Action==ELDCombatControlAction::Basic || Action==ELDCombatControlAction::Cast
-            || Action==ELDCombatControlAction::Skill));
+        || Body.Knockbacks.ContainsByPredicate([Now](const FLDCombatRoot& Row) { return Row.ExpiresAtMs>Now; });
 }
 
 float ALDCombatDirector::MoveAccelScaleOf(const FLDBodyCombatState& Body) const

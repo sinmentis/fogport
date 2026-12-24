@@ -2,20 +2,21 @@
 
 namespace
 {
-// Flaws and reaction times: BRAWL_MODEL.md §6 at claude/brawl-model 1f751549 (normal difficulty).
+// Families, flaws, reaction times and distances: brawl_mode.json "roster" (BRAWL_MODEL.md §6, normal difficulty);
+// Scripts/CheckOfflineContracts.py compares the two.
 const FLDBrawlRosterEntry RosterEntries[] = {
-    {TEXT("莽子"), TEXT("拳脚"), TEXT("莽的"), TEXT("breakout_boxer"),
-        TEXT("edge_chase"), 0, 300, 80, 0, 150},
-    {TEXT("钉哥"), TEXT("推人撞墙"), TEXT("钉人的"), TEXT("breakout_bowler"),
-        TEXT("predictable_route"), 0, 310, 80, 0, 250},
-    {TEXT("风筝"), TEXT("元素"), TEXT("放风筝的"), TEXT("breakout_reactor"),
-        TEXT("early_dash"), 0, 350, 80, 0, 550},
-    {TEXT("老包"), TEXT("摆件阵地"), TEXT("守家的"), TEXT("breakout_foreman"),
-        TEXT("stays_home"), 0, 350, 80, 0, 450},
-    {TEXT("铁门"), TEXT("架招反打"), TEXT("等你出手的"), TEXT("breakout_counter"),
-        TEXT("fixed_parry"), 0, 350, 80, 0, 220},
-    {TEXT("快手"), TEXT("快手"), TEXT("连发的"), TEXT("breakout_brain_engine"),
-        TEXT("dry_spell"), 3000, 420, 80, 0, 250},
+    {TEXT("莽子"), TEXT("拳脚"), TEXT("fists"), TEXT("莽的"), TEXT("breakout_boxer"),
+        TEXT("edge_chase"), 0, 270, 80, 0, 150, 4000, 500},
+    {TEXT("钉哥"), TEXT("推人撞墙"), TEXT("push"), TEXT("钉人的"), TEXT("breakout_bowler"),
+        TEXT("predictable_route"), 0, 350, 80, 0, 250, 6000, 1500},
+    {TEXT("风筝"), TEXT("元素"), TEXT("element"), TEXT("放风筝的"), TEXT("breakout_reactor"),
+        TEXT("early_dash"), 0, 330, 80, 0, 550, 5000, 2000},
+    {TEXT("老包"), TEXT("摆件阵地"), TEXT("zone"), TEXT("守家的"), TEXT("breakout_foreman"),
+        TEXT("stays_home"), 0, 290, 80, 0, 450, 5000, 1000},
+    {TEXT("铁门"), TEXT("架招反打"), TEXT("counter"), TEXT("等你出手的"), TEXT("breakout_counter"),
+        TEXT("fixed_parry"), 0, 350, 80, 0, 220, 9000, 0},
+    {TEXT("快手"), TEXT("快手"), TEXT("tempo"), TEXT("连发的"), TEXT("breakout_brain_engine"),
+        TEXT("dry_spell"), 3000, 420, 80, 0, 250, 7000, 3500},
 };
 
 TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>>& Assigned()

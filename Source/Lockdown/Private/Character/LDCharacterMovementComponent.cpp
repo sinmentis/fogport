@@ -18,6 +18,8 @@
 #include "Engine/OverlapResult.h"
 #include "Misc/ScopeExit.h"
 #include "Framework/LDDemoEntry.h"
+#include "Framework/LDRuleset.h"
+#include "World/LDBrawlArena.h"
 #include "Region/LDMapRegistry.h"
 #include "Combat/LDGroundLanding.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -410,6 +412,8 @@ void ULDCharacterMovementComponent::PerformMovement(float DeltaSeconds)
         }
         TGuardValue<bool> NativeScope(bNativeIntegrationActive,true);
         TGuardValue<const FLDObjectiveView*> FenceScope(MovementFence, Mode->ArenaFenceFor(NativeBody));
+        TGuardValue<const ALDBrawlArena*> HoldScope(RingHold,
+            Mode->IsBrawlMode() ? ALDBrawlArena::HoldingAt(GetWorld(),GetActorFeetLocation()) : nullptr);
         const auto* Registry=GetWorld()->GetSubsystem<ULDMapRegistry>();
         const bool bSleepCandidate=bStationaryAuthorityInput && NativeBody.Victim.Kind==ELDVictimKind::CampMember && Registry
             && StationaryWorld==Registry->Revision() && StationaryBody==NativeBody;
@@ -454,6 +458,9 @@ void ULDCharacterMovementComponent::PerformMovement(float DeltaSeconds)
     ApplySoft();
     // Predict only the owning contender's movement. Simulated proxies and network corrections take the server pose.
     const FLDObjectiveView* Fence = nullptr;
+    const ALDBrawlArena* Hold = nullptr;
+    if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy && LDRuleset::OfWorld(GetWorld()) == ELDRuleset::Brawl)
+    { Hold = ALDBrawlArena::HoldingAt(GetWorld(), GetActorFeetLocation()); }
     if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy)
     {
         const auto* PC = Cast<ALDPlayerController>(CharacterOwner->GetController());
@@ -463,6 +470,7 @@ void ULDCharacterMovementComponent::PerformMovement(float DeltaSeconds)
         { Fence = LDFieldPacing::FindArena(State->PublicMatch.Objectives, true); }
     }
     TGuardValue<const FLDObjectiveView*> FenceScope(MovementFence, Fence);
+    TGuardValue<const ALDBrawlArena*> HoldScope(RingHold, Hold);
     Super::PerformMovement(DeltaSeconds);
     RememberStationarySupport();
 }

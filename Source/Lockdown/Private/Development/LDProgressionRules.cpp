@@ -1379,7 +1379,7 @@ ELDGrowthReason ProgressionOfferCandidates(const FLDDemoContentDefinitions& Cont
     {
         if (!ProgressionInPool(Card, Kind)) { continue; }
         const FName Id(*Card.Id);
-        if (Taken.Contains(Id)) { continue; }
+        if (Taken.Contains(Id) || Content.Build.BannedCards.Contains(Id)) { continue; }
         int64 Synergy = 0, Explore = 0;
         if (Card.Form == ELDCardForm::Build)
         {
@@ -1417,6 +1417,10 @@ ELDGrowthReason ProgressionOfferCandidates(const FLDDemoContentDefinitions& Cont
         Entry.Weights[0] = Faded(Parameters.OfferScoreWeightBp * Synergy);
         Entry.Weights[1] = Faded(Parameters.OfferScoreWeightBp * Explore);
         Entry.Weights[2] = Faded(FactorBp - 10000);
+        if (!Content.Build.Families.IsEmpty() && LDProgression::CompletesRecipe(Content, Build, Id))
+        {
+            for (int64& Weight : Entry.Weights) { Weight *= 2; }
+        }
     }
     return ELDGrowthReason::None;
 }
@@ -1424,7 +1428,7 @@ ELDGrowthReason ProgressionOfferCandidates(const FLDDemoContentDefinitions& Cont
 // Offer slots, each a weighted draw without replacement from one seeded stream (ProgressionOfferCandidates). Draws onto Out,
 // never a card already in it, slot Out.Num() first, until it holds Size or the pool runs out.
 ELDGrowthReason ProgressionDrawCardsWeighted(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, int32 Size,
-    uint32 Rerolls, uint64& State, TArray<FName>& Out, EProgressionDrawPool Kind)
+    uint32 Rerolls, uint64& State, TArray<FName>& Out, EProgressionDrawPool Kind, const TArray<FName>* Only = nullptr)
 {
     if (Size < 1)
     {
@@ -1435,6 +1439,7 @@ ELDGrowthReason ProgressionDrawCardsWeighted(const FLDDemoContentDefinitions& Co
     {
         return Reason;
     }
+    if (Only) { Pool.RemoveAll([Only](const FProgressionOfferCandidate& Entry) { return !Only->Contains(Entry.Id); }); }
     while (Out.Num() < Size && !Pool.IsEmpty())
     {
         const int32 Slot = FMath::Min(Out.Num(), 2);
@@ -1477,11 +1482,38 @@ ELDGrowthReason LDProgression::DrawCardOffer(const FLDDemoContentDefinitions& Co
 }
 
 ELDGrowthReason LDProgression::DrawCardOfferForSource(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build,
-    ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out)
+    ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out, FName Family)
 {
     Out.Reset();
     uint64 State = Seed;
     const int32 Size = CardOfferSize(Content.Parameters, Source);
+    if (Source == ELDCardOfferSource::BrawlFamily)
+    {
+        // Three different families, each shown by its core card.
+        TArray<FName> Cores;
+        for (const FLDBrawlFamily& Each : Content.Build.Families) { Cores.Add(Each.Core); }
+        while (Out.Num() < Size && !Cores.IsEmpty())
+        {
+            const int32 Index = int32(ProgressionSplitMix64(State) % uint64(Cores.Num()));
+            Out.Add(Cores[Index]);
+            Cores.RemoveAt(Index);
+        }
+        return Out.IsEmpty() ? ELDGrowthReason::DataInvalid : ELDGrowthReason::None;
+    }
+    if (Source == ELDCardOfferSource::Brawl || Source == ELDCardOfferSource::BrawlLoser)
+    {
+        // The first card comes from the picker's own family at BRAWL.FamilyBias (from the whole pool when none of it fits).
+        const FLDBrawlFamily* Own = Content.Build.Family(Family);
+        if (Own && int64(ProgressionSplitMix64(State) % 10000) < Content.Build.FamilyBiasBp)
+        {
+            if (const ELDGrowthReason Reason = ProgressionDrawCardsWeighted(Content, Build, 1, Rerolls, State, Out,
+                EProgressionDrawPool::Any, &Own->Cards); Reason != ELDGrowthReason::None)
+            {
+                return Reason;
+            }
+        }
+        return ProgressionDrawCardsWeighted(Content, Build, Size, Rerolls, State, Out, EProgressionDrawPool::Any);
+    }
     if (Source == ELDCardOfferSource::ElementCard || Source == ELDCardOfferSource::RestMechanism)
     {
         // One card of the narrow pool in the synergy slot, the rest any build card.
@@ -1506,6 +1538,137 @@ ELDGrowthReason LDProgression::DrawCardOfferForSource(const FLDDemoContentDefini
         }
     }
     return ProgressionDrawCardsWeighted(Content, Build, Size, Rerolls, State, Out, EProgressionDrawPool::Any);
+}
+
+ELDCardOfferSource LDProgression::OpeningSource(const FLDDemoContentDefinitions& Content)
+{
+    return Content.Build.Families.IsEmpty() ? ELDCardOfferSource::Opening : ELDCardOfferSource::BrawlFamily;
+}
+
+bool LDProgression::CompletesRecipe(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, FName Card)
+{
+    const FLDDemoCardDefinition* Definition = ProgressionFindCard(Content, Card);
+    if (!Definition) { return false; }
+    TArray<ELDDemoElement> Choices = Definition->ChooseElements;
+    if (Choices.IsEmpty()) { Choices.Add(ELDDemoElement::None); }
+    const auto Missing = [](const FLDDemoRecipeDefinition& Recipe, TConstArrayView<FName> Held, TConstArrayView<ELDDemoElement> Elements)
+    {
+        int32 Out = 0;
+        for (const FLDDemoRecipeCard& Need : Recipe.Cards)
+        {
+            int32 Copies = 0;
+            for (int32 Index = 0; Index < Held.Num(); ++Index)
+            {
+                Copies += Held[Index] == Need.Card && (Need.Element == ELDDemoElement::None || Need.Element == Elements[Index]) ? 1 : 0;
+            }
+            Out += FMath::Max(0, Need.Copies - Copies);
+        }
+        return Out;
+    };
+    // The body's place first (Host null), then each learned skill.
+    for (int32 Place = -1; Place < Build.Actives.Num(); ++Place)
+    {
+        const FName Active = Place < 0 ? NAME_None : Build.Actives[Place].Id;
+        const FLDDemoAbilityDefinition* Host = Place < 0 ? nullptr : ProgressionFindAbility(Content, Active);
+        if (Place >= 0 && !Host) { continue; }
+        TArray<FName> Held;
+        TArray<ELDDemoElement> Elements;
+        for (const FLDCardInstance& Each : Build.Cards)
+        {
+            const bool bHere = Host ? Each.Target.Kind == ELDCardTargetKind::Skill && Each.Target.Active == Active
+                : Each.Target.Kind == ELDCardTargetKind::Body;
+            if (bHere) { Held.Add(Each.Id); Elements.Add(Each.Target.Element); }
+        }
+        if (Held.IsEmpty()) { continue; }
+        for (const FLDDemoRecipeDefinition& Recipe : Content.Recipes)
+        {
+            if (Recipe.bBody != (Host == nullptr) || (Host && !Recipe.bAnyDelivery && Recipe.Delivery != Host->Target.Mode)
+                || !Recipe.Cards.ContainsByPredicate([Card](const FLDDemoRecipeCard& Need) { return Need.Card == Card; })
+                || Missing(Recipe, Held, Elements) != 1)
+            {
+                continue;
+            }
+            for (const ELDDemoElement Element : Choices)
+            {
+                FLDCardTarget Target;
+                Target.Kind = Host ? ELDCardTargetKind::Skill : ELDCardTargetKind::Body;
+                Target.Active = Active;
+                Target.Element = Element;
+                const EInstallFit Fit = CheckInstall(Content, Build, Card, Target).Fit;
+                if (Fit != EInstallFit::Fits && Fit != EInstallFit::Full) { continue; }
+                Held.Add(Card);
+                Elements.Add(Element);
+                const bool bDone = Missing(Recipe, Held, Elements) == 0;
+                Held.Pop();
+                Elements.Pop();
+                if (bDone) { return true; }
+            }
+        }
+    }
+    return false;
+}
+
+ELDGrowthReason LDProgression::TakeBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+    const FLDBrawlFamily& Family, uint16 OfferOrdinal, FLDGrowthBuild& Out, FLDProgressionState& Progression, uint16& OutSerial,
+    bool& bOutInstalled)
+{
+    Out = Current;
+    OutSerial = 0;
+    bOutInstalled = false;
+    for (int32 Slot = 0; Slot < Family.Skills.Num(); ++Slot)
+    {
+        const int32 Held = Out.ActiveInSlot(uint8(Slot));
+        if (Held != INDEX_NONE && Out.Actives[Held].Id == Family.Skills[Slot]) { continue; }
+        FLDGrowthBuild Swapped;
+        FName Replaced;
+        TArray<uint16> Reclaimed;
+        if (const ELDGrowthReason Reason = SwapSlotDelivery(Content, Out, uint8(Slot), Family.Skills[Slot], Swapped, Replaced, Reclaimed);
+            Reason != ELDGrowthReason::None)
+        {
+            return Reason;
+        }
+        Out = MoveTemp(Swapped);
+    }
+    FLDCardTarget Target;
+    const bool bPlace = DefaultCardTarget(Content, Out, Family.Core, Target)
+        && CheckInstall(Content, Out, Family.Core, Target).Reason == ELDGrowthReason::None;
+    if (const ELDGrowthReason Reason = ReceiveCard(Content, Out, Family.Core, OfferOrdinal, OutSerial); Reason != ELDGrowthReason::None)
+    {
+        return Reason;
+    }
+    if (bPlace)
+    {
+        Out.FindCard(OutSerial)->Target = Target;
+        bOutInstalled = true;
+    }
+    Progression.Family = Family.Id;
+    return ValidateBuild(Content, Out);
+}
+
+ELDGrowthReason LDProgression::StartBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+    const FLDProgressionState& Progression, FName Family, FLDGrowthBuild& Out, FLDProgressionState& OutProgression)
+{
+    Out = Current;
+    OutProgression = Progression;
+    const FLDBrawlFamily* Row = Content.Build.Family(Family);
+    if (!Row) { return ELDGrowthReason::InvalidOption; }
+    if (Progression.CardQueue.IsEmpty() || Progression.CardQueue[0] != ELDCardOfferSource::BrawlFamily) { return ELDGrowthReason::NoCardOffer; }
+    const uint16 Ordinal = uint16(Progression.CardOffersEarned - (Progression.CardQueue.Num() - 1));
+    uint16 Serial = 0;
+    bool bInstalled = false;
+    if (const ELDGrowthReason Reason = TakeBrawlFamily(Content, Current, *Row, Ordinal, Out, OutProgression, Serial, bInstalled);
+        Reason != ELDGrowthReason::None)
+    {
+        return Reason;
+    }
+    // The head may not be drawn yet; the queue entry is what counts.
+    if (OutProgression.CardOffer.IsSet())
+    {
+        const FGuid Head = OutProgression.CardOffer->OfferId;
+        ProgressionResolveCardOffer(OutProgression, Head);
+    }
+    else { OutProgression.CardQueue.RemoveAt(0); }
+    return ELDGrowthReason::None;
 }
 
 uint64 LDProgression::CardOfferSeed(const FGuid& MatchSecret, const FGuid& Contender, uint16 Ordinal, uint32 Reroll)
@@ -1559,7 +1722,7 @@ ELDGrowthReason LDProgression::RefreshCardOffer(const FLDDemoContentDefinitions&
         Offer.Source = Progression.CardQueue[Index];
         Offer.Level = Build.Level;
         if (const ELDGrowthReason Reason = DrawCardOfferForSource(Content, Build, Offer.Source,
-            CardOfferSeed(MatchSecret, Contender, Offer.Ordinal, 0), 0, Offer.Options); Reason != ELDGrowthReason::None)
+            CardOfferSeed(MatchSecret, Contender, Offer.Ordinal, 0), 0, Offer.Options, Progression.Family); Reason != ELDGrowthReason::None)
         {
             return Reason;
         }
@@ -1577,7 +1740,9 @@ ELDGrowthReason LDProgression::RefreshCardOffer(const FLDDemoContentDefinitions&
         }
         Progression.CardOffer = MoveTemp(Offer);
     }
-    while (Progression.CardOffer.IsSet() && Progression.BankedOffers.Num() + 1 < Progression.CardQueue.Num())
+    // The offers behind an open family choice wait for it: they draw from the family taken.
+    while (Progression.CardOffer.IsSet() && Progression.CardOffer->Source != ELDCardOfferSource::BrawlFamily
+        && Progression.BankedOffers.Num() + 1 < Progression.CardQueue.Num())
     {
         FLDCardOfferState Offer;
         if (const ELDGrowthReason Reason = Draw(Progression.BankedOffers.Num() + 1, Offer); Reason != ELDGrowthReason::None)
@@ -1652,6 +1817,21 @@ ELDGrowthReason LDProgression::ApplyPickCard(const FLDDemoContentDefinitions& Co
     {
         return ELDGrowthReason::NotInOffer;
     }
+    if (Offer->Source == ELDCardOfferSource::BrawlFamily)
+    {
+        // The core card always goes on its default place among the family's own skills: a Target named one of the old ones.
+        const FLDBrawlFamily* Family = Content.Build.FamilyOfCore(Option);
+        if (!Family) { return ELDGrowthReason::DataInvalid; }
+        if (const ELDGrowthReason Reason = TakeBrawlFamily(Content, Current, *Family, Offer->Ordinal, Out, OutProgression, Outcome.Serial,
+            Outcome.bInstalled); Reason != ELDGrowthReason::None)
+        {
+            Out = Current;
+            OutProgression = Progression;
+            return Reason;
+        }
+        ProgressionResolveCardOffer(OutProgression, OfferId);
+        return ELDGrowthReason::None;
+    }
     if (const ELDGrowthReason Reason = ReceiveCard(Content, Out, Option, Offer->Ordinal, Outcome.Serial); Reason != ELDGrowthReason::None)
     {
         return Reason;
@@ -1680,10 +1860,12 @@ ELDGrowthReason LDProgression::ApplySkipCards(const FLDDemoContentDefinitions& C
     {
         return Reason;
     }
-    if (!FindCardOffer(Progression, OfferId))
+    const FLDCardOfferState* Skipped = FindCardOffer(Progression, OfferId);
+    if (!Skipped)
     {
         return ELDGrowthReason::NoCardOffer;
     }
+    if (Skipped->Source == ELDCardOfferSource::BrawlFamily) { return ELDGrowthReason::InvalidOption; }
     // Spec §6.4: a skipped offer pays CARDS.SkipPoints stat points.
     if (const ELDGrowthReason Reason = ProgressionAwardPoints(OutBuild, Content.Parameters.Cards.SkipPoints); Reason != ELDGrowthReason::None)
     {
@@ -1715,7 +1897,7 @@ ELDGrowthReason LDProgression::ApplyRerollCards(const FLDDemoContentDefinitions&
     FLDCardOfferState Redrawn = *Offer;
     ++Redrawn.Rerolls;
     if (const ELDGrowthReason Reason = DrawCardOfferForSource(Content, Build, Offer->Source,
-        CardOfferSeed(MatchSecret, Contender, Offer->Ordinal, Redrawn.Rerolls), Redrawn.Rerolls, Redrawn.Options);
+        CardOfferSeed(MatchSecret, Contender, Offer->Ordinal, Redrawn.Rerolls), Redrawn.Rerolls, Redrawn.Options, Progression.Family);
         Reason != ELDGrowthReason::None)
     {
         return Reason;

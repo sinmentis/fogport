@@ -461,6 +461,9 @@ struct FLDResultRow
     UPROPERTY() uint8 BrawlDraws = 0;
     UPROPERTY() uint8 BrawlLosses = 0;
     UPROPERTY() int8 BrawlNetKOs = 0;
+    // 后街排行 (FLDBrawlLadder): the seat's place before and after this match, 1 the best; 0: the match did not count for it.
+    UPROPERTY() uint8 BrawlLadderFrom = 0;
+    UPROPERTY() uint8 BrawlLadderTo = 0;
     UPROPERTY() FLDResultBuild Build;
     UPROPERTY() FLDResultCombat Combat;
     // Opening and R1–R3 include the following field segment. The last entry is the final field.

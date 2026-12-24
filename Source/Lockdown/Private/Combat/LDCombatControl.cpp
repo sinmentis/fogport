@@ -288,8 +288,14 @@ bool ALDCombatDirector::IsImpaired(const FLDBodyCombatState& Body, int64 NowMs) 
         || LDTactical::StrongestSlowBp(Body.Slows,NowMs)>0;
 }
 
-bool ALDCombatDirector::IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind) const
+bool ALDCombatDirector::IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind, bool bFollowUp) const
 {
+    if (const ALDGameMode* Mode=bFollowUp ? Core() : nullptr)
+    {
+        const int64 Now=Mode->GetAuthorityNowMs();
+        return IsControlledAt(Body,ELDCombatControlAction::Cast,Now)
+            || (Kind!=ELDCombatSourceKind::Innate && IsControlledAt(Body,ELDCombatControlAction::Skill,Now));
+    }
     return IsActionBlocked(Body,ELDCombatControlAction::Cast)
         || (Kind!=ELDCombatSourceKind::Innate && IsActionBlocked(Body,ELDCombatControlAction::Skill));
 }

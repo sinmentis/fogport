@@ -915,7 +915,8 @@ void ULDHumanoidVisualComponent::UpdateStates(bool bFalling, float EffectScale)
     // Phase 2E card looks worn at the feet (回春's ring, 补一脚's chase ring) and the reflect window's guard ring: re-placed
     // under the body every frame so they follow it, gone the frame their cue bit clears (a broken mend's shards are their own
     // body effect). The reflect ring belongs to the 2026-12 feel pass: ld.Feel.Legacy shows the window as before (nothing).
-    static constexpr uint16 AuraBits[CardAuraLooks] = {LDObservation::MendAura, LDObservation::ChaseRing, LDObservation::ReflectWindow};
+    static constexpr uint16 AuraBits[CardAuraLooks] = {LDObservation::MendAura, LDObservation::ChaseRing, LDObservation::ReflectWindow,
+        LDObservation::DuelOpen};
     const FVector AuraFloor = bShow && CardAuras != 0 ? Impacts->FloorUnder(Feet) + FVector(0, 0, 2.f) : Feet;
     for (int32 Index = 0; Index < CardAuraLooks; ++Index)
     {
@@ -2303,9 +2304,12 @@ void ULDHumanoidVisualComponent::Animate(const FVector& Velocity, float Delta)
         else if (LaunchLift > 0.f) { PushLean *= 1.f + FMath::Clamp(LaunchLift / 45.f, 0.f, 1.f) * .8f; }
         // S2: a dash leans into the run and banks into its turns (presentation only).
         const FRotator DashLean = LDBodyMotion::DashLean(bDashing && !bFalling && !bKnockback, float(LocalAcceleration.Y));
-        LeanPitch = FMath::FInterpTo(LeanPitch, FMath::Clamp(LocalAcceleration.X / 8000.f, -1.f, 1.f) * 8.f + PushLean.Pitch + DashLean.Pitch,
+        // 收招: a body open after a whiff hangs forward over its missed blow and sways until it recovers.
+        const FRotator OpenLean = (CardAuras & LDObservation::DuelOpen) != 0 && !bFalling && !bKnockback
+            ? LDBodyMotion::OpenLean(float(Clock)) : FRotator::ZeroRotator;
+        LeanPitch = FMath::FInterpTo(LeanPitch, FMath::Clamp(LocalAcceleration.X / 8000.f, -1.f, 1.f) * 8.f + PushLean.Pitch + DashLean.Pitch + OpenLean.Pitch,
             Delta, bDashing ? 14.f : 7.f);
-        LeanRoll = FMath::FInterpTo(LeanRoll, FMath::Clamp(LocalAcceleration.Y / 8000.f, -1.f, 1.f) * 8.f + PushLean.Roll + DashLean.Roll,
+        LeanRoll = FMath::FInterpTo(LeanRoll, FMath::Clamp(LocalAcceleration.Y / 8000.f, -1.f, 1.f) * 8.f + PushLean.Roll + DashLean.Roll + OpenLean.Roll,
             Delta, bDashing ? 14.f : 7.f);
         PreviousVelocity = Velocity;
     }

@@ -1902,7 +1902,7 @@ struct LOCKDOWN_API FLDBrawlCombat
     // Lock-on (Unit) releases: at least LockWindupMs of windup, LockSlackCm past range before the lock misses, direct damage x
     // LockDamageBp.
     bool bLock=false;
-    int64 LockWindupMs=300;
+    int64 LockWindupMs=400;
     double LockSlackCm=60.;
     int64 LockDamageBp=8000;
     // A basic attack whose target stands further than its range + BasicSlackCm at release misses.
@@ -1914,13 +1914,18 @@ struct LOCKDOWN_API FLDBrawlCombat
     // Everyone's innate parry (ELDCombatEntry::Parry): a ParryWindowMs window that catches one hit (no damage, no control) and
     // slows its attacker; ParryCooldownMs; a window that caught nothing leaves its owner unable to act for ParryWhiffMs.
     bool bParry=false;
-    int64 ParryWindowMs=400, ParryCooldownMs=12000, ParryWhiffMs=350, ParrySlowBp=3000, ParrySlowMs=600;
-    // A Q or W release that struck nobody leaves its caster unable to act for WhiffQWMs, an E one WhiffEMs (walking is free).
+    int64 ParryWindowMs=400, ParryCooldownMs=12000, ParryWhiffMs=850, ParrySlowBp=3000, ParrySlowMs=600;
+    // Every damaging Q/W/E release starts its own recovery at once: no basic, skill or dash for WhiffQWMs after a Q or W, and
+    // after an E until WhiffEMs past the moment it reaches the rival (its flight passes him, its landing bursts). A hit of
+    // that skill ends it. An E's and a parry whiff's recovery moves at WhiffMoveBp of the walk and shows on the body.
     bool bWhiff=false;
-    int64 WhiffQWMs=250, WhiffEMs=400;
+    int64 WhiffQWMs=250, WhiffEMs=750, WhiffMoveBp=5000;
+    // Cancelling the own skill windup (S, the dash, a parry) costs FeintMomentumP2 and puts the skill on FeintRecastMs.
+    bool bFeint=false;
+    int64 FeintRecastMs=1000, FeintMomentumP2=500;
     // A heavy move's hit, a third punch and a crit stagger a contender StaggerMs (it stands, its windup runs on) and slow it
-    // StaggerSlowBp for StaggerSlowMs (never on top of another slow); at most once per StaggerGapMs per target; the stagger
-    // counts in the hard-control budget.
+    // StaggerSlowBp for StaggerSlowMs (never on top of another slow); at most once per StaggerGapMs per target. The stagger is
+    // no control: it takes no step of the hard-control chain or budget and leaves the dash free.
     bool bStagger=false;
     int64 StaggerMs=150, StaggerSlowBp=3000, StaggerSlowMs=400, StaggerGapMs=1500;
     // E carries AcePushCm of its own and the third punch ThirdPushCm; another contender's push travels
@@ -1936,9 +1941,20 @@ struct LOCKDOWN_API FLDBrawlCombat
 
     bool AnyOn() const
     {
-        return bProjectile || bGroundDelay || bLock || bBasicReach || bDashGuard || bParry || bWhiff || bStagger || bPush
+        return bProjectile || bGroundDelay || bLock || bBasicReach || bDashGuard || bParry || bWhiff || bFeint || bStagger || bPush
             || bHealth || bBrain;
     }
+};
+
+// 打法族 (brawl.json "families"): the first pick of a brawl takes one, its three deliveries and its core card.
+struct LOCKDOWN_API FLDBrawlFamily
+{
+    FName Id;
+    FString Name;
+    FName Core;
+    // The Q, W and E delivery rows.
+    TArray<FName> Skills;
+    TArray<FName> Cards;
 };
 
 // 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7; brawl.json "build", Scripts/DemoRulesets.py BUILD): what one release may
@@ -1973,7 +1989,21 @@ struct LOCKDOWN_API FLDBrawlBuild
     // Never offered.
     TArray<FName> BannedCards;
 
+    // The families (empty in the classic match, whose offers never read them) and the share of brawl offers whose first card
+    // comes from the picker's own (BRAWL.FamilyBias).
+    TArray<FLDBrawlFamily> Families;
+    int64 FamilyBiasBp = 0;
+
     bool IsAmp(FName Card) const { return AmpCards.Contains(Card) || BodyAmps.Contains(Card); }
+    const FLDBrawlFamily* Family(FName Id) const
+    {
+        return Families.FindByPredicate([Id](const FLDBrawlFamily& Each) { return Each.Id == Id; });
+    }
+    // The family a BrawlFamily offer's option stands for.
+    const FLDBrawlFamily* FamilyOfCore(FName Card) const
+    {
+        return Families.FindByPredicate([Card](const FLDBrawlFamily& Each) { return Each.Core == Card; });
+    }
     // Whether a place can be full while the workshop still has room.
     bool HasInstallLimits() const
     { return AmpsPerSkill > 0 || SlotCaps[0] > 0 || SlotCaps[1] > 0 || SlotCaps[2] > 0 || SlotCaps[BodySlot] > 0; }

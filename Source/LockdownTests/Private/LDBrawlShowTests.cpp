@@ -141,8 +141,9 @@ bool FLDBrawlPickPageTest::RunTest(const FString&)
     // Every character ten wide.
     const auto Ten = [](const FString& Piece) { return 10.f * Piece.Len(); };
     const TArray<FString> Lines = LDBrawlPick::Wrap(TEXT("命中把敌人拉过来，击退甩到身后"), 80.f, 4, Ten);
-    TestTrue(TEXT("Text breaks at the width and no line opens with a closing mark"), Lines.Num() == 3 && Lines[0].Len() <= 8 && Lines[1].Len() <= 8
-        && !Lines[1].StartsWith(TEXT("，")) && FString::Join(Lines, TEXT("")) == TEXT("命中把敌人拉过来，击退甩到身后"));
+    // The comma would open line two: the character before it goes down with it, and the rest just fits.
+    TestTrue(TEXT("Text breaks at the width and no line opens with a closing mark"),
+        Lines == TArray<FString>({TEXT("命中把敌人拉过"), TEXT("来，击退甩到身后")}));
     const TArray<FString> Figures = LDBrawlPick::Wrap(TEXT("伤害加到一共1250点"), 80.f, 4, Ten);
     TestTrue(TEXT("A figure moves down whole"), Figures.Num() == 2 && Figures[1].StartsWith(TEXT("1250")));
     const TArray<FString> Cut = LDBrawlPick::Wrap(TEXT("一二三四五六七八九十"), 50.f, 1, Ten);

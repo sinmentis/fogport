@@ -10,6 +10,8 @@ struct FLDBrawlRosterEntry
     const TCHAR* Name;
     // 打法族 shown on the board and in the pick window.
     const TCHAR* Family;
+    // The same family in brawl.json "families": the three skills and the core card it starts with.
+    const TCHAR* FamilyId;
     // The archetype (原型) of the plan's table.
     const TCHAR* Archetype;
     const TCHAR* BreakoutGoal;
@@ -24,6 +26,11 @@ struct FLDBrawlRosterEntry
     int32 MissBp;
     // The distance it fights at (cm): the reach of its family's main skills (fists and counters in basic reach).
     int32 PreferCm;
+    // How it plays the rival's mistakes and its own bluffs (bp, starting values of the second gameplay audit, item 7): the
+    // share of his open moments (an E or a parry that caught nothing) it goes in on, and of its held E's chances it spends on
+    // a windup it means to cut short.
+    int32 PunishBp;
+    int32 FeintBp;
 };
 
 namespace LDBrawlRoster

@@ -140,6 +140,20 @@ FVector2D LDBrawlArena::PillarCentre(int32 Index)
     return FVector2D(FMath::Cos(A), FMath::Sin(A)) * LDBrawlArena::PillarRingCm;
 }
 
+FVector2D LDBrawlArena::ClearOfPillars(const FVector2D& At, double ClearCm, double MaxRadiusCm)
+{
+    for (int32 I = 0; I < LDBrawlArena::PillarCount; ++I)
+    {
+        const FVector2D Pillar = LDBrawlArena::PillarCentre(I);
+        if (FVector2D::Distance(At, Pillar) >= ClearCm) { continue; }
+        const FVector2D Inward = -Pillar.GetSafeNormal();
+        FVector2D Way = (At - Pillar).GetSafeNormal();
+        if (Way.IsNearlyZero() || (Pillar + Way * ClearCm).Size() > MaxRadiusCm) { Way = Inward; }
+        return Pillar + Way * ClearCm;
+    }
+    return At;
+}
+
 FVector2D LDBrawlArena::EntryPoint(int32 Side)
 {
     // Side 0 south-west (135°), side 1 north-east (-45°): the diagonal of pillars 0 and 2, rail behind both.
@@ -169,6 +183,35 @@ int32 LDBrawlArena::ExitGap(const FVector2D& From, const FVector2D& To)
     const double T = (-B + FMath::Sqrt(FMath::Max(B * B - 4. * A * C, 0.))) / (2. * A);
     const FVector2D At = From + D * FMath::Clamp(T, 0., 1.);
     return LDBrawlArena::GapAt(FMath::Atan2(At.Y, At.X));
+}
+
+FVector2D LDBrawlArena::HoldInside(const FVector2D& From, const FVector2D& To)
+{
+    const double Limit = FMath::Max(LDBrawlArena::HoldRadiusCm, From.Size());
+    const double Out = To.Size();
+    // The slack absorbs the rounding of a landing clamped onto the circle and read back in world space.
+    return Out <= Limit + .05 ? To : To * (Limit / Out);
+}
+
+double LDBrawlArena::BoundaryAt(int64 SinceDropMs, int64 ShrinkMs, double EndCm)
+{
+    if (SinceDropMs <= 0) { return LDBrawlArena::RingRadiusCm; }
+    if (ShrinkMs <= 0 || SinceDropMs >= ShrinkMs) { return EndCm; }
+    return FMath::Lerp(LDBrawlArena::RingRadiusCm, EndCm, double(SinceDropMs) / double(ShrinkMs));
+}
+
+double LDBrawlArena::OutsideCm(const FVector2D& Local, double BoundaryCm)
+{
+    return Local.Size() - BoundaryCm;
+}
+
+int32 LDBrawlArena::RingOutVictim(const double (&Outside)[2], const int32 (&LifeBp)[2])
+{
+    const bool bOut[2] = {Outside[0] > 0., Outside[1] > 0.};
+    if (!bOut[0] && !bOut[1]) { return INDEX_NONE; }
+    if (bOut[0] != bOut[1]) { return bOut[0] ? 0 : 1; }
+    if (!FMath::IsNearlyEqual(Outside[0], Outside[1], .5)) { return Outside[0] > Outside[1] ? 0 : 1; }
+    return LifeBp[1] < LifeBp[0] ? 1 : 0;
 }
 
 void LDBrawlArena::RailSlabs(bool bGaps, TArray<LDBrawlArena::FRailSlab>& Out)
@@ -350,6 +393,26 @@ FRotator ALDBrawlArena::EntryRotation(int32 Side) const
 FVector2D ALDBrawlArena::ToLocal(const FVector& World) const
 {
     return FVector2D(GetActorTransform().InverseTransformPosition(World));
+}
+
+const ALDBrawlArena* ALDBrawlArena::HoldingAt(const UWorld* World, const FVector& Foot)
+{
+    if (!World) { return nullptr; }
+    for (TActorIterator<ALDBrawlArena> It(const_cast<UWorld*>(World)); It; ++It)
+    {
+        const FVector2D Local = It->ToLocal(Foot);
+        if (FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) > LDBrawlArena::CourtHalfCm) { continue; }
+        return It->State.bRailsDown ? nullptr : *It;
+    }
+    return nullptr;
+}
+
+FVector ALDBrawlArena::HoldTravel(const FVector& From, const FVector& To) const
+{
+    const FVector2D Goal = ToLocal(To);
+    const FVector2D Held = LDBrawlArena::HoldInside(ToLocal(From), Goal);
+    if (Held == Goal) { return To; }
+    return To + GetActorTransform().TransformVector(FVector(Held - Goal, 0.));
 }
 
 UMaterialInstanceDynamic* ALDBrawlArena::Paint(UPrimitiveComponent& Part, const FLinearColor& Tint, float Roughness,
@@ -699,7 +762,8 @@ void ALDBrawlArena::Apply(bool bAnimate)
     RailSinkTarget = State.bRailsDown ? float(LDBrawlArena::RailHeightCm + 30.) : 0.f;
     if (!bAnimate || bFirst) { RailSink = RailSinkTarget; }
     SinkRails();
-    SetActorTickEnabled(RailSink != RailSinkTarget);
+    if (bFirst || !bAnimate || State.BoundaryRadiusCm > ShownBoundaryCm) { ShownBoundaryCm = State.BoundaryRadiusCm; }
+    SetActorTickEnabled(RailSink != RailSinkTarget || ShownBoundaryCm != State.BoundaryRadiusCm);
 
     // Pillars.
     Pillars->SetVisibility(State.bPillars);
@@ -718,8 +782,7 @@ void ALDBrawlArena::Apply(bool bAnimate)
     {
         const FVector C = GetActorLocation();
         FloorPaint->SetVectorParameterValue(TEXT("Centre"), FLinearColor(float(C.X), float(C.Y), float(C.Z), float(GetActorRotation().Yaw)));
-        FloorPaint->SetVectorParameterValue(TEXT("Ring"), FLinearColor(float(LDBrawlArena::RingRadiusCm), State.BoundaryRadiusCm,
-            State.bGaps ? 1.f : 0.f, State.bRailsDown ? 1.f : 0.f));
+        PaintRing();
         FloorPaint->SetVectorParameterValue(TEXT("Geo"), FLinearColor(float(LDBrawlArena::PillarRingCm), float(LDBrawlArena::PillarRadiusCm), float(LDBrawlArena::EntryRingCm),
             float(LDBrawlArena::GapHalfAngle())));
         const auto Seat = [](uint8 Slot) { return Slot < 8 ? ULDHumanoidVisualComponent::ContenderTint(Slot).CopyWithNewOpacity(1.f) : FLinearColor::Transparent; };
@@ -729,6 +792,13 @@ void ALDBrawlArena::Apply(bool bAnimate)
         FloorPaint->SetScalarParameterValue(TEXT("Live"), State.bLive ? 1.f : 0.f);
         FloorPaint->SetScalarParameterValue(TEXT("Pillars"), State.bPillars ? 1.f : 0.f);
     }
+}
+
+void ALDBrawlArena::PaintRing()
+{
+    if (!FloorPaint) { return; }
+    FloorPaint->SetVectorParameterValue(TEXT("Ring"), FLinearColor(float(LDBrawlArena::RingRadiusCm), ShownBoundaryCm,
+        State.bGaps ? 1.f : 0.f, State.bRailsDown ? 1.f : 0.f));
 }
 
 void ALDBrawlArena::SinkRails()
@@ -748,5 +818,12 @@ void ALDBrawlArena::Tick(float DeltaSeconds)
     RailSink = RailSink < RailSinkTarget ? FMath::Min(RailSinkTarget, RailSink + Rate * DeltaSeconds)
         : FMath::Max(RailSinkTarget, RailSink - Rate * DeltaSeconds);
     SinkRails();
-    if (RailSink == RailSinkTarget) { SetActorTickEnabled(false); }
+    if (ShownBoundaryCm != State.BoundaryRadiusCm)
+    {
+        // The state steps a few cm at a time; the line glides, never more than a step or two behind it.
+        const float Gap = ShownBoundaryCm - State.BoundaryRadiusCm;
+        ShownBoundaryCm = FMath::Max(State.BoundaryRadiusCm, ShownBoundaryCm - FMath::Max(40.f, Gap * 8.f) * DeltaSeconds);
+        PaintRing();
+    }
+    if (RailSink == RailSinkTarget && ShownBoundaryCm == State.BoundaryRadiusCm) { SetActorTickEnabled(false); }
 }

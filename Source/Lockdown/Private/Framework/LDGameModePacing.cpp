@@ -11,6 +11,7 @@
 #include "Region/LDMapGeometry.h"
 #include "Region/LDMapRegistry.h"
 #include "Vision/LDVisionDirector.h"
+#include "World/LDBrawlArena.h"
 #include "World/LDCampDirector.h"
 #include "World/LDFieldEcology.h"
 #include "Engine/World.h"
@@ -468,7 +469,21 @@ int64 ALDGameMode::ArenaCooldownHasteBp(const FGuid& Contender) const
 bool ALDGameMode::ArenaBlocksTeleport(const FLDCombatBodyRef& Body, const FVector& FromFoot, const FVector& ToFoot) const
 {
     const FLDObjectiveView* Fence = ArenaFenceFor(Body);
-    return Fence && Fence->BlocksTeleport(FromFoot, ToFoot);
+    if (Fence && Fence->BlocksTeleport(FromFoot, ToFoot)) { return true; }
+    if (!IsBrawlMode() || Body.Victim.Kind != ELDVictimKind::Contender) { return false; }
+    // 淫人王: no blink or swap leaves a ring over its standing rails or through a gap.
+    const ALDBrawlArena* Ring = ALDBrawlArena::HoldingAt(GetWorld(), FromFoot);
+    return Ring && LDBrawlArena::IsInside(Ring->ToLocal(FromFoot), LDBrawlArena::RingRadiusCm)
+        && !LDBrawlArena::IsInside(Ring->ToLocal(ToFoot), LDBrawlArena::RingRadiusCm);
+}
+
+FVector ALDGameMode::BoundTravel(const FLDCombatBodyRef& Body, const FVector& From, const FVector& To) const
+{
+    const FLDObjectiveView* Fence = ArenaFenceFor(Body);
+    const FVector Bound = Fence ? Fence->FenceTravel(From, To) : To;
+    if (!IsBrawlMode() || Body.Victim.Kind != ELDVictimKind::Contender) { return Bound; }
+    const ALDBrawlArena* Ring = ALDBrawlArena::HoldingAt(GetWorld(), From);
+    return Ring ? Ring->HoldTravel(From, Bound) : Bound;
 }
 
 void ALDGameMode::OpenSpawnChoice(const FGuid& Contender, uint32 Life, int64 AtMs, int64 RespawnAtMs)

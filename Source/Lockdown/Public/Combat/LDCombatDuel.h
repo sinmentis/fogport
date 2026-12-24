@@ -35,6 +35,19 @@ namespace LDCombatDuel
     // DUEL.WhiffESec.
     LOCKDOWN_API int64 WhiffMs(const FLDBrawlCombat& Combat, int32 Slot);
 
+    // How long that recovery lasts from the release: WhiffMs for a Q or W and for a laid E (Lays), PassMs (when the release
+    // reaches the rival) more for a striking E.
+    LOCKDOWN_API int64 RecoverMs(const FLDBrawlCombat& Combat, int32 Slot, int64 PassMs, bool bLaid);
+
+    // When a release at a rival GapCm away reaches him: a flight at SpeedCm at most over its whole RangeCm (FlightMarginCm past
+    // him), a landing after its delay, a leap or a dash after its travel; 0 for anything that strikes at its release.
+    inline constexpr double FlightMarginCm=100.;
+    LOCKDOWN_API int64 PassMs(double GapCm, double RangeCm, double SpeedCm);
+
+    // A release that only lays something down (a zone, a trap, a wall) and strikes nobody itself: hitting nobody at once is
+    // what it is for, so it is no whiff.
+    LOCKDOWN_API bool Lays(ELDDemoTargetMode Mode, const FLDDemoAbilityValues& Values);
+
     // The brawl's parry key (not rebindable, so the classic key list stays as it is): F, when no action is bound to it.
     inline const TCHAR* ParryKeyName() { return TEXT("F"); }
 }

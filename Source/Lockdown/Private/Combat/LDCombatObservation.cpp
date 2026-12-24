@@ -282,6 +282,8 @@ uint16 ALDCombatDirector::ControlWindowFlags(const FLDBodyCombatState& Body, int
     if (NowMs<Body.ReflectUntilMs) { Flags|=LDObservation::ReflectWindow; }
     // 淫人王 step 2: an open parry window shows the same way (everyone sees the stance it can be baited out of).
     if (Body.bDuelParryOpen && NowMs<Body.DuelParryUntilMs) { Flags|=LDObservation::ReflectWindow; }
+    // Its counterpart: a body open after an E or a parry that caught nothing.
+    if (DuelOpenUntil(Body,NowMs)>0) { Flags|=LDObservation::DuelOpen; }
     return Flags;
 }
 
