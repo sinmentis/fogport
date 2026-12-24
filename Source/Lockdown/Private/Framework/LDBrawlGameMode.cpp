@@ -347,6 +347,31 @@ void ALDBrawlGameMode::NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid&
 bool ALDBrawlGameMode::QueuePicks(const FLDGameplayWritePermit& Permit, FString& Error)
 {
     if (!Development) { Error = TEXT("The brawl pick window needs the growth domain."); return false; }
+    if (Table.Round() == 0)
+    {
+        if (!Development->InstallBrawlStartBuilds(Permit, Error)) { return false; }
+        // Every seat starts equal (固定 8 级、均衡加点): before any card, the same build, life, momentum and reach.
+        FString First;
+        for (int32 Seed = 0; Seed < Rules.Seats; ++Seed)
+        {
+            const FGuid Id = SeedId(Seed);
+            FLDCombatBodyRef Body;
+            FVector Foot;
+            FLDCombatBodyRead Read;
+            const FLDGrowthBuild* Build = Development->FindBuild(Id);
+            if (!Build || !ReadLivingBody(Id, Body, Foot) || !Combat || !Combat->ReadCombatBody(Body, Read)) { continue; }
+            FString Points;
+            for (const int32 P : Build->StatPoints) { Points += FString::Printf(TEXT("%s%d"), Points.IsEmpty() ? TEXT("") : TEXT("/"), P); }
+            const FString Stats = FString::Printf(TEXT("level=%u points=%s max_hp_p2=%lld max_momentum_p2=%lld range_cm=%.1f"),
+                uint32(Build->Level), *Points, Read.MaxHPP2, Read.MaxMomentumP2, Read.AttackRangeCm);
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_START_STATS contender=%s %s"), *LDLog::Id(Id), *Stats);
+            if (First.IsEmpty()) { First = Stats; }
+            else if (Stats != First)
+            {
+                UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s %s first=%s"), *LDLog::Id(Id), *Stats, *First);
+            }
+        }
+    }
     TMap<FGuid, int32> Offers;
     TSet<FGuid> Losers;
     // Round 1: the match's opening offer is the first of BRAWL.FirstRoundPicks.

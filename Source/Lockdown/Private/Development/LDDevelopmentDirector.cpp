@@ -1203,6 +1203,34 @@ bool ALDDevelopmentDirector::GrantRestOffers(const FLDGameplayWritePermit& Permi
     return true;
 }
 
+bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    ALDGameMode* GameMode = Mode();
+    if (!GameMode || !GameMode->Combat || !Content.IsValid() || Permit.GetBoundary().Match != Match
+        || GameMode->ValidateWritePermit(Permit, Permit.GetPhase()) != ELDCommitReject::None)
+    {
+        Error = TEXT("The brawl start builds need a world permit, Combat and the growth domain.");
+        return false;
+    }
+    for (TPair<FGuid, FRecord>& Pair : Records)
+    {
+        FRecord& Record = Pair.Value;
+        if (Record.CombatInstalled.BuildRevision == Record.Build.Revision) { continue; }
+        FLDCombatPrepareResult Prepared = GameMode->Combat->PrepareBuildChange(MakeCaller(Pair.Key), MakeProjectionInput(Record.Build),
+            Record.CombatInstalled);
+        if (!Prepared.IsSuccess())
+        {
+            Error = FString::Printf(TEXT("The brawl start build of %s does not reach Combat: %s"), *Pair.Key.ToString(), *Prepared.Message);
+            return false;
+        }
+        GameMode->Combat->ApplyBuildChange(MoveTemp(Prepared.Value.GetValue()), Permit);
+        Record.CombatInstalled.BuildRevision = Record.Build.Revision;
+        GameMode->Growth->MarkDirty(Pair.Key);
+    }
+    Error.Reset();
+    return true;
+}
+
 bool ALDDevelopmentDirector::GrantBrawlOffers(const TMap<FGuid, int32>& Offers, const TSet<FGuid>& Losers, int32 Rerolls,
     int32 LoserRerolls, const FLDGameplayWritePermit& Permit, FString& Error)
 {

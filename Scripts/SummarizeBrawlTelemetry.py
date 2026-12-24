@@ -24,7 +24,7 @@ def summarize(folder: Path) -> dict:
     seats: dict[str, dict] = {}
     for log in sorted(folder.glob("*.log")):
         names: dict[str, str] = {}
-        duels, balls, kos = [], [], 0
+        duels, balls, kos, starts = [], [], 0, []
         result = None
         for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
             if "LD_BRAWL_ROSTER " in line:
@@ -37,6 +37,8 @@ def summarize(folder: Path) -> dict:
                 balls.append(fields(line, "LD_BRAWL_BALL"))
             elif "LD_BRAWL_DUEL " in line:
                 duels.append(fields(line, "LD_BRAWL_DUEL"))
+            elif "LD_BRAWL_START_STATS " in line:
+                starts.append(line.split("LD_BRAWL_START_STATS", 1)[1].split(" ", 2)[2].strip())
             elif "LD_BRAWL_KO " in line:
                 kos += 1
             elif "LD_BRAWL_RESULT " in line:
@@ -73,6 +75,9 @@ def summarize(folder: Path) -> dict:
         tournaments.append({
             "log": log.name,
             "completed": result is not None,
+            # Every seat started the tournament with the same build, life, momentum and reach (no card yet).
+            "equal_start": len(starts) == 6 and len(set(starts)) == 1,
+            "start_stats": sorted(set(starts)),
             "duration_ms": int(result["duration_ms"]) if result else None,
             "champion": places[0] if places else None,
             "places": places,
@@ -102,6 +107,10 @@ def main() -> int:
               f"mean_place={row['mean_place']} titles={row['championships']}")
     if not summary["tournaments"] or not all(t["completed"] for t in summary["tournaments"]):
         print("Not every log reached LD_BRAWL_RESULT.")
+        return 1
+    if not all(t["equal_start"] for t in summary["tournaments"]):
+        print("Not every seat started equal (LD_BRAWL_START_STATS): " + "; ".join(
+            f"{t['log']}: {t['start_stats']}" for t in summary["tournaments"] if not t["equal_start"]))
         return 1
     return 0
 
