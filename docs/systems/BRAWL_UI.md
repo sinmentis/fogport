@@ -19,7 +19,7 @@ All painted by `LDBrawlHud::Paint` on one full-screen `ULDPaintLayer` in `ULDUIR
 
 | Piece | Place | Shows |
 | --- | --- | --- |
-| Duel bar | top centre | my plate, name, family·record, life; the score knock `1 : 0` with pips; round title `第 n / N 回合`; in pick `选牌 N`; the ball clock `第 n 球` + seconds (red in the last 5 s); "这一场赢了 / 输了" when decided |
+| Duel bar | top centre | my plate, name, family·record, life; the score knock `1 : 0` with pips; round title `第 n / N 回合`; in pick `选牌 N`; the edge's clock: 落栏 + seconds (red in the last 5 s), then 缩圈 + seconds, then 圈缩到底了; a ball has no time limit to show; "这一场赢了 / 输了" when decided |
 | Foe build | under the duel bar, pick window only | the foe's cards and actives (`LDResultBuild::Make`) |
 | Standings strip | left | compact rank, name, record; "战绩 Tab 展开" |
 | Table | centre, on Tab or for the whole settle stage | rank, seat, family, one mark per round (beat, lost, a dash for a draw), 胜 / 平 / 负 / 净击倒, my row in orange, 王 neon for the leader; under it how my duel was ruled, "N 秒后进下一回合" and the skip |
@@ -54,6 +54,10 @@ results page.
 - `ULDBrawlEntry` hangs a curtain with the round's three pairings over the travel into the arena and lifts it once they are known
   (`LD_BRAWL_ENTRY`).
 
+- The first pick is a family (`FBatch::bFamily`, `PaintFamily`): its name, how it fights in one line (`LDBrawlPick::WayOf`; a
+  new family needs a line there, `Lockdown.Rules.Brawl.FamilyPick` checks it), its three skills and the core card it brings. It
+  cannot be skipped. A card that completes a recipe says 就差这一张.
+
 ## Opponents' outfits
 
 `LDBrawlLooks` (Character/LDBrawlLooks.h) gives each roster family pieces to wear over the shared body and a slightly different
@@ -70,6 +74,7 @@ family label. The classic mode never calls it.
 | Reveal | a new round's pick, incl. the first sample | 3.4 s | `BrawlReveal` |
 | FinalIntro | pick of the placement round with me in ring 0 | 4.2 s | `BrawlFinalIntro` |
 | BallLive | my ring's ball goes live (fallback: pick → fight) | 1.0 s | `BrawlBell` |
+| RailsDown | the live ball's rails drop (a ball that starts without them says so under its bell) | 1.6 s | none (the arena's own sound, `ULDBrawlStage::HearRails`) |
 | ScoreFor / ScoreAgainst | a knock-out within the same duel | 1.5 s | `BrawlScoreFor` / `BrawlScoreAgainst` |
 | BallTied | my ball tied (at the cap, or both down) and is replayed | 1.5 s | none |
 | DuelDrawn | my duel drawn | 2.6 s | `BrawlBell` (the pipe that opens a ball also closes a duel nobody won) |
@@ -94,7 +99,7 @@ The last three seconds before a ball goes live count down big in the centre, wit
 | 8 ring_out | 他出圈了 / 你出圈了 (the callout's own big word) |
 | 9 both_down | 两人同时倒下，这一球重打 |
 
-8 and 9 are shown by value: this branch's rules do not send them yet. A code without words here reads 拿下一球 / 丢了一球,
+A code without words here reads 拿下一球 / 丢了一球,
 never 击倒.
 
 It stands under the callout, stays under the 3-2-1 before the next ball (the callout alone is gone after a second), and is
@@ -120,6 +125,9 @@ A local world subsystem, null outside 淫人王. It moves no body and decides no
 - **Knockout** (`ALDBrawlBoard::MulticastFall` → `NoteFall`): both bodies hold the blow for 0.15 s, the loser's puppet is thrown
   along it for 0.46 s (a rail or pillar cuts the way short), the picture leans in by 12 %, a low hit sounds over the music at
   -6 dB, the onlookers jump. The puppet lies until its ring is set for the next ball. The score's sting waits 0.3 s.
+- **Ring-out** (`TumbleOut`, the ring's `LastEnd` 8): nobody died, so the loser's own body goes down where it left, with the
+  same hold, lean and hit, and stands again as the ring is set for the next ball.
+- **Opening** (`LDObservation::DuelOpen`): 破绽 stands over the own opponent for as long as it recovers from a miss.
 - **Caught parry** (`NoteParry`): 0.11 s hold, gold burst and ring, 架住 over the body. The open window is a guard stance.
 - **Winner**: a nod for a ball, the dance for a duel.
 - **Camera** (`Frame`): between both bodies and the centre; the arm grows up to 16 % as they part.
@@ -155,7 +163,17 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
 - `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard; it skips each settle after three seconds.
 - `-LDBrawlShowPilot`: plays the host's seat through the calls the keys make, room to crown and back into a second match, for
-  `-LDRecordGame`; `-LDBrawlShowWin` with `-LDDevGrowthFixture` keeps it unhurt. Its results say nothing about balance.
+  `-LDRecordGame` (command below); `-LDBrawlShowWin` with `-LDDevGrowthFixture` keeps it unhurt. Its results say nothing about balance.
+  Without those two it plays under the normal rules. Six minutes to the crown, then the room and a second match; end it with
+  a timeout. Frames, their times and the sound land in `<out>/rec`, the pilot's steps in the log as `LD_BRAWL_PILOT`:
+
+  ```
+  UnrealEditor.exe <repo>/Lockdown.uproject "/Game/Lockdown/Generated/Maps/L_Demo?listen" -game -windowed -RenderOffScreen
+    -ForceRes -ResX=1920 -ResY=1080 -nop4 -unattended -nosplash -multihome=127.0.0.1 -port=7911
+    -DisablePlugins=AllToolsets,ModelContextProtocol,Fab -DisablePython -UserDir=<out>/User -abslog=<out>/game.log
+    -LDAudioEventLog -LDBrawlShowPilot -LDBrawlShowWin -LDDevGrowthFixture
+    -LDRecordGame=<out>/rec -LDRecordGameFps=30 -LDRecordGameWidth=1920
+  ```
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
   with the reveal, a duel, the table, the championship intro and duel, and the crown, looping (every second minute ends on a draw
   and a title by standing); F is pressed every 15 s,
@@ -168,8 +186,8 @@ The duel parry belongs to claude/brawl-combat (`BRAWL_COMBAT.md`); the HUD only 
 (`FLDCombatOwnerView::bDuelParry`, `DuelParryReadyAtMs`, `DuelParryUntilMs`, `DuelActLockUntilMs`, brawl only). The F slot is
 painted by `LDBrawlHud` above the classic strip's rightmost slot (`ULDHUD::RightmostActionSlotBox`), because the strip's right
 side already carries the hand count and the build key. It shows 架 on ink, the key band "F 架招" (orange when ready), the
-cooldown draining from the top with its seconds, a white frame while the window is open, 硬直 in live red during the whiff's
-act lock, and 架住 / 架空 for a beat after a window closes.
+cooldown draining from the top with its seconds, a white frame while the window is open, 收招 in live red during the act lock
+(a thrown E or a whiffed parry), a red frame as a press is refused, and 架住 / 架空 for a beat after a window closes.
 
 Sounds reuse existing cues with the same meaning, so no new asset was needed: a whiff plays `LockoutOn`, the slot ready again
 plays `UISlotReady`; a catch is silent here because the world already plays `SelfParry` from the `CardParry` effect. A window
@@ -180,7 +198,7 @@ owned by the combat thread; nothing extra is painted for them on the HUD.
 
 ## Tests
 
-`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudTies`, `.HudParry`, `.Music`; `LDBrawlShowTests.cpp`:
+`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudTies`, `.HudEdge`, `.HudParry`, `.Music`; `LDBrawlShowTests.cpp`:
 `.Staging`, `.Crowd`, `.AudioGate`, `.HudResults`.
 
 ## Real-match check (2026-12-24)
@@ -197,3 +215,8 @@ Later the same day, on claude/brawl e2e7b5051: a real first round ended in a set
 order as the server's `LD_BRAWL_ROUND_END`, and the skip (sent by the probe through `ULDUIRoot::SkipBrawlSettle`) ended it
 after 3 s instead of 8 (`LD_BRAWL_SETTLE_SKIP`). The Space press and the mouse click themselves were not tried. The rulings
 3 and 5 to 9 were seen only in the preview.
+
+A whole match on claude/brawl-show (merged with claude/brawl 38fe394aa), recorded with `-LDBrawlShowPilot -LDBrawlShowWin`: seen in
+its frames were the family pick, the edge's clock and 栏杆落了, 破绽, 架住, a watched ring-out with the loser down, the settle, the
+championship card while the placement duels ran, the crown and the results with the 后街排行 moves. Not seen: a ring-out of the own
+body, the refused parry's red frame, the settle skipped by a real key or click. No sound was listened to.
