@@ -55,6 +55,7 @@ RULES = {
         "BRAWL.BallCapSec": ("s", 10, 120),
         "BRAWL.RoundSettleSec": ("s", 0, 10),
         "BRAWL.DuelWins": ("count", 1, 5),
+        "BRAWL.PlacementWins": ("count", 1, 5),
         "BRAWL.FinalWins": ("count", 1, 7),
         "BRAWL.FinalLeaderHead": ("count", 0, 6),
         "BRAWL.FirstRoundPicks": ("count", 0, 8),

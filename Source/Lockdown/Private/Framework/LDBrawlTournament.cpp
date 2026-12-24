@@ -30,7 +30,7 @@ LDBrawlBall::EEnd LDBrawlBall::Judge(const ELDBrawlFall (&Fallen)[2], int32& Out
 
 bool FLDBrawlTournament::Begin(const FLDBrawlRules& InRules, FString& Error)
 {
-    if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.FinalWins < 1
+    if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.PlacementWins < 1 || InRules.FinalWins < 1
         || InRules.FinalLeaderHead < 0 || InRules.FinalLeaderHead >= InRules.FinalWins)
     {
         Error = TEXT("The brawl table needs an even seat count up to six and positive duel targets.");
@@ -100,7 +100,7 @@ bool FLDBrawlTournament::PairRound(FString& Error)
                 Duel.Target = Rules.FinalWins;
                 Duel.KOs[0] = Duel.HeadStart = Rules.FinalLeaderHead;
             }
-            else { Duel.Target = Rules.DuelWins; }
+            else { Duel.Target = Rules.PlacementWins; }
         }
     }
     bPaired = true;

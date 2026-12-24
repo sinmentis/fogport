@@ -74,11 +74,12 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     TestEqual(TEXT("Championship opponent"), Final.Side[1], 1);
     TestEqual(TEXT("Championship to three"), Final.Target, Rules.FinalWins);
     TestEqual(TEXT("Leader starts one up"), Final.KOs[0], Rules.FinalLeaderHead);
-    TestEqual(TEXT("Third v fourth"), Table.Duels()[1].Target, Rules.DuelWins);
+    TestEqual(TEXT("Third v fourth"), Table.Duels()[1].Target, Rules.PlacementWins);
+    TestEqual(TEXT("One knockout settles a lower placement duel"), Rules.PlacementWins, 1);
     // The second seed wins the championship 3-1.
     for (int32 Ball = 0; Ball < 3; ++Ball) { Table.ScoreBall(0, 1, Half, Error); }
     TestTrue(TEXT("Championship decided"), Table.Duels()[0].IsDone());
-    for (int32 Ring = 1; Ring < 3; ++Ring) { Table.ScoreBall(Ring, 0, Full, Error); Table.ScoreBall(Ring, 0, Full, Error); }
+    for (int32 Ring = 1; Ring < 3; ++Ring) { TestTrue(TEXT("Decided by its first knockout"), Table.ScoreBall(Ring, 0, Full, Error)); }
     TestTrue(TEXT("No places before the round counts"), Table.FinalPlaces().IsEmpty());
     if (!TestTrue(TEXT("The placement round counts"), Table.TallyRound(Error))) { return false; }
     TestEqual(TEXT("The settle already shows the champion"), Table.FinalPlaces().Num() > 0 ? Table.FinalPlaces()[0] : -1, 1);

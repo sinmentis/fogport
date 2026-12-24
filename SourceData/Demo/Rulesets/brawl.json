@@ -72,6 +72,10 @@
       "unit": "count",
       "value": 2
     },
+    "BRAWL.PlacementWins": {
+      "unit": "count",
+      "value": 1
+    },
     "BRAWL.FinalWins": {
       "unit": "count",
       "value": 3

@@ -22,6 +22,8 @@ struct LOCKDOWN_API FLDBrawlRules
     int64 BallCapMs = 35000;
     int64 RoundSettleMs = 3000;
     int32 DuelWins = 2;
+    // The placement round's duels beside the championship (3v4, 5v6), which waits for them.
+    int32 PlacementWins = 1;
     int32 FinalWins = 3;
     int32 FinalLeaderHead = 1;
     int32 FirstRoundPicks = 4;
