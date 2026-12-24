@@ -231,7 +231,7 @@ function Invoke-BrawlTelemetry {
         $seat = if ($FromRoom) { '-LDBrawlFromRoom' } else { '-LDBrawlHostAI' }
         Start-LDDemoRole -Harness $harness -Role $role -Url $url -Arguments {
             param($user, $log)
-            $arguments = '-unattended -nop4 -nosound -multihome=127.0.0.1 -nullrhi -port={0} -UseFixedTimeStep -FPS=60 -UserDir="{1}" {2} -LDBrawlExitOnResult -abslog="{3}"' -f $port,$user,$seat,$log
+            $arguments = '-unattended -nop4 -nosound -multihome=127.0.0.1 -nullrhi -port={0} -UseFixedTimeStep -FPS=60 -UserDir="{1}" {2} -LDBrawlExitOnResult -DisablePlugins=ModelContextProtocol,AllToolsets -abslog="{3}"' -f $port,$user,$seat,$log
             if ($LogCmds) { $arguments += " -LogCmds=""$LogCmds""" }
             if ($ExtraArguments) { $arguments += " $($ExtraArguments.Trim())" }
             if ($Trace) { $arguments += ' -trace=cpu,frame,bookmark,counters -statnamedevents -tracefile="{0}"' -f (Join-Path $output "$role.utrace") }
@@ -256,8 +256,8 @@ function Invoke-BrawlTelemetry {
             throw "Brawl telemetry tournament $match exited (code $($process.ExitCode)) without LD_BRAWL_RESULT. Evidence: $output"
         }
     }
-    # LogHttpListener: the editor's local HTTP listener cannot bind its port while another Unreal process on the machine
-    # holds it; it is the machine's state, not the run's.
+    # The editor's MCP plugin (disabled above) and its HTTP listener bind one fixed local port that another Unreal process
+    # on the machine may hold; that is the machine's state, not the run's.
     $errors = @(Get-LDDemoLogErrors -Harness $harness -Pattern 'Fatal error|Assertion failed|Log(?!Python:|HttpListener:)\w+: (Error|Fatal):|LD_DEMO_AUTHORITY_FAULT')
     if ($errors.Count) { throw "Brawl telemetry logged an error: $($errors[0].Line). Evidence: $output" }
     Invoke-LDTool -Tool 'python' -ToolArguments @('-B', (Join-Path $PSScriptRoot 'SummarizeBrawlTelemetry.py'), $output) -LogPath (Join-Path $output 'BrawlSummary.txt')
