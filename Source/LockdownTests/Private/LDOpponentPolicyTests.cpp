@@ -6993,7 +6993,7 @@ bool FLDBrawlParryReadTest::RunTest(const FString& Parameters)
         }
         TestEqual(TEXT("One window counts once, and only with the dash unspent"), State.DuelParriesFirst, bDashedFirst ? 0 : 1);
         // The next ball: a new body of the same rival.
-        Frame.Public.NowMs += 20000;
+        Frame.Public.NowMs += 3000; // within DuelPressMs: a body that presses holds nothing back
         Frame.Units[0] = Base.Units[0];
         Frame.Units[0].Handle = FGuid(0xD0, 0, 0, 77);
         if (bSpent)
