@@ -15,7 +15,8 @@ class LOCKDOWN_API ULDBrawlEntry : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     // How long the pairings are read before the curtain lifts, and the longest it may hang without a board.
-    static constexpr double ReadSeconds = 2.4, GiveUpSeconds = 60.;
+    static constexpr double ReadSeconds = 2.4;
+    static constexpr double GiveUpSeconds = 60.;
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;

@@ -362,10 +362,10 @@ void ULDBrawlPick::PaintBuild(const LDUIPaint::FContext& P, int32 Layer, const L
     const FString Head = Build.bSelf ? FString(TEXT("你")) : Build.Name;
     Text(P, Layer + 2, Head, PickHeavy(24.f), FVector2D(X, Box.Min.Y + 24.), LDBroadcast::White, FVector2D(0., .5));
     Text(P, Layer + 2, Build.Family, PickHeavy(24.f), FVector2D(X + PickWidth(Head, PickHeavy(24.f)) + 16.f, Box.Min.Y + 24.), Ink, FVector2D(0., .5));
-    for (int32 Slot = 0; Slot < 3; ++Slot)
+    for (int32 SkillRow = 0; SkillRow < 3; ++SkillRow)
     {
-        const LDBrawlPick::FSkill& Skill = Build.Skills[Slot];
-        const float Y = float(Box.Min.Y) + 46.f + Slot * 34.f;
+        const LDBrawlPick::FSkill& Skill = Build.Skills[SkillRow];
+        const float Y = float(Box.Min.Y) + 46.f + SkillRow * 34.f;
         const FBox2D Icon(FVector2D(X, Y), FVector2D(X + 30., Y + 30.));
         const FBox2D Key(FVector2D(X + 36., Y + 4.), FVector2D(X + 60., Y + 26.));
         PickIcon(P, Layer + 2, Icon, Skill.bEmpty ? FString() : Skill.IconId, Skill.Name);
