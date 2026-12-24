@@ -17,6 +17,8 @@
 - 数字锁：`Scripts/ClassicRulesetLock.json` 记着旧模式 parameters / formulas / policies / character / abilities / stats / cards / recipes / progression 的摘要，离线契约每次都核对。旧数值确需修改时用 `python -B Scripts/DemoRulesets.py --rebaseline-classic "原因"` 明确重定。
 - 代码上，旧模式走的分支不变：原来 `IsVFXTestMode()` 的通用判断换成 `IsDirectFieldMode()`（Classic 为假、Practice 为真，和原来完全一样），淫人王另走 `ALDBrawlGameMode` 的钩子（`AdvanceModeWorld`、`AdvanceModeTransactions`、`ModeActionsOpen`、`NoteModeDamage`、`CloseModeIfDue`、`FillModeResult`、`NoteModeDeath`、`ModeSpawnPoint`、`ModeIsolationGroup`）。
 
+每次改动擂台代码后，除了数字锁，还要让旧玩法真的从房间开一局：`.\Scripts\RunDemoOpponentCheck.ps1 -BotMatch`。2026-12-24 起有一段时间旧玩法带 AI 开不了局（按“场景布局”跳过营地名单，而经典地图自己也是场景布局），数字锁和规则测试都没有发现。
+
 ## 3. 第 1 步做了什么
 
 | 项 | 实现 |

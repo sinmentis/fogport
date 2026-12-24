@@ -1,4 +1,5 @@
 #include "AI/LDOpponentFrame.h"
+#include "Framework/LDDemoEntry.h"
 #include "Core/LDLog.h"
 #include "Combat/LDAttributeProjection.h"
 #include "Combat/LDCombatTypes.h"
@@ -81,9 +82,10 @@ bool ReadPublicPOIs(const FLDDemoWorldGeometry& World, const FLDDemoContentSnaps
     Out.Reset();
     const auto& References = Catalog.Get().World;
     // Camps come from the camp domain's single read-only roster of the validated roots.
-    // A scene-layout world (the brawl arena) has no camp anchors and no classic camp roster.
+    // The brawl arena has no camp anchors and no classic camp roster. Keyed on that world alone: the classic map's own geometry
+    // is a scene layout too (LDStaticScene) and needs its roster.
     FLDCampRoster Roster;
-    if (!World.bSceneLayout && !LDCamp::BuildRoster(Catalog.Get(), World, Roster, Error)) { return false; }
+    if (World.MapId != LDDemoEntry::BrawlWorldId && !LDCamp::BuildRoster(Catalog.Get(), World, Roster, Error)) { return false; }
     for (const auto& Camp : Roster.Camps)
     {
         FLDOpponentPOI POI;

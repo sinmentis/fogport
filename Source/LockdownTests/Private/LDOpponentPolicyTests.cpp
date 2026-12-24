@@ -1,4 +1,5 @@
 #include "AI/LDOpponentPolicy.h"
+#include "Framework/LDDemoEntry.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -1223,6 +1224,16 @@ bool RunProjections(FAutomationTestBase& Test)
         LDOpponentFrame::ReadPublicPOIs(Without(ELDDemoWorldAnchorKind::Dorm, 2), C, POIs, Error));
     bGood &= Test.TestTrue(TEXT("A world without fallback airdrop anchors still resolves"),
         LDOpponentFrame::ReadPublicPOIs(Without(ELDDemoWorldAnchorKind::Airdrop, 3), C, POIs, Error));
+    // The classic map plays on its own scene's geometry: a scene layout with every approved camp. Only the brawl arena has none.
+    auto ClassicScene = World;
+    ClassicScene.bSceneLayout = true;
+    bGood &= Test.TestTrue(TEXT("The classic scene layout keeps its camps"), LDOpponentFrame::ReadPublicPOIs(ClassicScene, C, POIs, Error)
+        && POIs.FilterByPredicate([](const FLDOpponentPOI& P) { return P.Kind == ELDOpponentPOIKind::Camp; }).Num() == C.Get().Camps.Num());
+    auto Arena = Without(ELDDemoWorldAnchorKind::Camp, MAX_int32);
+    Arena.bSceneLayout = true;
+    bGood &= Test.TestFalse(TEXT("A classic scene without camps is refused"), LDOpponentFrame::ReadPublicPOIs(Arena, C, POIs, Error));
+    Arena.MapId = LDDemoEntry::BrawlWorldId;
+    bGood &= Test.TestTrue(TEXT("The brawl arena has no camps"), LDOpponentFrame::ReadPublicPOIs(Arena, C, POIs, Error));
     auto Unplaced = World;
     Unplaced.Anchors.Add(Anchor(TEXT("x9"), ELDDemoWorldAnchorKind::Camp, 0, 0, 2));
     bGood &= Test.TestFalse(TEXT("A camp anchor outside the approved roster is refused"), LDOpponentFrame::ReadPublicPOIs(Unplaced, C, POIs, Error));
