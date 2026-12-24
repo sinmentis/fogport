@@ -143,3 +143,8 @@ ended: two idle seats tie every ball at the cap and the board has no tie limit (
 championship and the crown were only seen through `-LDBrawlUIPreview`. The F slot was only seen in the preview: in the real run
 the DUEL.* switches were off, so the owner view had no parry.
 
+
+Later the same day, on claude/brawl e2e7b5051: a real first round ended in a settle whose table already counted it, in the same
+order as the server's `LD_BRAWL_ROUND_END`, and the skip (sent by the probe through `ULDUIRoot::SkipBrawlSettle`) ended it
+after 3 s instead of 8 (`LD_BRAWL_SETTLE_SKIP`). The Space press and the mouse click themselves were not tried. The rulings
+3 and 5 to 9 were seen only in the preview.
