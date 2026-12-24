@@ -27,8 +27,8 @@
 #include "World/LDCampLifecycle.h"
 #include "World/LDWorldQueryTypes.h"
 #include "Framework/LDBrawlRoster.h"
-#include "Framework/LDBrawlBoard.h"
 #include "World/LDBrawlArena.h"
+#include "Framework/LDBrawlBoard.h"
 
 namespace LDOpponentControllerDetail
 {

@@ -6042,14 +6042,15 @@ void PokeBody(const FContext& C, ELDOpponentMode Mode, ELDOpponentReason Reason,
 
 using FDuelSeen = FLDOpponentDuelMemory::FSeen;
 
-// The rival in the own ring: the nearest visible enemy contender (another ring's bodies stand far outside this one).
+// The rival in the own ring: the duel rival the public board names (State.DuelRival), else the nearest visible enemy
+// contender inside the ring.
 const FLDOpponentUnit* DuelFoe(const FContext& C)
 {
     const FLDOpponentDuel& D = C.Self.Duel;
     const FLDOpponentUnit* Foe = nullptr;
     for (const FLDOpponentUnit* Enemy : C.Enemies)
     {
-        if (Enemy->bProtected) { continue; }
+        if (Enemy->bProtected || (C.State.DuelRival.IsValid() && Enemy->ContenderId != C.State.DuelRival)) { continue; }
         if (D.RingRadiusCm > 0 && FVector::Dist2D(Enemy->FootCm, D.RingCentreCm) > D.RingRadiusCm + LDOpponentPolicy::DuelEdgeBandCm) { continue; }
         if (!Foe || C.Distance(Enemy->FootCm) < C.Distance(Foe->FootCm)) { Foe = Enemy; }
     }
