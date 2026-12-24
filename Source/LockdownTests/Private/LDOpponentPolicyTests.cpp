@@ -2229,8 +2229,32 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
         bGood &= Test.TestTrue(TEXT("stays_home holds its spot at first"), Held.Body.Kind != EBody::MoveGround && Held.Body.Kind != EBody::AttackUnit);
         Home.Public.NowMs += LDOpponentPolicy::DuelHomePatienceMs;
         const auto Moved = LDOpponentPolicy::Decide(Home, C, Holder);
-        bGood &= Test.TestTrue(TEXT("and walks up to a rival who keeps away"), Moved.Body.Kind == EBody::MoveGround
-            && FVector::Dist2D(Moved.Body.Point, Home.Units[0].FootCm) < 650.);
+        bGood &= Test.TestTrue(TEXT("and goes for a rival who keeps away"), Moved.Body.Kind == EBody::AttackUnit
+            && Moved.Body.Handle == Home.Units[0].Handle);
+        // A ranged family's rhythm: nothing to cast, it comes in to punch (that fills its bar); right after a cast it steps back;
+        // a cast that is up but out of reach is walked into its reach, not waited for at the family's distance.
+        auto Far = Frame;
+        Far.DuelThreats.Reset();
+        Far.Self.Duel.Family = ELDOpponentDuelFamily::Element;
+        Far.Self.Duel.PreferCm = 550;
+        FLDOpponentPolicyState Empty;
+        bGood &= Test.TestTrue(TEXT("With nothing to cast a ranged body comes in to punch"),
+            LDOpponentPolicy::Decide(Far, C, Empty).Body.Kind == EBody::AttackUnit);
+        Empty.Duel.CastAtMs = Far.Public.NowMs;
+        const auto Kite = LDOpponentPolicy::Decide(Far, C, Empty);
+        bGood &= Test.TestTrue(TEXT("Right after a cast it steps back"), Kite.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(Kite.Body.Point, Far.Units[0].FootCm) > 200.);
+        FLDOpponentSource Short;
+        Short.Slot = ELDOpponentSourceSlot::Q;
+        Short.DefinitionId = Far.Self.Actives[0].DefinitionId;
+        Short.bReady = true;
+        Short.RangeCm = 420;
+        Far.Self.Sources = {Short};
+        Far.Units[0].FootCm = FVector(0, 600, 0);
+        FLDOpponentPolicyState Reaching;
+        const auto StepIn = LDOpponentPolicy::Decide(Far, C, Reaching);
+        bGood &= Test.TestTrue(TEXT("A cast out of reach is walked into reach"), StepIn.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(StepIn.Body.Point, Far.Units[0].FootCm) < Short.RangeCm);
     }
 
     // 回头拼: a recovering body with a nearly dead pursuer in attack range turns on him.
