@@ -1336,9 +1336,9 @@
    },
    "flaw": {
     "kind": "dry_spell",
-    "sec": 3,
-    "text": "劲用光后有三秒左右什么都放不出",
-    "reaction_mean_sec": 0.34,
+    "sec": 2,
+    "text": "劲用光后有两秒左右什么都放不出",
+    "reaction_mean_sec": 0.4,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },

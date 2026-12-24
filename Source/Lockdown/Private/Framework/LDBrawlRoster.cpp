@@ -16,7 +16,7 @@ const FLDBrawlRosterEntry RosterEntries[] = {
     {TEXT("铁门"), TEXT("架招反打"), TEXT("counter"), TEXT("等你出手的"), TEXT("breakout_counter"),
         TEXT("fixed_parry"), 0, 350, 80, 0, 220, 9000, 0},
     {TEXT("快手"), TEXT("快手"), TEXT("tempo"), TEXT("连发的"), TEXT("breakout_brain_engine"),
-        TEXT("dry_spell"), 3000, 340, 80, 0, 250, 7000, 3500},
+        TEXT("dry_spell"), 2000, 400, 80, 0, 250, 7000, 3500},
 };
 
 TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>>& Assigned()
