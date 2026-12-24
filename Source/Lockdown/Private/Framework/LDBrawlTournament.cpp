@@ -247,3 +247,20 @@ TArray<int32> FLDBrawlTournament::FinalPlaces() const
     }
     return Out;
 }
+
+int32 LDBrawlWatch::Step(int32 Current, uint8 Open, int32 Rings, bool bNext)
+{
+    for (int32 Away = 1; Away < Rings; ++Away)
+    {
+        const int32 Ring = ((Current + (bNext ? Away : -Away)) % Rings + Rings) % Rings;
+        if (Open & (1u << Ring)) { return Ring; }
+    }
+    return Current;
+}
+
+int32 LDBrawlWatch::Choose(int32 Own, int32 Current, uint8 Open, int32 Rings)
+{
+    if (Current != INDEX_NONE && (Open & (1u << Current))) { return Current; }
+    const int32 Next = Step(Own, Open, Rings, true);
+    return Next == Own ? Current : Next;
+}

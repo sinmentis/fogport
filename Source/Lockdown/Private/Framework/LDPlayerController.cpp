@@ -512,8 +512,20 @@ void ALDPlayerController::PlayerTick(float Delta)
     UpdateDownedView(Delta);
     UpdateMusic();
     if (!GetLocalPlayer() || IsFrontend()) { return; }
+    ReportBrawlEffects();
     TRACE_CPUPROFILER_EVENT_SCOPE(LDPlayerTick_PlaytestTrace);
     Trace().Tick(*this);
+}
+
+void ALDPlayerController::ReportBrawlEffects()
+{
+    const ALDBrawlBoard* Board=ALDBrawlBoard::Find(GetWorld());
+    if (!Board || EffectsReportedFor.Get()==Board) { return; }
+    // A machine that draws nothing has nothing to load.
+    const ULDImpactFxSubsystem* Effects=FApp::CanEverRender() ? GetWorld()->GetSubsystem<ULDImpactFxSubsystem>() : nullptr;
+    if (Effects && !Effects->IsReady()) { return; }
+    EffectsReportedFor=Board;
+    ServerBrawlEffectsReady();
 }
 
 void ALDPlayerController::UpdateDownedView(float DeltaSeconds)
@@ -522,7 +534,8 @@ void ALDPlayerController::UpdateDownedView(float DeltaSeconds)
     const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
     const bool bInMatch=!IsFrontend() && Public && OwnerState.Match!=0 && Public->PublicMatch.Generation==OwnerState.Match
         && Public->PublicMatch.Phase!=ELDMatchPhase::Results;
-    const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead;
+    // A watcher looks at someone else's fight, in full colour.
+    const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead && !IsWatching();
     // 淫人王 has no wait to come back from: the picture keeps its colour and never sweeps (ULDBrawlStage).
     if (LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl) { return; }
     // Only the accepted owner state's Dead -> Alive stands the body up again: the sweep and the camera drop start here.
@@ -830,8 +843,8 @@ void ALDPlayerController::UpdateLocalViewTarget()
         if (IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
         return;
     }
-    if (bBenchSpectator && UpdateBenchCamera()) { return; }
-    if (!bBenchSpectator && IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
+    if (IsWatching() && UpdateBenchCamera()) { return; }
+    if (!IsWatching() && IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
     // A missing replicated pawn does not mean the owner life receipt has caught up. Keep the last rendered pose
     // through this gap instead of exposing the controller's origin or a newly spawned pawn's default arm position.
     if (!IsValid(WaitingCamera))
