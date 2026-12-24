@@ -3,6 +3,8 @@
 #include "Development/LDDemoContentJson.h"
 #include "Framework/LDDemoEntry.h"
 #include "Core/LDLog.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #if __has_include("LDDemoRulesetContract.h") && __has_include("LDDemoContentContract.h")
 #include "LDDemoRulesetContract.h"
@@ -301,6 +303,16 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     }
 #endif
     if (!LDDemoContent::ProjectRulesetContent(Content, Classic->Get().Identity, Definitions, Error)) { return false; }
+#if !UE_BUILD_SHIPPING
+    // DEV A/B (docs/systems/BRAWL_COMBAT.md): -LDDuelOff plays the brawl without step 2: every combat switch off and the
+    // classic move speed back.
+    if (FParse::Param(FCommandLine::Get(), TEXT("LDDuelOff")))
+    {
+        Combat = FLDBrawlCombat();
+        Definitions.Parameters.MoveSpeedCmPerSec = Classic->Get().Parameters.MoveSpeedCmPerSec;
+        UE_LOG(LogLDMatch, Display, TEXT("LD_RULESET_DUEL_OFF the brawl runs without its step-2 combat (DEV A/B)"));
+    }
+#endif
     Definitions.Combat = Combat;
     Cache.From = Classic.Get();
     Cache.Content = ULDDemoContentCatalog::MakeRulesetSnapshot(MoveTemp(Definitions));

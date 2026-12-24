@@ -101,6 +101,12 @@ protected:
     bool bCloseDue = false;
 
     void TryStartBrawl();
+public:
+    // A present human skipped this round's results (ServerSkipBrawlSettle); the settle ends once every one has.
+    void SkipSettle(ALDPlayerController& Controller);
+private:
+    TSet<FGuid> SettleSkipped;
+    bool HumansSkippedSettle() const;
 #if !UE_BUILD_SHIPPING
 public:
     // DEV room-path check (-LDBrawlFromRoom, RunDemoOpponentCheck.ps1 -Brawl -FromRoom): the local host in the classic

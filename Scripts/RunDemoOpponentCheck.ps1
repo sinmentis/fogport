@@ -256,7 +256,9 @@ function Invoke-BrawlTelemetry {
             throw "Brawl telemetry tournament $match exited (code $($process.ExitCode)) without LD_BRAWL_RESULT. Evidence: $output"
         }
     }
-    $errors = @(Get-LDDemoLogErrors -Harness $harness -Pattern 'Fatal error|Assertion failed|Log(?!Python:)\w+: (Error|Fatal):|LD_DEMO_AUTHORITY_FAULT')
+    # The editor's MCP plugin and its HTTP listener bind one fixed local port that another Unreal process on the machine
+    # may hold; that is the machine's state, not the run's.
+    $errors = @(Get-LDDemoLogErrors -Harness $harness -Pattern 'Fatal error|Assertion failed|Log(?!Python:|HttpListener:|ModelContextProtocol:)\w+: (Error|Fatal):|LD_DEMO_AUTHORITY_FAULT')
     if ($errors.Count) { throw "Brawl telemetry logged an error: $($errors[0].Line). Evidence: $output" }
     Invoke-LDTool -Tool 'python' -ToolArguments @('-B', (Join-Path $PSScriptRoot 'SummarizeBrawlTelemetry.py'), $output) -LogPath (Join-Path $output 'BrawlSummary.txt')
     Write-Host "DEV-only brawl telemetry recorded $MatchCount tournament(s) of the roster opponents$(if ($FromRoom) { ' and the idle Host, started from the classic room' } else { ' (the Host on the bench)' }) at a fixed 60 steps/s, unrendered, in $([int]$watch.Elapsed.TotalSeconds) s of wall time. It describes these tournaments; it is not a balance verdict. Evidence: $output"

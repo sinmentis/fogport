@@ -55,6 +55,8 @@ public:
     void SetDemoAICount(uint8 Count);
     void SetPracticeMode(bool bEnabled);
     void SetBrawlMode(bool bEnabled);
+    // 淫人王: skip the round's results (the settle ends once every present human skipped it).
+    void SkipBrawlSettle();
     void ReturnFromPractice();
     void StartDemoMatch();
     // Host only: end the running match without a winner / take the room back to a new Lobby.
@@ -80,6 +82,7 @@ public:
     UFUNCTION(Client,Reliable) void ClientReconnectChallenge();
     UFUNCTION(Server,Reliable) void ServerReconnectRoom(const FGuid& Ticket);
     UFUNCTION(Server,Reliable) void ServerLeaveDemoRoom();
+    UFUNCTION(Server,Reliable) void ServerSkipBrawlSettle();
     UFUNCTION(Client,Reliable) void ClientRestoreRequestCursors(uint32 Generation,uint64 BuildNext,uint64 BuildPending,
         uint64 DevNext,uint64 DevPending,uint64 DirectThrough,uint64 SessionThrough,uint32 MoveOrder,uint32 MoveEpoch);
     UFUNCTION(Server,Reliable) void ServerDemoSessionCommand(const FLDSessionRequest& Request);

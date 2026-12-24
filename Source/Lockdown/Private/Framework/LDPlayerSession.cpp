@@ -1,5 +1,6 @@
 #include "Framework/LDPlayerController.h"
 #include "Framework/LDGameMode.h"
+#include "Framework/LDBrawlGameMode.h"
 #include "Framework/LDGameInstance.h"
 #include "Framework/LDGameState.h"
 #include "Audio/LDAudioSubsystem.h"
@@ -27,6 +28,16 @@ void ALDPlayerController::SetPracticeMode(bool bEnabled)
 void ALDPlayerController::SetBrawlMode(bool bEnabled)
 {
     SendDemoSessionCommand(ELDSessionCommand::SetBrawlMode, bEnabled);
+}
+
+void ALDPlayerController::SkipBrawlSettle()
+{
+    ServerSkipBrawlSettle();
+}
+
+void ALDPlayerController::ServerSkipBrawlSettle_Implementation()
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->SkipSettle(*this); }
 }
 
 void ALDPlayerController::ReturnFromPractice()

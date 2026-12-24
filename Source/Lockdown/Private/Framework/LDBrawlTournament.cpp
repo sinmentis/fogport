@@ -86,8 +86,9 @@ int32 FLDBrawlTournament::DuelOf(int32 Seed) const
     return INDEX_NONE;
 }
 
-bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error)
+bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer)
 {
+    if (OutScorer) { *OutScorer = INDEX_NONE; }
     if (!bPaired || !RoundDuels.IsValidIndex(Ring) || RoundDuels[Ring].IsDone() || (Scorer != INDEX_NONE && Scorer != 0 && Scorer != 1))
     {
         Error = TEXT("A ball scores only in an undecided duel of the paired round.");
@@ -95,9 +96,24 @@ bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[
     }
     FLDBrawlDuel& Duel = RoundDuels[Ring];
     ++Duel.Balls;
-    for (int32 Side = 0; Side < 2; ++Side) { Table[Duel.Side[Side]].LifeBp += FMath::Clamp(LifeBp[Side], 0, 10000); }
+    for (int32 Side = 0; Side < 2; ++Side)
+    {
+        Table[Duel.Side[Side]].LifeBp += FMath::Clamp(LifeBp[Side], 0, 10000);
+        Duel.DamageBp[Side] += 10000 - FMath::Clamp(LifeBp[1 - Side], 0, 10000);
+    }
+    if (Scorer == INDEX_NONE && ++Duel.Ties >= TieLimit)
+    {
+        if (Duel.DamageBp[0] != Duel.DamageBp[1]) { Scorer = Duel.DamageBp[0] > Duel.DamageBp[1] ? 0 : 1; }
+        else
+        {
+            Duel.Winner = IsPlacementRound() ? 0 : FLDBrawlDuel::Draw;
+            Error.Reset();
+            return true;
+        }
+    }
     if (Scorer != INDEX_NONE)
     {
+        if (OutScorer) { *OutScorer = Scorer; }
         ++Duel.KOs[Scorer];
         ++Table[Duel.Side[Scorer]].KOsFor;
         ++Table[Duel.Side[1 - Scorer]].KOsAgainst;
@@ -122,6 +138,13 @@ bool FLDBrawlTournament::CloseRound(FString& Error)
     LastLost.Reset();
     for (const FLDBrawlDuel& Duel : RoundDuels)
     {
+        if (Duel.IsDraw())
+        {
+            // A drawn round-robin duel is played by both and won by neither.
+            ++Table[Duel.Side[0]].Played;
+            ++Table[Duel.Side[1]].Played;
+            continue;
+        }
         const int32 Winner = Duel.Side[Duel.Winner];
         const int32 Loser = Duel.Side[1 - Duel.Winner];
         LastLost.Add(Loser);

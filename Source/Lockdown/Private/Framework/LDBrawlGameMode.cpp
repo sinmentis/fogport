@@ -359,6 +359,27 @@ bool ALDBrawlGameMode::QueuePicks(const FLDGameplayWritePermit& Permit, FString&
     return Development->GrantBrawlOffers(Offers, Losers, Table.Round() == 0 ? 0 : Rules.PickRerolls, Rules.LoserExtraRerolls, Permit, Error);
 }
 
+void ALDBrawlGameMode::SkipSettle(ALDPlayerController& Controller)
+{
+    const FLDContenderRecord* Record = Contenders.Find(&Controller);
+    if (Stage != EStage::Settle || !Record || Record->Kind != ELDContenderKind::Human) { return; }
+    SettleSkipped.Add(Record->Session);
+    UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_SETTLE_SKIP round=%d contender=%s"), Table.Round(), *LDLog::Id(Record->Session));
+}
+
+bool ALDBrawlGameMode::HumansSkippedSettle() const
+{
+    bool bAnyHuman = false;
+    for (const FGuid& Id : RosterOrder)
+    {
+        const FLDContenderRecord* Record = const_cast<ALDBrawlGameMode*>(this)->FindContender(Id);
+        if (!Record || Record->Kind != ELDContenderKind::Human || !IsMemberPresent(Id)) { continue; }
+        bAnyHuman = true;
+        if (!SettleSkipped.Contains(Id)) { return false; }
+    }
+    return bAnyHuman;
+}
+
 bool ALDBrawlGameMode::HumansPicked() const
 {
     if (!Development) { return false; }
@@ -381,6 +402,37 @@ bool ALDBrawlGameMode::StartRound(int64 Now, const FLDGameplayWritePermit& Permi
     for (int32 Ring = 0; Ring < Table.Duels().Num(); ++Ring)
     {
         for (int32 Side = 0; Side < 2; ++Side) { Placement.Add(SeedId(Table.Duels()[Ring].Side[Side]), TPair<int32, int32>(Ring, Side)); }
+    }
+    // Before the first window retires the opening bodies (their life is read here).
+    if (Table.Round() == 0)
+    {
+        if (!Development) { Error = TEXT("The brawl start needs the growth domain."); return false; }
+        if (!Development->InstallBrawlStartBuilds(Permit, Error)) { return false; }
+        // Every seat starts equal (固定 8 级、均衡加点): before any card, the same build, life, momentum and reach.
+        FString First;
+        for (int32 Seed = 0; Seed < Rules.Seats; ++Seed)
+        {
+            const FGuid Id = SeedId(Seed);
+            FLDCombatBodyRef Body;
+            FVector Foot;
+            FLDCombatBodyRead Read;
+            const FLDGrowthBuild* Build = Development->FindBuild(Id);
+            if (!Build || !ReadLivingBody(Id, Body, Foot) || !Combat || !Combat->ReadCombatBody(Body, Read))
+            {
+                UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s unreadable"), *LDLog::Id(Id));
+                continue;
+            }
+            FString Points;
+            for (const int32 P : Build->StatPoints) { Points += FString::Printf(TEXT("%s%d"), Points.IsEmpty() ? TEXT("") : TEXT("/"), P); }
+            const FString Stats = FString::Printf(TEXT("level=%u points=%s max_hp_p2=%lld max_momentum_p2=%lld range_cm=%.1f"),
+                uint32(Build->Level), *Points, Read.MaxHPP2, Read.MaxMomentumP2, Read.AttackRangeCm);
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_START_STATS contender=%s %s"), *LDLog::Id(Id), *Stats);
+            if (First.IsEmpty()) { First = Stats; }
+            else if (Stats != First)
+            {
+                UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s %s first=%s"), *LDLog::Id(Id), *Stats, *First);
+            }
+        }
     }
     Stage = EStage::Pick;
     StageStartMs = Now;
@@ -481,11 +533,20 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
     int32 Life[2] = {LifeBpOf(Ring, 0), LifeBpOf(Ring, 1)};
     if (State.PendingVictim != INDEX_NONE) { Life[State.PendingVictim] = 0; }
     const FLDBrawlDuel Before = Table.Duels()[Ring];
-    const bool bDecided = Table.ScoreBall(Ring, Scorer, Life, Error);
+    int32 Awarded = INDEX_NONE;
+    const bool bDecided = Table.ScoreBall(Ring, Scorer, Life, Error, &Awarded);
     if (!Error.IsEmpty()) { return false; }
     const FLDBrawlDuel& Duel = Table.Duels()[Ring];
+    // A second tie at the cap is no longer replayed (FLDBrawlTournament::TieLimit): the duel's damage decides the ball, and
+    // equal damage draws the duel (the championship goes to the higher standing).
+    if (Scorer == INDEX_NONE && Before.Ties + 1 >= FLDBrawlTournament::TieLimit)
+    {
+        How = Awarded != INDEX_NONE ? TEXT("tie_damage") : Duel.IsDraw() ? TEXT("tie_draw") : TEXT("tie_seed");
+    }
+    Scorer = Awarded;
     const FString End(How);
-    State.LastEnd = End == TEXT("ko") ? 1 : End == TEXT("cap") ? 2 : End == TEXT("cap_tie") ? 3 : End == TEXT("left") ? 4 : 0;
+    State.LastEnd = End == TEXT("ko") ? 1 : End == TEXT("cap") ? 2 : End == TEXT("cap_tie") ? 3 : End == TEXT("left") ? 4
+        : End == TEXT("tie_damage") ? 5 : End == TEXT("tie_draw") ? 6 : End == TEXT("tie_seed") ? 7 : 0;
     State.LastScorerSide = Scorer == INDEX_NONE ? 255 : uint8(Scorer);
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d"),
         Table.Round(), Ring, Duel.Balls, How, Now - State.BallStartMs,
@@ -496,9 +557,10 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
         State.Ball = EBall::Done;
         State.PendingScorer = INDEX_NONE;
         State.PendingVictim = INDEX_NONE;
-        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_DUEL round=%d ring=%d winner=%s loser=%s ko=%d-%d balls=%d target=%d"), Table.Round(), Ring,
-            *LDLog::Id(SeedId(Duel.Side[Duel.Winner])), *LDLog::Id(SeedId(Duel.Side[1 - Duel.Winner])), Duel.KOs[Duel.Winner],
-            Duel.KOs[1 - Duel.Winner], Duel.Balls, Duel.Target);
+        const int32 W = Duel.IsDraw() ? 0 : Duel.Winner;
+        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_DUEL round=%d ring=%d winner=%s loser=%s ko=%d-%d balls=%d target=%d draw=%d damage_bp=%lld-%lld"),
+            Table.Round(), Ring, *LDLog::Id(SeedId(Duel.Side[W])), *LDLog::Id(SeedId(Duel.Side[1 - W])), Duel.KOs[W], Duel.KOs[1 - W],
+            Duel.Balls, Duel.Target, Duel.IsDraw() ? 1 : 0, Duel.DamageBp[W], Duel.DamageBp[1 - W]);
         return true;
     }
     // Both back to their ends at full life and momentum, every cooldown ready; the next ball starts BRAWL.BallResetSec later.
@@ -569,8 +631,9 @@ bool ALDBrawlGameMode::AdvanceFlow(const FLDGameplayWritePermit& Permit, FString
         Stage = EStage::Settle;
         StageStartMs = Now;
         StageEndsMs = Now + Rules.RoundSettleMs;
+        SettleSkipped.Reset();
     }
-    if (Stage == EStage::Settle && Now >= StageEndsMs)
+    if (Stage == EStage::Settle && (Now >= StageEndsMs || HumansSkippedSettle()))
     {
         if (!Table.CloseRound(Error)) { return false; }
         FString Standings;

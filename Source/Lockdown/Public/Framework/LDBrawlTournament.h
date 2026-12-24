@@ -15,9 +15,15 @@ struct LOCKDOWN_API FLDBrawlDuel
     int32 KOs[2] = {0, 0};
     int32 Target = 2;
     int32 Balls = 0;
-    // INDEX_NONE until decided; then 0 or 1.
+    // INDEX_NONE until decided; then 0 or 1, or Draw (a round-robin duel whose second tie ball found equal damage).
+    static constexpr int32 Draw = 2;
     int32 Winner = INDEX_NONE;
+    // Balls that reached the cap with equal life, and the damage each side dealt over the duel: the sum, over every ball, of
+    // the life ratio the other side lost (basis points; a knockout counts its whole bar).
+    int32 Ties = 0;
+    int64 DamageBp[2] = {0, 0};
     bool IsDone() const { return Winner != INDEX_NONE; }
+    bool IsDraw() const { return Winner == Draw; }
     int32 SideOf(int32 Seed) const { return Side[0] == Seed ? 0 : Side[1] == Seed ? 1 : INDEX_NONE; }
 };
 
@@ -53,9 +59,13 @@ public:
     // The duel (ring) a seed plays this round; INDEX_NONE before PairRound or after the tournament.
     int32 DuelOf(int32 Seed) const;
 
-    // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out, or INDEX_NONE for a ball replayed without a score.
-    // LifeBp[i] is side i's remaining life ratio at the end. Returns whether the duel is now decided.
-    bool ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error);
+    // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out or led on life at the cap, or INDEX_NONE for a tie at
+    // the cap. LifeBp[i] is side i's remaining life ratio at the end. The first tie of a duel is replayed; from its second
+    // tie (TieLimit) a tie goes to the side that dealt more damage over the duel; equal damage draws a round-robin duel and
+    // gives a placement duel to side 0 (the higher standing). OutScorer is the side the ball went to (INDEX_NONE: none).
+    // Returns whether the duel is now decided.
+    static constexpr int32 TieLimit = 2;
+    bool ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer = nullptr);
     bool IsRoundDone() const;
     // Closes a fully decided round into the standings and the head-to-head, and advances the round.
     bool CloseRound(FString& Error);

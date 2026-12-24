@@ -42,7 +42,7 @@
     },
     "BRAWL.RoundSettleSec": {
       "unit": "s",
-      "value": 3
+      "value": 8
     },
     "BRAWL.DuelWins": {
       "unit": "count",

@@ -86,4 +86,46 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlTieTest, "Lockdown.Rules.Brawl.TieLimit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlTieTest::RunTest(const FString&)
+{
+    FLDBrawlRules Rules;
+    FString Error;
+    const int32 Full[2] = {10000, 10000};
+    const int32 Ko0[2] = {6000, 0};
+    {
+        // The first tie is replayed; the second goes to the side with more duel damage (side 0 knocked side 1 out once).
+        FLDBrawlTournament Table;
+        if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        TestFalse(TEXT("A knockout"), Table.ScoreBall(0, 0, Ko0, Error));
+        int32 Awarded = 0;
+        TestFalse(TEXT("First tie replayed"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded));
+        TestEqual(TEXT("First tie scores nobody"), Awarded, int32(INDEX_NONE));
+        TestTrue(TEXT("Second tie decides by damage"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded));
+        TestEqual(TEXT("To the side with more damage"), Awarded, 0);
+        TestEqual(TEXT("Side 0 wins"), Table.Duels()[0].Winner, 0);
+    }
+    {
+        // Two full-life ties in the round robin: equal damage draws the duel; both played, neither won.
+        FLDBrawlTournament Table;
+        if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        TestFalse(TEXT("First tie"), Table.ScoreBall(0, INDEX_NONE, Full, Error));
+        TestTrue(TEXT("Second tie draws"), Table.ScoreBall(0, INDEX_NONE, Full, Error));
+        TestTrue(TEXT("Drawn"), Table.Duels()[0].IsDraw());
+        const int32 A = Table.Duels()[0].Side[0], B = Table.Duels()[0].Side[1];
+        for (int32 Ring = 1; Ring < Table.Duels().Num(); ++Ring)
+        {
+            const int32 Win[2] = {10000, 0};
+            Table.ScoreBall(Ring, 0, Win, Error);
+            Table.ScoreBall(Ring, 0, Win, Error);
+        }
+        if (!TestTrue(TEXT("Round closes"), Table.CloseRound(Error))) { return false; }
+        TestEqual(TEXT("Both played"), Table.StandingOf(A).Played + Table.StandingOf(B).Played, 2);
+        TestEqual(TEXT("Neither won"), Table.StandingOf(A).Wins + Table.StandingOf(B).Wins, 0);
+        TestFalse(TEXT("No head-to-head"), Table.Beat(A, B) || Table.Beat(B, A));
+    }
+    return true;
+}
+
 #endif
