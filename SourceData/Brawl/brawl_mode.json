@@ -32,7 +32,7 @@
    "agility": 4
   },
   "card_points": true,
-  "hp_scale": 0.8
+  "hp_scale": 0.85
  },
  "rules": {
   "release_growth_cap": 1.5,
@@ -369,8 +369,7 @@
    "build_bouncy",
    "build_ap_push",
    "build_bowling",
-   "build_juggle",
-   "build_no_loitering"
+   "build_juggle"
   ],
   "element": [
    "card_live_wire",
@@ -400,7 +399,8 @@
    "build_charge",
    "build_blood_money",
    "build_tab",
-   "build_shield_store"
+   "build_shield_store",
+   "build_no_loitering"
   ],
   "zone": [
    "card_crowd_hit",
@@ -1246,7 +1246,7 @@
     "kind": "early_dash",
     "share": 0.25,
     "text": "被逼到边上就慌，冲刺交得早：贴上去之后他少一次回答",
-    "reaction_mean_sec": 0.32,
+    "reaction_mean_sec": 0.31,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1363,7 +1363,7 @@
     "kind": "dry_spell",
     "sec": 2,
     "text": "劲用光后有两秒左右什么都放不出",
-    "reaction_mean_sec": 0.43,
+    "reaction_mean_sec": 0.42,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },

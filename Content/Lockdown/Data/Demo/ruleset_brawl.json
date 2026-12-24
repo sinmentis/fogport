@@ -117,7 +117,7 @@
     },
     "DUEL.Health": 1,
     "DUEL.HealthScale": {
-      "bp": 8000,
+      "bp": 8500,
       "unit": "ratio"
     },
     "DUEL.Lock": 1,
@@ -14698,7 +14698,7 @@
         "build_stance",
         "build_ball_kick"
       ],
-      "core": "build_breach",
+      "core": "build_snare",
       "id": "fists",
       "name": "拳脚",
       "skills": [
@@ -14721,8 +14721,7 @@
         "build_bouncy",
         "build_ap_push",
         "build_bowling",
-        "build_juggle",
-        "build_no_loitering"
+        "build_juggle"
       ],
       "core": "build_heavy",
       "id": "push",
@@ -14772,7 +14771,8 @@
         "build_charge",
         "build_blood_money",
         "build_tab",
-        "build_shield_store"
+        "build_shield_store",
+        "build_no_loitering"
       ],
       "core": "build_fan_shot",
       "id": "burst",

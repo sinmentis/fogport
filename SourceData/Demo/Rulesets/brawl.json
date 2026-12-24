@@ -284,7 +284,7 @@
     },
     "DUEL.HealthScale": {
       "unit": "ratio",
-      "value": 0.8
+      "value": 0.85
     },
     "DUEL.Brain": {
       "unit": "switch",
@@ -434,7 +434,7 @@
     {
       "id": "fists",
       "name": "拳脚",
-      "core": "build_breach",
+      "core": "build_snare",
       "skills": [
         "craft_q_targeted",
         "craft_w_self",
@@ -487,8 +487,7 @@
         "build_bouncy",
         "build_ap_push",
         "build_bowling",
-        "build_juggle",
-        "build_no_loitering"
+        "build_juggle"
       ]
     },
     {
@@ -538,7 +537,8 @@
         "build_charge",
         "build_blood_money",
         "build_tab",
-        "build_shield_store"
+        "build_shield_store",
+        "build_no_loitering"
       ]
     },
     {
