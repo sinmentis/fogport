@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/LDRuleset.h"
 #include "LDMatchLifecycleTypes.generated.h"
 
 namespace LDMatchLifecycle
@@ -187,8 +188,9 @@ UENUM()
 // VoteRematch (appended): a present human's 再来一局 vote on the results page (Ready = vote, false withdraws it).
 // ExtendRematch (appended, P4-B): a present human who has not voted asks once per result for 等我十秒 while the automatic
 // return counts down.
+// SetBrawlMode (appended, 淫人王 plan v2): the Host selects (Ready) or leaves the brawl ruleset for the room's next start.
 enum class ELDSessionCommand : uint8 { SetReady, SetAICount, StartMatch, EndMatch, ReturnToLobby, SetPracticeMode, ReturnFromPractice, VoteRematch,
-    ExtendRematch };
+    ExtendRematch, SetBrawlMode };
 
 UENUM()
 enum class ELDSessionOutcome : uint8 { Pending, Committed, Rejected };
@@ -233,6 +235,7 @@ struct FLDSessionRequest
         switch (Command)
         {
         case ELDSessionCommand::SetPracticeMode:
+        case ELDSessionCommand::SetBrawlMode:
         case ELDSessionCommand::SetReady: return AICount == 0 && !ExpectedResult.IsValid();
         case ELDSessionCommand::SetAICount: return !Ready && AICount <= LDMatchLifecycle::MaxOpponents && !ExpectedResult.IsValid();
         case ELDSessionCommand::ReturnFromPractice:
@@ -284,6 +287,8 @@ struct FLDLobbyView
     UPROPERTY() TArray<FLDLobbyMember> Members;
     UPROPERTY() uint8 AICount = 0;
     UPROPERTY() bool PracticeSelected = false;
+    // 淫人王 plan v2: the ruleset the room's next start plays (Classic by default; PracticeSelected is Practice).
+    UPROPERTY() ELDRuleset Ruleset = ELDRuleset::Classic;
     UPROPERTY() bool CanStart = false;
     UPROPERTY() FString StartBlocker;
     // Practice is available to the whole room; ordinary rooms expose the developer panel only in an opted-in development build.

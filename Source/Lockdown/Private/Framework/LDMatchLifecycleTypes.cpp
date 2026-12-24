@@ -121,6 +121,7 @@ ELDLobbyProjectionResult LDMatchLifecycle::AcceptLobbyView(const FLDLobbyView& C
     if (!Candidate.Generation || !Candidate.PublicRevision || !Candidate.RosterRevision
         || !LDMatchLifecycle::IsKnownPhase(Candidate.Phase) || Candidate.Members.Num() > RosterLimit(bVFXTest)
         || Candidate.AICount > (bVFXTest ? VFXDummyCount : MaxOpponents) || Candidate.StartBlocker.Len() > 512
+        || !LDRuleset::IsKnown(uint8(Candidate.Ruleset)) || Candidate.PracticeSelected != (Candidate.Ruleset == ELDRuleset::Practice)
         || (Candidate.PreviousResultId.IsValid() && Candidate.Phase != ELDMatchPhase::Lobby))
     {
         Error = TEXT("Invalid Lobby publication header.");

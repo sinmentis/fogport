@@ -89,6 +89,8 @@ int64 ALDCombatDirector::NextDueMs(int64 NowMs) const
         // A cleared camp refreshes exactly at its integer deadline, not on the following boundary.
         if (Mode->Camps) { Consider(Mode->Camps->NextRefreshDueMs()); }
         if (Mode->IsVFXTestMode()) { return Due; }
+        // 淫人王 plan v2: the brawl's pick windows, entries, ball caps and resets end on exact boundaries.
+        if (Mode->IsBrawlMode()) { Consider(Mode->NextModeDueMs()); return Due; }
         // #198: every rest step and field segment ends on an exact boundary.
         Consider(Mode->NextTimelineDueMs());
         Consider(Mode->NextShowdownDueMs());
@@ -192,6 +194,12 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
             && Mode->ExecuteAuthorityPhase(*this,ELDCommitPhase::RespawnsAndWorld,[&](const FLDGameplayWritePermit& Permit)
             {
                 if (!Mode->Camps) { Error=TEXT("Camp lifecycles require the camp owner of this match."); return false; }
+                // 淫人王 plan v2: the brawl arena's own flow (ALDBrawlGameMode::AdvanceBrawl) places and resets its bodies.
+                if (Mode->IsBrawlMode())
+                {
+                    return Mode->AdvanceModeWorld(Permit,Error) && Mode->RespawnDueContenders(Permit,Error)
+                        && SyncParkedContenders(Permit,Error);
+                }
                 // The test field: its dummies' respawns, then its monster dummies' initial batches and refreshes.
                 if (Mode->IsVFXTestMode())
                 {
@@ -218,7 +226,7 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
                 if (!Mode->Growth) { Error=TEXT("Transactions require the growth domain of this match."); return false; }
                 // #198: commands committed at a build deadline settle before the lock of the same boundary.
                 // The final pays only its spray rewards (and retries their owed points).
-                return (Mode->IsVFXTestMode()
+                return (Mode->IsDirectFieldMode()
                         || (Mode->IsShowdown() ? Mode->SettleMintRewards(Permit,Error) && Mode->RetryFieldRewards(Permit,Error)
                             : Mode->ClaimAirdrop(Permit,Error) && Mode->ClaimRainDrop(Permit,Error) && Mode->ClaimRecoveryOrbs(Permit,Error)
                                 && Mode->ClaimFieldPacing(Permit,Error)

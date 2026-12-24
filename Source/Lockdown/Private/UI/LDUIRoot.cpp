@@ -1092,6 +1092,48 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
         }
         UHorizontalBoxSlot* PracticeSlot=Bar->AddChildToHorizontalBox(PracticeSwitch);PracticeSlot->SetVerticalAlignment(VAlign_Center);PracticeSlot->SetPadding(FMargin(36,0,0,0));
         PracticeRow=PracticeSwitch;
+        // 淫人王 (plan v2): the Host's ruleset switch; on, the room's start enters the brawl arena instead of a match.
+        BrawlSwitch=MakeButton(FString(),TEXT("BrawlMode"),[this]()
+        {
+            auto* Owner=Cast<ALDPlayerController>(GetOwningPlayer());
+            const auto* State=GetWorld()->GetGameState<ALDGameState>();
+            if(Owner&&State){Owner->SetBrawlMode(State->DemoLobby.Ruleset!=ELDRuleset::Brawl);}
+        },16);
+        LDWidgets::SetLook(BrawlSwitch,LDUIPaint::EButton::Ghost);
+        {
+            FButtonStyle Style=BrawlSwitch->GetStyle();
+            Style.Normal=FSlateNoResource();Style.Hovered=FSlateNoResource();Style.Pressed=FSlateNoResource();Style.Disabled=FSlateNoResource();
+            Style.NormalPadding=Style.PressedPadding=FMargin(0);BrawlSwitch->SetStyle(Style);
+            if(UWidget* Unused=BrawlSwitch->GetContent()){Unused->RemoveFromParent();}
+            auto* Switch=WidgetTree->ConstructWidget<UHorizontalBox>();
+            Switch->AddChildToHorizontalBox(DesignText(TEXT("淫人王"),24.f,LDBroadcast::Grey,LDUIFonts::ERole::Strong))->SetVerticalAlignment(VAlign_Center);
+            BrawlState=DesignText(FString(),24.f,LDBroadcast::Grey,LDUIFonts::ERole::Strong);
+            Switch->AddChildToHorizontalBox(BrawlState)->SetPadding(FMargin(10,0,0,0));
+            TWeakObjectPtr<ULDCommandButton> Weak(BrawlSwitch);
+            auto* Track=WidgetTree->ConstructWidget<USizeBox>();Track->SetWidthOverride(64.f);Track->SetHeightOverride(34.f);
+            TSharedRef<LDTween::FTrack> Turn=MakeShared<LDTween::FTrack>();
+            Track->SetContent(PaintLayer(WidgetTree,[Weak,Turn](const LDUIPaint::FContext& Paint)
+            {
+                const ULDCommandButton* Button=Weak.Get();
+                const bool bOn=Button&&Button->Tint.A>0.f;
+                const bool bHot=Button&&Button->IsHovered()&&Button->GetIsEnabled();
+                const FBox2D Box=BoxOf(Paint);
+                // The knob slides over and the orange fills in behind it.
+                const double Now=FPlatformTime::Seconds();
+                Turn->Retarget(bOn?1.f:0.f,Now,.14,LDTween::ECurve::EaseOut);
+                const float K=Turn->Value(Now,.14,LDTween::ECurve::EaseOut);
+                LDBroadcastPaint::Block(Paint,Paint.Layer,Box,LDBroadcast::Raised);
+                const float Knob=float(Box.GetSize().Y)-10.f;
+                const FVector2D At(FMath::Lerp(Box.Min.X+5.,Box.Max.X-5.-Knob,double(K)),Box.Min.Y+5.);
+                if(K>0.f){LDBroadcastPaint::Block(Paint,Paint.Layer,FBox2D(Box.Min,FVector2D(FMath::Lerp(Box.Min.X,Box.Max.X,double(K)),Box.Max.Y)),LDBroadcast::Orange);}
+                LDBroadcastPaint::Block(Paint,Paint.Layer+1,FBox2D(At,At+FVector2D(Knob,Knob)),FMath::Lerp(LDBroadcast::Grey,LDBroadcast::Ink,K));
+                if(bHot){LDBroadcastPaint::Frame(Paint,Paint.Layer+2,Box,LDBroadcast::White);}
+            }));
+            UHorizontalBoxSlot* TrackSlot=Switch->AddChildToHorizontalBox(Track);TrackSlot->SetVerticalAlignment(VAlign_Center);TrackSlot->SetPadding(FMargin(14,0,0,0));
+            BrawlSwitch->SetContent(Switch);
+        }
+        UHorizontalBoxSlot* BrawlSlot=Bar->AddChildToHorizontalBox(BrawlSwitch);BrawlSlot->SetVerticalAlignment(VAlign_Center);BrawlSlot->SetPadding(FMargin(36,0,0,0));
+        BrawlRow=BrawlSwitch;
         // The ready count and what still blocks the start.
         {
             auto* Meter=WidgetTree->ConstructWidget<UVerticalBox>();
@@ -1826,7 +1868,7 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
         }
     }
     // AI opponents: the Host's counters, a guest's figure; the test field takes real players only, so the row goes away.
-    if(AIRow){AIRow->SetVisibility(bCurrent&&!Lobby.PracticeSelected?(bHost?ESlateVisibility::Visible:ESlateVisibility::HitTestInvisible):ESlateVisibility::Collapsed);}
+    if(AIRow){AIRow->SetVisibility(bCurrent&&!Lobby.PracticeSelected&&Lobby.Ruleset!=ELDRuleset::Brawl?(bHost?ESlateVisibility::Visible:ESlateVisibility::HitTestInvisible):ESlateVisibility::Collapsed);}
     // The stepper's cells (button → face → cell) show for the Host only.
     for(ULDCommandButton* Step:{AIFewerButton.Get(),AIMoreButton.Get()})
     {
@@ -1843,6 +1885,18 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
     LDWidgets::SetTip(PracticeSwitch,PracticeWhy);
     PracticeSwitch->Tint=Lobby.PracticeSelected?LDBroadcast::Orange:FLinearColor::Transparent;
     SetLine(PracticeState,Lobby.PracticeSelected?TEXT("开"):TEXT("关"));
+    // 淫人王: the Host's switch; a guest sees the row only while it is on.
+    const bool bBrawlOn=Lobby.Ruleset==ELDRuleset::Brawl;
+    if(BrawlRow){BrawlRow->SetVisibility(bCurrent&&(bHost||bBrawlOn)?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);}
+    const bool bBrawlFits=bBrawlOn||Lobby.Members.Num()-Lobby.AICount<=LDBrawlRoom::MaxHumans;
+    if(BrawlSwitch)
+    {
+        BrawlSwitch->SetIsEnabled(bHost&&bBrawlFits);
+        LDWidgets::SetTip(BrawlSwitch,!bHost?FString(TEXT("只有房主能切换"))
+            :!bBrawlFits?FString::Printf(TEXT("真人超过 %d 个，开不了淫人王"),LDBrawlRoom::MaxHumans):FString(TEXT("一对一循环赛，对手补满六人")));
+        BrawlSwitch->Tint=bBrawlOn?LDBroadcast::Orange:FLinearColor::Transparent;
+        SetLine(BrawlState,bBrawlOn?TEXT("开"):TEXT("关"));
+    }
     // The one main action: the Host's 开始对局 (orange once the room can start, grey otherwise) or a guest's 准备 (orange) /
     // 取消准备 (white, the taken choice that can be undone). The other button's place collapses.
     const bool bCanStart=bHost&&bCurrent&&Lobby.CanStart;
@@ -1850,7 +1904,7 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
     if(UWidget* StartBox=PlaceOf(StartMatchButton)){StartBox->SetVisibility(bHost?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);}
     StartMatchButton->SetIsEnabled(bCanStart);
     if(!bCanStart){CanStartAt=-1.;}else if(CanStartAt<0.){CanStartAt=Now;}
-    if(auto* Caption=Cast<UTextBlock>(StartMatchButton->GetContent())){SetLine(Caption,Lobby.PracticeSelected?TEXT("进入测试场"):TEXT("开始对局"));}
+    if(auto* Caption=Cast<UTextBlock>(StartMatchButton->GetContent())){SetLine(Caption,Lobby.PracticeSelected?TEXT("进入测试场"):Lobby.Ruleset==ELDRuleset::Brawl?TEXT("进入擂台"):TEXT("开始对局"));}
     const LDUIPaint::EButton StartLook=bCanStart?LDUIPaint::EButton::Primary:LDUIPaint::EButton::Normal;
     if(StartMatchButton->Look!=StartLook){LDWidgets::SetLook(StartMatchButton,StartLook);}
     if(UWidget* ReadyBox=PlaceOf(ReadyButton)){ReadyBox->SetVisibility(!bHost?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);}

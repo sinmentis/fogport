@@ -188,7 +188,7 @@ ELDCommitReject ALDGameMode::PublishCaptureEligibility(const FLDGameplayWritePer
         Kind = ELDCaptureEventKind::Joined;
         // The normal match joins after R0; a test field starts immediately with the first life.
         PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && (MatchPhase == ELDMatchPhase::Rest
-            || (IsVFXTestMode() && MatchPhase == ELDMatchPhase::Starting));
+            || (IsDirectFieldMode() && MatchPhase == ELDMatchPhase::Starting));
         break;
     case ELDCaptureEligibilityChange::Respawned:
         Kind = ELDCaptureEventKind::Respawned;
@@ -588,6 +588,8 @@ bool ALDGameMode::ExecuteClosePhase(const FLDGameplayWritePermit& Permit, FStrin
         Error = TEXT("Close requires the current Close permit.");
         return false;
     }
+    // 淫人王 plan v2: the brawl has no turf; its champion closes the match (ALDBrawlGameMode::CloseModeIfDue).
+    if (IsBrawlMode()) { return CloseModeIfDue(Permit, Error); }
     if (!PendingCapture) { return CloseShowdownIfDue(Permit, Error); }
     const FLDTurfWin Proposal = PendingCapture.GetValue();
     const int64 AtMs = Permit.GetBoundary().AtMs;

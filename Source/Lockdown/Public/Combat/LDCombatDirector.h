@@ -1867,6 +1867,9 @@ public:
     // A rest life, or a camp member training in a mid rest, joins the shared rest group (bRest) or returns to the field
     // group. RespawnsAndWorld permit.
     bool SetRestIsolation(const FLDCombatBodyRef& Body, bool bRest, const FLDGameplayWritePermit& Permit, FString& Error);
+    // 淫人王 plan v2: a brawl ring's own group (never the rest group); bodies of different rings neither reach nor see each
+    // other (IsOutOfGroup, IsHiddenFrom). An invalid group joins the open field.
+    bool SetIsolationGroup(const FLDCombatBodyRef& Body, const FGuid& Group, const FLDGameplayWritePermit& Permit, FString& Error);
     // #406 rest training: nobody in the rest group drops below this HP (1 HP), so a rest has no death and no reward.
     static constexpr int64 RestHPFloorP2=100;
     // Freezes or thaws a world body (camp member, Boss) for a rest; its HP stays as it is. RespawnsAndWorld permit.

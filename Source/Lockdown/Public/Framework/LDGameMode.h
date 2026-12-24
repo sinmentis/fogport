@@ -76,6 +76,12 @@ class LOCKDOWN_API ALDGameMode : public AGameModeBase, public ILDLifeAuthority
 public:
     ALDGameMode();
     virtual bool IsVFXTestMode() const { return false; }
+    // 淫人王 plan v2: the ruleset this match plays (LDRuleset.h). The classic match is Classic.
+    virtual ELDRuleset GetRuleset() const { return ELDRuleset::Classic; }
+    // A match that starts straight on its field, with no timeline rests, pacing, airdrops or world camps: the practice field
+    // and the brawl arena, each of which adds its own flow. Exactly IsVFXTestMode() before the brawl existed.
+    bool IsDirectFieldMode() const { return GetRuleset() != ELDRuleset::Classic; }
+    bool IsBrawlMode() const { return GetRuleset() == ELDRuleset::Brawl; }
     // The opponent AI names of Slots against the humans in this room (LDMatchLifecycle::ResolveOpponentAINames).
     TArray<FString> OpponentAINames(TConstArrayView<FGuid> Slots) const;
     virtual void InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage) override;
@@ -402,6 +408,7 @@ public:
 #endif
 private:
     friend class ALDVFXTestGameMode;
+    friend class ALDBrawlGameMode;
 #if WITH_DEV_AUTOMATION_TESTS
     bool bDevShowdownEntryPending = false;
     bool bRuntimeDevTest = false;
@@ -576,7 +583,31 @@ friend struct FLDChaseAccess;
     void ReturnForRematch(FGuid Result);
     bool AdmitRoomMember(ALDPlayerController* Controller, FString& Reason, bool bFromRoomTravel = false);
     bool BeginPracticeTravel(bool bEntering, FString& Detail);
-    bool bPracticeRoomSelected = false;
+    // 淫人王 plan v2: the room's selected ruleset for its next start (Classic by default). The selection travels with the
+    // room (?LDRoomRuleset= on the return travel) so a room that played the brawl comes back with it selected.
+    ELDRuleset RoomRuleset = ELDRuleset::Classic;
+    bool IsPracticeRoomSelected() const { return RoomRuleset == ELDRuleset::Practice; }
+    bool IsBrawlRoomSelected() const { return RoomRuleset == ELDRuleset::Brawl; }
+    // Leaves a match world for the room (L_Demo) or, from the room, enters the brawl arena; seamless, every member along.
+    bool BeginRoomTravel(ELDRuleset Target, FString& Detail);
+public:
+    // Back to the room after the results page (the return button or the rematch vote): the classic room retires the match
+    // in place; a match played on its own map (the brawl arena) travels the room back to L_Demo.
+    virtual bool ReturnToRoom(FString& Error);
+    // 淫人王 plan v2 hooks, read by the shared authority on the brawl arena only (classic: nothing happens).
+    // RespawnsAndWorld: the mode's own world step (ALDBrawlGameMode: rounds, balls, resets).
+    virtual bool AdvanceModeWorld(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // Close: the mode's own result (ALDBrawlGameMode: the champion once the placement round is played).
+    virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // DeathsAndRewards: a contender death the mode scores (after EndContenderLife committed it).
+    virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) {}
+    // The authority instant the mode needs a boundary at (MAX_int64: none).
+    virtual int64 NextModeDueMs() const { return MAX_int64; }
+    // Where a body the shared flow would draw a spawn for stands instead (false: the shared draw).
+    virtual bool ModeSpawnPoint(const FGuid& Contender, FVector& OutFootCm, FName& OutSurface, FRotator& OutRotation) const { return false; }
+    // The combat isolation group of a contender between lives (false: the shared rule, the rest room or none).
+    virtual bool ModeIsolationGroup(const FGuid& Contender, FGuid& OutGroup) const { return false; }
+private:
     bool bRoomTravelPending = false;
     TMap<TWeakObjectPtr<ALDPlayerController>,FTimerHandle> PendingReconnects;
     bool AdvanceRoster(FString& Reason, bool bClearReady = true);

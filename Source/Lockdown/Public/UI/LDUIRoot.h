@@ -325,6 +325,8 @@ private:
     UPROPERTY() TObjectPtr<UTextBlock> LobbyMeterLabel;
     UPROPERTY() TObjectPtr<UWidget> AIRow;
     UPROPERTY() TObjectPtr<UWidget> PracticeRow;
+    UPROPERTY() TObjectPtr<UWidget> BrawlRow;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlState;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;
     // The line-up's places (RebuildRoster changes only the ones that changed) and the two 「+ AI」 places, right and left.
     TArray<FLDLobbyPlace> LobbySeats;
@@ -358,6 +360,7 @@ private:
     UPROPERTY() TObjectPtr<ULDCommandButton> ReadyButton;
     UPROPERTY() TObjectPtr<ULDCommandButton> StartMatchButton;
     UPROPERTY() TObjectPtr<ULDCommandButton> PracticeSwitch;
+    UPROPERTY() TObjectPtr<ULDCommandButton> BrawlSwitch;
     UPROPERTY() TObjectPtr<UTextBlock> LobbyBlocker;
     UPROPERTY() TObjectPtr<UTextBlock> LobbyFeedback;
     UPROPERTY() TObjectPtr<USizeBox> MenuPage;

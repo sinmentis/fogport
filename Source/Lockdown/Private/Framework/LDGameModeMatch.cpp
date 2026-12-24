@@ -106,14 +106,14 @@ bool ALDGameMode::StartDemoMatch(ELDSessionReject& Reject, FString& Detail)
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDStart_SpawnAndRest);
         if (!ExecuteAuthorityPhase(*Combat, ELDCommitPhase::RespawnsAndWorld,
-            [&](const FLDGameplayWritePermit& Permit) { return SpawnInitialContenders(Permit, Error) && (IsVFXTestMode() || EnterRestWorld(Permit, Error)); }, Error))
+            [&](const FLDGameplayWritePermit& Permit) { return SpawnInitialContenders(Permit, Error) && (IsDirectFieldMode() || EnterRestWorld(Permit, Error)); }, Error))
         {
             return Abort(ELDSessionReject::SpawnBlocked);
         }
     }
     for (const FGuid& Id : RosterOrder)
     {
-        if (!IsVFXTestMode() && IsMemberPresent(Id) && !RestLives.Contains(Id))
+        if (!IsDirectFieldMode() && IsMemberPresent(Id) && !RestLives.Contains(Id))
         {
             Error = TEXT("A spawned contender has no rest life; the life provider is not wired.");
             return Abort(ELDSessionReject::MissingDemoDefinition);
@@ -121,7 +121,7 @@ bool ALDGameMode::StartDemoMatch(ELDSessionReject& Reject, FString& Detail)
     }
     // #198: everyone stands in the shared room of the opening rest R0 (build, training, NPC, sign-up); the world is
     // frozen until R0 returns to the field.
-    MatchPhase = IsVFXTestMode() ? ELDMatchPhase::Development : ELDMatchPhase::Rest;
+    MatchPhase = IsDirectFieldMode() ? ELDMatchPhase::Development : ELDMatchPhase::Rest;
     ++TimelineRevision;
     bPublicMatchDirty = true;
     bKillFeedDirty = true;

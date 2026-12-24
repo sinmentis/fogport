@@ -1,5 +1,7 @@
 #include "Framework/LDDemoEntry.h"
 #include "Framework/LDVFXTestGameMode.h"
+#include "Framework/LDBrawlGameMode.h"
+#include "Development/LDDemoRuleset.h"
 #include "Core/LDLog.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "Development/LDDemoContentText.h"
@@ -132,8 +134,12 @@ bool LDDemoEntry::ReusesApprovedContent(bool bEditorProcess, const FLDDemoConten
 
 UClass* LDDemoEntry::ExpectedGameMode(const UWorld* World)
 {
-    return World && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == VFXTestMap
-        ? ALDVFXTestGameMode::StaticClass() : ALDGameMode::StaticClass();
+    switch (LDRuleset::OfWorld(World))
+    {
+    case ELDRuleset::Practice: return ALDVFXTestGameMode::StaticClass();
+    case ELDRuleset::Brawl: return ALDBrawlGameMode::StaticClass();
+    default: return ALDGameMode::StaticClass();
+    }
 }
 
 bool LDDemoEntry::IsWorldMap(const UWorld* World)
@@ -149,7 +155,7 @@ bool LDDemoEntry::IsWorldMap(const UWorld* World)
         Asked = World;
         AskedPackage = Package;
         const FString Name = UWorld::RemovePIEPrefix(Package.ToString());
-        bAnswer = Name == WorldMap || Name == VFXTestMap;
+        bAnswer = Name == WorldMap || Name == VFXTestMap || Name == BrawlMap;
     }
     return bAnswer;
 }
@@ -166,7 +172,8 @@ bool LDDemoEntry::ValidateSelection(const FString& PackageName, const FString& O
         }
     }
     const FString CanonicalPackage = UWorld::RemovePIEPrefix(PackageName);
-    if (CanonicalPackage != FrontendMap && CanonicalPackage != WorldMap && CanonicalPackage != VFXTestMap)
+    if (CanonicalPackage != FrontendMap && CanonicalPackage != WorldMap && CanonicalPackage != VFXTestMap
+        && CanonicalPackage != BrawlMap)
     {
         Error = TEXT("不支持的地图。请从主菜单创建房间，再选择普通对局或特效测试。");
         return false;
@@ -219,7 +226,32 @@ bool LDDemoEntry::RefreshDevContent(FString& Error)
 }
 #endif
 
+namespace
+{
+uint8 GActiveRuleset = uint8(ELDRuleset::Classic);
+}
+
+void LDDemoEntry::SetActiveRuleset(uint8 Ruleset)
+{
+    GActiveRuleset = LDRuleset::IsKnown(Ruleset) ? Ruleset : uint8(ELDRuleset::Classic);
+}
+
+uint8 LDDemoEntry::GetActiveRuleset()
+{
+    return GActiveRuleset;
+}
+
 bool LDDemoEntry::LoadRuntimeContent(TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error)
+{
+    if (GActiveRuleset == uint8(ELDRuleset::Brawl))
+    {
+        TSharedPtr<const FLDDemoContentSnapshot> Classic;
+        return LoadClassicContent(Classic, Error) && LDDemoRuleset::Load(ELDRuleset::Brawl, Classic, Out, Error);
+    }
+    return LoadClassicContent(Out, Error);
+}
+
+bool LDDemoEntry::LoadClassicContent(TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error)
 {
 #if WITH_DEV_AUTOMATION_TESTS
     if (IsDevContentReload())

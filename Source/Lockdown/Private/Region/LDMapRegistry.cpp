@@ -7,6 +7,7 @@
 #include "Art/LDStaticScene.h"
 #include "Framework/LDDemoEntry.h"
 #include "Framework/LDVFXTestGameMode.h"
+#include "Framework/LDBrawlGameMode.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "Character/LDCharacter.h"
 #include "Components/CapsuleComponent.h"
@@ -376,13 +377,18 @@ bool ULDMapRegistry::Rebuild(FString& Error)
         Error = TEXT("Map registry is available only for the Demo world or editor asset validation.");
         return false;
     }
-    const bool bTestField = UWorld::RemovePIEPrefix(GetWorld()->GetOutermost()->GetName()) == LDDemoEntry::VFXTestMap;
+    // Scene-layout maps (the practice field and the brawl arena): all spatial data comes from the level itself, anchored on
+    // its authored player starts; the approved movement and vision parameters stay those of the Demo world.
+    const ELDRuleset MapRuleset = LDRuleset::OfWorld(GetWorld());
+    const bool bTestField = MapRuleset != ELDRuleset::Classic;
+    const bool bBrawlField = MapRuleset == ELDRuleset::Brawl;
     LDSceneTags::ApplyRuntimePolicy(*GetWorld());
     int32 AnchorCount = 0;
     ULDMapDefinition* CandidateDefinition = nullptr;
     TArray<UPrimitiveComponent*> AllSupport;
     TArray<APlayerStart*> Starts;
-    if (bTestField && !ALDVFXTestGameMode::CollectStarts(GetWorld(), Starts, Error)) { return false; }
+    if (bTestField && !(bBrawlField ? ALDBrawlGameMode::CollectSeats(GetWorld(), Starts, Error)
+        : ALDVFXTestGameMode::CollectStarts(GetWorld(), Starts, Error))) { return false; }
     for (TActorIterator<AActor> It(GetWorld()); It; ++It)
     {
         if (const auto* Anchor = Cast<ALDMapAnchor>(*It)) { ++AnchorCount; CandidateDefinition = Anchor->Definition; }
@@ -418,7 +424,7 @@ bool ULDMapRegistry::Rebuild(FString& Error)
     {
         // Retain approved movement and vision parameters; all spatial data comes from this level.
         *Current = *CandidateGeometry;
-        Current->MapId = LDDemoEntry::VFXTestWorldId;
+        Current->MapId = bBrawlField ? LDDemoEntry::BrawlWorldId : LDDemoEntry::VFXTestWorldId;
         Current->bSceneLayout = true;
         Current->Plateaus.Reset();
         Current->Ramps.Reset();
@@ -469,7 +475,7 @@ bool ULDMapRegistry::Rebuild(FString& Error)
             Anchor.SurfaceId = Surface.Id;
             Anchor.PositionCm = Point(Hit.ImpactPoint);
             // The field life ledger uses a registered circle to account for damage and deaths. It never opens here.
-            if (Start->PlayerStartTag == TEXT("VFXPlayer"))
+            if (Start->PlayerStartTag == (bBrawlField ? ALDBrawlGameMode::FirstSeatTag() : FName(TEXT("VFXPlayer"))))
             {
                 FLDDemoWorldAnchor CaptureAnchor = Anchor;
                 CaptureAnchor.Id = CandidateContent->Get().World.CaptureId;

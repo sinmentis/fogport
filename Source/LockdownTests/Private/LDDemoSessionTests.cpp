@@ -795,10 +795,10 @@ bool FLDPartySessionTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("The public room names the bench, not its bodies"), Mode->ReadLobby().Bench.Num(), 4);
     Mode->Bench.Remove(Late[2]);
     Mode->Bench.Remove(Late[3]);
-    Mode->bPracticeRoomSelected = true;
+    Mode->RoomRuleset = ELDRuleset::Practice;
     TestTrue(TEXT("A practice room never takes a bench"),
         !Mode->AdmitRoomMember(Late[4], Error) && LDDemoEntry::DescribeJoinRefusal(Error, Shown) && Shown.Contains(TEXT("（MatchAlreadyStarted）")));
-    Mode->bPracticeRoomSelected = false;
+    Mode->RoomRuleset = ELDRuleset::Classic;
 
     // The results page: half of the present humans light the server's automatic return; 等我十秒 extends it once.
     if (!LDTestApprovedFixture::Read(*this, Mode->DemoContent)) { return false; }

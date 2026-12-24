@@ -2228,7 +2228,7 @@ FLDPrepareGrowthResult ALDDevelopmentDirector::DevPrepareReset(const FGuid& Cont
     Prepared.OldLevel = Record->Build.Level;
     // The BeginMatch state with every revision still rising; Apply draws the opening card offer.
     Prepared.NewBuild = LDProgression::StartBuild(Content->Get(),
-        ALDVFXTestGameMode::IsTestWorld(GetWorld()) ? Content->Get().Progression.ActiveSlots : 1);
+        LDRuleset::OfWorld(GetWorld()) != ELDRuleset::Classic ? Content->Get().Progression.ActiveSlots : 1);
     Prepared.NewBuild.Revision = Record->Build.Revision + 1;
     Prepared.NewProgression = FLDProgressionState();
     Prepared.NewProgression.Revision = Record->Progression.Revision + 1;

@@ -1818,7 +1818,7 @@ bool ALDVisionDirector::BeginMatch(const FLDMatchContext& InMatch, FString& Erro
         nullptr, true)) { return false; }
     int64 CampMembers = 0;
     FLDCampRoster CampRoster;
-    if (!LDCamp::BuildMatchRoster(Loaded->Get(), *Registry->GetGeometry(), Core->IsVFXTestMode(), CampRoster, Error)) { return false; }
+    if (!LDCamp::BuildMatchRoster(Loaded->Get(), *Registry->GetGeometry(), Core->IsDirectFieldMode(), CampRoster, Error)) { return false; }
     for (int32 Camp = 0; Camp < CampRoster.Camps.Num(); ++Camp) { CampMembers += CampRoster.SlotCount(Camp); }
     // The roaming dealer is independent of the authored camp roster.
     ++CampMembers;

@@ -1,0 +1,16 @@
+{
+  "digest": "05b149ad12bef2cef53ec023115e4bd3d83a846d1636c5c9adf5211076709c91",
+  "tables": [
+    "parameters",
+    "formulas",
+    "policies",
+    "character",
+    "abilities",
+    "stats",
+    "cards",
+    "recipes",
+    "progression"
+  ],
+  "reason": "initial pin: classic content at main 98418ce7d (UE 5.9 move)",
+  "pinned": "2026-12-24"
+}

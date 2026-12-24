@@ -54,6 +54,7 @@ public:
     void SetDemoReady(bool Ready);
     void SetDemoAICount(uint8 Count);
     void SetPracticeMode(bool bEnabled);
+    void SetBrawlMode(bool bEnabled);
     void ReturnFromPractice();
     void StartDemoMatch();
     // Host only: end the running match without a winner / take the room back to a new Lobby.

@@ -556,7 +556,7 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
     if (bRestLife) { PendingPhasePlacement.Add(Fact.Key.Victim.EntityId); }
     // Spec §10.4: a field death chooses its next spot among the drawn candidates on the death screen.
     // App Spec §2.2: a final death chooses among the route respawns the same way.
-    if (!TestMode && !bRestLife && RespawnAt > 0) { OpenSpawnChoice(Id, Life->Life, Fact.OccurredAtMs, RespawnAt); }
+    if (!TestMode && !IsBrawlMode() && !bRestLife && RespawnAt > 0) { OpenSpawnChoice(Id, Life->Life, Fact.OccurredAtMs, RespawnAt); }
     // Spec §10.4: a trending contender's death pays its killer and assisters the bounty (latched before LeaderDied clears LeaderNotice).
     if (bTrendingDeath)
     {
@@ -587,6 +587,8 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
     // A rest life stands up again at once and has no death banner, so it gets no recap.
     if (!bRestLife) { SendDeathRecap(Fact); }
     NotifyLife(Fact.VictimBody, ELDLifeChange::Died, Life->Revision, Fact.OccurredAtMs);
+    // 淫人王 plan v2: the brawl scores the KO (and takes the dead life into its own reset).
+    if (IsBrawlMode() && !bRestLife) { NoteModeDeath(Fact, Died.KillCause == ELDKillCause::Contender ? Died.CreditContender : FGuid()); }
     // Killer (credit owner), fatal source and assisters are appended after the original fields (docs/DEVELOPMENT.md).
     FString Assisters;
     for (const FGuid& Assister : Fact.Assisters) { Assisters += (Assisters.IsEmpty() ? TEXT("") : TEXT(",")) + LDLog::Id(Assister); }
@@ -744,6 +746,11 @@ bool ALDGameMode::PlaceContenderBody(const FGuid& Contender, uint32 ProposedLife
     Out.Life = ProposedLife;
     Out.Controller = Controller;
     FRotator SpawnRotation = FRotator::ZeroRotator;
+    // 淫人王 plan v2: a body the shared flow would draw a spawn for stands where the brawl puts it (its ring's entry point).
+    FLDPlacementTarget ModeTarget;
+    ModeTarget.Kind = FLDPlacementTarget::EKind::Exact;
+    const FLDPlacementTarget& Where = Target.Kind == FLDPlacementTarget::EKind::Draw
+        && ModeSpawnPoint(Contender, ModeTarget.FootCm, ModeTarget.Surface, SpawnRotation) ? ModeTarget : Target;
     if (const auto* TestMode = Cast<ALDVFXTestGameMode>(this))
     {
         const APlayerStart* Start = TestMode->SpawnFor(Contender);
@@ -760,17 +767,17 @@ bool ALDGameMode::PlaceContenderBody(const FGuid& Contender, uint32 ProposedLife
         if (!bReserved && !Registry->ReserveSpawnAt(Request, Site->Position, Site->Surface, Capsule, Permit, Out.Reservation, Error))
         { return false; }
     }
-    else if (Target.Kind == FLDPlacementTarget::EKind::Exact)
+    else if (Where.Kind == FLDPlacementTarget::EKind::Exact)
     {
-        if (!Registry->ReserveSpawnAt(Request, Target.FootCm, Target.Surface, Capsule, Permit, Out.Reservation, Error))
+        if (!Registry->ReserveSpawnAt(Request, Where.FootCm, Where.Surface, Capsule, Permit, Out.Reservation, Error))
         {
             return false;
         }
     }
     else
     {
-        const bool bSelected = Target.Kind == FLDPlacementTarget::EKind::Anchor
-            ? Registry->SelectSpawnAnchor(Request, Target.Anchor, Permit, Selection, Error)
+        const bool bSelected = Where.Kind == FLDPlacementTarget::EKind::Anchor
+            ? Registry->SelectSpawnAnchor(Request, Where.Anchor, Permit, Selection, Error)
             : Registry->DrawSpawnAnchor(Request, SpawnRandom, Permit, Selection, Error);
         if (!bSelected || !Registry->ReserveSpawnPlacement(Selection, Capsule, Permit, Out.Reservation, Error))
         {
@@ -970,7 +977,7 @@ bool ALDGameMode::SpawnInitialContenders(const FLDGameplayWritePermit& Permit, F
     }
     // The match opens with the rest R0 on the city map: every first life stands at a planned, spread field spawn.
     TMap<FGuid, FLDLegalGround> Spots;
-    if (!IsVFXTestMode() && !PlanStandSpots(0, Order, Spots, Error)) { return false; }
+    if (!IsDirectFieldMode() && !PlanStandSpots(0, Order, Spots, Error)) { return false; }
     for (const auto& Id : Order)
     {
         auto& Entry = Prepared.Emplace_GetRef();
@@ -1023,7 +1030,7 @@ bool ALDGameMode::SpawnInitialContenders(const FLDGameplayWritePermit& Permit, F
         const FLDLifeRecord& Life = Lives.FindChecked(Entry.Placed.Contender);
         const FLDCombatBodyRef Body = Life.Body;
         const uint64 Revision = Life.Revision;
-        if (IsVFXTestMode())
+        if (IsDirectFieldMode())
         {
             FLDCaptureEligibilityEvent Joined;
             Joined.Body = Body;
@@ -1038,7 +1045,7 @@ bool ALDGameMode::SpawnInitialContenders(const FLDGameplayWritePermit& Permit, F
         {
             RestLives.Add(Entry.Placed.Contender);
         }
-        if (!IsVFXTestMode() && !Combat->SetRestIsolation(Body, true, Permit, Error))
+        if (!IsDirectFieldMode() && !Combat->SetRestIsolation(Body, true, Permit, Error))
         {
             FaultAuthority(Error);
             return false;
@@ -1054,7 +1061,7 @@ bool ALDGameMode::SpawnInitialContenders(const FLDGameplayWritePermit& Permit, F
     }
     if (!Camps->SpawnInitialCamps(Permit, Error)) { return false; }
     // At a direct field start these Joined facts precede the first Motion boundary.
-    if (IsVFXTestMode()) { return CaptureReducer.CloseBoundary(AuthorityNowMs, Error); }
+    if (IsDirectFieldMode()) { return CaptureReducer.CloseBoundary(AuthorityNowMs, Error); }
     Error.Reset();
     return true;
 }

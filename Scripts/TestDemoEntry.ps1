@@ -36,7 +36,7 @@ foreach ($entry in @(
     }
 }
 $maps = @(Get-LDDemoMaps)
-Assert-Case ($maps.Count -eq 3 -and $maps[0] -eq '/Game/Lockdown/Generated/Maps/L_Frontend' -and $maps[1] -eq '/Game/Lockdown/Generated/Maps/L_Demo' -and $maps[2] -eq '/Game/测试关卡') 'Frontend, Demo and VFX practice maps are selected'
+Assert-Case ($maps.Count -eq 4 -and $maps[0] -eq '/Game/Lockdown/Generated/Maps/L_Frontend' -and $maps[1] -eq '/Game/Lockdown/Generated/Maps/L_Demo' -and $maps[2] -eq '/Game/测试关卡' -and $maps[3] -eq '/Game/Lockdown/Brawl/Maps/L_BrawlArena') 'Frontend, Demo, VFX practice and brawl arena maps are selected'
 
 $fixture = Join-Path $output 'PackageFixture'
 $packageRoot = Join-Path $fixture 'Archive\Windows'

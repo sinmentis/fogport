@@ -1,0 +1,84 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Development/LDDemoRuleset.h"
+
+// 淫人王 plan v2: the brawl's six-round table, pure and deterministic (no world, no clock). Rounds 0..4 are the round robin
+// (every seed meets every other once, three duels a round); round 5 pairs the standings 1v2 (the championship), 3v4, 5v6.
+// A duel is won by the first to DuelWins knockouts (FinalWins in the championship, the standings leader entering with
+// FinalLeaderHead). Standings: wins, then the head-to-head among the tied, then net knockouts, then the remaining life summed
+// over every ball played, then seed order.
+struct LOCKDOWN_API FLDBrawlDuel
+{
+    // Seed indices (0..Seats-1) of side 0 and side 1; ring = the duel's index in its round.
+    int32 Side[2] = {INDEX_NONE, INDEX_NONE};
+    int32 KOs[2] = {0, 0};
+    int32 Target = 2;
+    int32 Balls = 0;
+    // INDEX_NONE until decided; then 0 or 1.
+    int32 Winner = INDEX_NONE;
+    bool IsDone() const { return Winner != INDEX_NONE; }
+    int32 SideOf(int32 Seed) const { return Side[0] == Seed ? 0 : Side[1] == Seed ? 1 : INDEX_NONE; }
+};
+
+struct LOCKDOWN_API FLDBrawlStanding
+{
+    int32 Seed = INDEX_NONE;
+    int32 Wins = 0;
+    int32 Played = 0;
+    int32 KOsFor = 0;
+    int32 KOsAgainst = 0;
+    // Sum over every ball of the remaining life ratio at its end, basis points.
+    int64 LifeBp = 0;
+    int32 NetKOs() const { return KOsFor - KOsAgainst; }
+};
+
+class LOCKDOWN_API FLDBrawlTournament
+{
+public:
+    static constexpr int32 MaxSeats = 6;
+
+    bool Begin(const FLDBrawlRules& InRules, FString& Error);
+    const FLDBrawlRules& GetRules() const { return Rules; }
+    int32 Seats() const { return Rules.Seats; }
+    // The round being played or about to be (0-based); Rounds() when the tournament is over.
+    int32 Round() const { return CurrentRound; }
+    bool IsOver() const { return CurrentRound >= Rules.Rounds(); }
+    bool IsPlacementRound() const { return CurrentRound == Rules.RobinRounds(); }
+
+    // Pairs the current round (round robin by the circle method, or the placement round by the standings). Call once per
+    // round before any ball.
+    bool PairRound(FString& Error);
+    const TArray<FLDBrawlDuel>& Duels() const { return RoundDuels; }
+    // The duel (ring) a seed plays this round; INDEX_NONE before PairRound or after the tournament.
+    int32 DuelOf(int32 Seed) const;
+
+    // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out, or INDEX_NONE for a ball replayed without a score.
+    // LifeBp[i] is side i's remaining life ratio at the end. Returns whether the duel is now decided.
+    bool ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error);
+    bool IsRoundDone() const;
+    // Closes a fully decided round into the standings and the head-to-head, and advances the round.
+    bool CloseRound(FString& Error);
+
+    // Ranking now (seed indices, best first).
+    TArray<int32> Ranking() const;
+    // Final places after the placement round: duel k's winner is place 2k, its loser 2k + 1. Empty before.
+    TArray<int32> FinalPlaces() const;
+    const FLDBrawlStanding& StandingOf(int32 Seed) const { return Table[Seed]; }
+    // Seed A beat seed B in their round-robin duel.
+    bool Beat(int32 A, int32 B) const { return HeadToHead.Contains(TPair<int32, int32>(A, B)); }
+    // Whether seed lost its last decided duel (the loser's bigger offer in the next pick window).
+    bool LostLast(int32 Seed) const { return Table.IsValidIndex(Seed) && LastLost.Contains(Seed); }
+    // The round-robin pairing of a round (exposed for tests): Seats/2 pairs of seed indices.
+    static TArray<TPair<int32, int32>> RobinPairs(int32 Seats, int32 Round);
+
+private:
+    FLDBrawlRules Rules;
+    int32 CurrentRound = 0;
+    bool bPaired = false;
+    TArray<FLDBrawlDuel> RoundDuels;
+    TArray<FLDBrawlStanding> Table;
+    TSet<TPair<int32, int32>> HeadToHead;
+    TSet<int32> LastLost;
+    TArray<FLDBrawlDuel> PlacementDuels;
+};

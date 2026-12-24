@@ -24,6 +24,11 @@ void ALDPlayerController::SetPracticeMode(bool bEnabled)
     SendDemoSessionCommand(ELDSessionCommand::SetPracticeMode, bEnabled);
 }
 
+void ALDPlayerController::SetBrawlMode(bool bEnabled)
+{
+    SendDemoSessionCommand(ELDSessionCommand::SetBrawlMode, bEnabled);
+}
+
 void ALDPlayerController::ReturnFromPractice()
 {
     SendDemoSessionCommand(ELDSessionCommand::ReturnFromPractice);

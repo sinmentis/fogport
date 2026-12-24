@@ -11,13 +11,18 @@ namespace LDDemoEntry
     inline constexpr TCHAR WorldMap[] = TEXT("/Game/Lockdown/Generated/Maps/L_Demo");
     inline constexpr TCHAR VFXTestMap[] = TEXT("/Game/测试关卡");
     inline constexpr TCHAR VFXTestWorldId[] = TEXT("vfx_test");
+    // 淫人王 plan v2: the brawl arena map (three identical rings; its layout contract is ALDBrawlGameMode::CollectSeats).
+    inline constexpr TCHAR BrawlMap[] = TEXT("/Game/Lockdown/Brawl/L_Brawl");
+    inline constexpr TCHAR BrawlWorldId[] = TEXT("brawl");
     LOCKDOWN_API UClass* ExpectedGameMode(const UWorld* World);
     inline constexpr TCHAR WorldDefinition[] = TEXT("/Game/Lockdown/Generated/Data/DA_DemoWorld");
     // 50: P1-E FLDDamageLine::HealthLostP2 / ShieldBrokenP2 (owner death recap ledger) with the other Phase 1 wire structs.
     // 51: P3-E FLDResultRow::TurfReachedAtMs / StyleTitle and FLDResultView::Waves (the final-wave narrative strip).
     // 52: the practice field's turf and delivery ring (ALDPracticeRoomState::Course and their places), the sealed final respawns
     //     (FLDOwnerPacingView::SpawnSealedMask) and the seats' damage by skill slot (FLDSeatDamageView).
-    inline constexpr uint32 WireProtocol = 52;
+    // 53: 淫人王 plan v2: FLDLobbyView::Ruleset, ELDSessionCommand::SetBrawlMode and the public brawl board
+    //     (FLDPublicMatchView::Brawl).
+    inline constexpr uint32 WireProtocol = 53;
 
     // Whether World is the Demo match world (PIE prefix ignored). Game thread only: the answer of the last asked world is
     // kept, so per-step and per-frame callers do not build the package name again.
@@ -26,7 +31,15 @@ namespace LDDemoEntry
     LOCKDOWN_API bool ValidateSelection(const FString& PackageName, const FString& Options, FString& Error);
     LOCKDOWN_API bool VerifyRuntimeFiles(FString& Error, FString* CatalogDigest = nullptr);
     LOCKDOWN_API bool VerifyPayloadFiles(FString& Error, FString* CatalogDigest = nullptr);
+    // The content of the ruleset the current game world plays (LDRuleset::OfWorld at its initialization, see
+    // SetActiveRuleset): the approved classic snapshot, or a ruleset's snapshot derived from it (LDDemoRuleset.h).
     LOCKDOWN_API bool LoadRuntimeContent(TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error);
+    // The approved classic snapshot whatever the world plays.
+    LOCKDOWN_API bool LoadClassicContent(TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error);
+    // Which ruleset's content LoadRuntimeContent serves; set from every game world at its initialization
+    // (LockdownModule.cpp), so the brawl arena reads the brawl snapshot on the host and its clients alike.
+    LOCKDOWN_API void SetActiveRuleset(uint8 Ruleset);
+    LOCKDOWN_API uint8 GetActiveRuleset();
     // Whether an entry check whose payload files just matched the compiled hashes may keep the snapshot this process
     // already verified for ExpectedRoot instead of projecting and validating the catalog again. A game process cannot
     // change the native catalog asset once it is loaded; editor tools can rewrite it in memory, so the editor reloads.

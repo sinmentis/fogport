@@ -123,6 +123,8 @@ bool FLDViewSchemaTest::RunTest(const FString& Parameters)
         TEXT("DevTestSession"),TEXT("DevContentReload"),
         // Both room-wide practice switches are visible to every member.
         TEXT("PracticeSelected"),TEXT("bVFXDummyInfiniteHealth"),
+        // 淫人王 plan v2: the ruleset the room's next start plays, shown to every member.
+        TEXT("Ruleset"),
         // The results page's room state: the winner moment's end, the automatic return and the 再来一局 votes.
         TEXT("WinnerMomentEndsAt"),TEXT("RematchHumans"),TEXT("RematchVotes"),
         // P4-B 柔性回房: when the room returns by itself and who asked 等我十秒 (roster identities); both drawn by every

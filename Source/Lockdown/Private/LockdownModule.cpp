@@ -1,4 +1,7 @@
 #include "Core/LDLogFile.h"
+#include "Engine/World.h"
+#include "Framework/LDDemoEntry.h"
+#include "Framework/LDRuleset.h"
 #include "Misc/App.h"
 #include "Modules/ModuleManager.h"
 
@@ -35,8 +38,18 @@ namespace
 class FLockdownModule : public FDefaultGameModuleImpl
 {
 public:
-    virtual void StartupModule() override { LDLogFile::Start(); OptOutOfPowerThrottling(); }
-    virtual void ShutdownModule() override { LDLogFile::Stop(); }
+    virtual void StartupModule() override
+    {
+        LDLogFile::Start();
+        OptOutOfPowerThrottling();
+        // 淫人王 plan v2: every game world serves the content of the ruleset its map plays (LDDemoEntry::LoadRuntimeContent).
+        WorldInit = FWorldDelegates::OnPreWorldInitialization.AddLambda([](UWorld* World, const UWorld::InitializationValues)
+        {
+            if (World && World->IsGameWorld()) { LDDemoEntry::SetActiveRuleset(uint8(LDRuleset::OfWorld(World))); }
+        });
+    }
+    virtual void ShutdownModule() override { FWorldDelegates::OnPreWorldInitialization.Remove(WorldInit); LDLogFile::Stop(); }
+    FDelegateHandle WorldInit;
 };
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FLockdownModule, Lockdown, "Lockdown");

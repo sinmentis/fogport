@@ -548,7 +548,7 @@ bool ALDCampDirector::BeginMatch(const FLDMatchContext& Match, int64 StartedAtMs
         return false;
     }
     FLDCampRoster Roster;
-    bTestField = Mode->IsVFXTestMode();
+    bTestField = Mode->IsDirectFieldMode();
     if (!LDCamp::BuildMatchRoster(Loaded->Get(), *Registry->GetGeometry(), bTestField, Roster, Error)
         || !State.Begin(Match, MakeShared<const FLDCampRoster>(MoveTemp(Roster)), Error)
         || (!bTestField && !LDBoss::Resolve(*Loaded, *Registry->GetGeometry(), StartedAtMs, Boss, Error)))

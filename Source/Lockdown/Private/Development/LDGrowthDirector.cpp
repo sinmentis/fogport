@@ -322,7 +322,9 @@ FLDRewardReceipt ALDGrowthDirector::CommitDeathReward(const FLDCommittedDeath& D
     // room human's 好友斗牛 death, so the L8 / L16 check keeps the level the strip set.
     const auto* PracticeMode = Cast<ALDVFXTestGameMode>(M);
     if ((!bContenderVictim && M->IsVFXTestMode())
-        || (bContenderVictim && PracticeMode && PracticeMode->IsPracticeHuman(Death.VictimContender)))
+        || (bContenderVictim && PracticeMode && PracticeMode->IsPracticeHuman(Death.VictimContender))
+        // 淫人王 plan v2: every contender stays at BRAWL.Level all match; a KO pays nothing but the duel.
+        || M->IsBrawlMode())
     {
         Receipt.Recipient = Recipient;
         Finish(ELDRewardOutcome::NoReward, ELDGrowthReason::PhaseClosed);

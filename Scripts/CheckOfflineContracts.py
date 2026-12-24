@@ -390,6 +390,9 @@ def run(root, base, skip_git=False):
     errors += check_economy(content, world) + check_objectives(content, world) + check_grammar(content, sources)
     errors += check_card_faces(content) + check_balance(content) + check_stat_value(content)
     errors += check_runtime_labels(runtime_sources(root))
+    # 淫人王 plan v2: the ruleset overlays compile against the classic content, and the classic gameplay tables stay locked.
+    import DemoRulesets
+    errors += DemoRulesets.check(root)
     if not skip_git:
         errors += check_removed_tests(root, base)
     return errors

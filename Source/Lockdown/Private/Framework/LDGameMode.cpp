@@ -70,6 +70,9 @@ void ALDGameMode::InitGame(const FString& MapName,const FString& Options,FString
     }
     MatchContext.LedgerMatch=FGuid::NewGuid();
     MatchPhase=ELDMatchPhase::Lobby;
+    // 淫人王 plan v2: a room coming back from the brawl arena keeps the brawl selected (BeginRoomTravel).
+    if (GetRuleset()==ELDRuleset::Classic && UGameplayStatics::GetIntOption(Options,TEXT("LDRoomRuleset"),0)==int32(ELDRuleset::Brawl))
+    { RoomRuleset=ELDRuleset::Brawl; }
     RosterRevision=1;
     bEntryAccepted=true;
     HostTravelHandle=FCoreUObjectDelegates::PreLoadMapWithContext.AddUObject(this,&ALDGameMode::HostWorldUnloading);
@@ -130,9 +133,9 @@ void ALDGameMode::PreLogin(const FString& Options,const FString& Address,const F
     { ErrorMessage=MakeJoinRefusal(JoinRefusal::ContentMismatch,TEXT("a DEV content hot reload room plays only the Host and AI.")); return; }
 #endif
     const bool bResume=UGameplayStatics::ParseOption(Options,TEXT("LDReconnect"))==TEXT("1");
-    if (bRoomTravelPending || (IsVFXTestMode() && !bResume))
+    if (bRoomTravelPending || (IsDirectFieldMode() && !bResume))
     { ErrorMessage=MakeJoinRefusal(JoinRefusal::MatchAlreadyStarted,TEXT("请在房间里准备后一起进入测试场。")); return; }
-    if (!bResume && bPracticeRoomSelected && Contenders.Num() >= LDMatchLifecycle::VFXMaxPlayers)
+    if (!bResume && IsPracticeRoomSelected() && Contenders.Num() >= LDMatchLifecycle::VFXMaxPlayers)
     { ErrorMessage=MakeJoinRefusal(JoinRefusal::RoomFull,TEXT("特效测试最多容纳三名真人。")); return; }
     bool bHasResume=false;
     if(bResume)

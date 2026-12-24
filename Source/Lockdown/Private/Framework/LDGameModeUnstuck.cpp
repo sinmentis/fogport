@@ -42,7 +42,7 @@ bool ALDGameMode::AdvanceBodyUnstuck(const FLDGameplayWritePermit& Permit, FStri
         Error = TEXT("Body unstuck requires the current core RespawnsAndWorld permit.");
         return false;
     }
-    if (IsVFXTestMode() || !IsFieldRunning())
+    if (IsDirectFieldMode() || !IsFieldRunning())
     {
         UnstuckTrackers.Reset();
         return true;

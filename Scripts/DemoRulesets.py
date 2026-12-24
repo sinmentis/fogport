@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Rulesets beside the classic match (淫人王 plan v2, "旧模式怎么保住").
+
+A ruleset is an overlay on the reviewed classic content: SourceData/Demo/Rulesets/<name>.json names only the classic
+parameters whose value differs (same key, same unit) and the ruleset's own rules. Compiling it applies the overlay to the
+author document and runs the classic author validation on the result, so the ruleset's content is a second, complete,
+read-only catalog projected exactly like the classic one. The classic inputs and outputs are never touched.
+
+Outputs (generated; never edited by hand):
+  Content/Lockdown/Data/Demo/ruleset_<name>.json   the ruleset payload: its whole content and its own rules
+  Source/Lockdown/Private/Development/LDDemoRulesetContract.h   the payloads' SHA-256, checked by the native loader
+
+The classic lock: Scripts/ClassicRulesetLock.json pins a digest of the classic gameplay tables (parameters, formulas,
+policies, character, abilities, stats, cards, recipes, progression) as compiled. Any change that moves it fails the
+offline contracts; a deliberate classic change re-pins it with --rebaseline-classic "<reason>".
+
+  python -B Scripts/DemoRulesets.py            write the outputs
+  python -B Scripts/DemoRulesets.py --check    compare outputs and the classic lock; write nothing
+"""
+import argparse
+from copy import deepcopy
+from datetime import date
+from decimal import Decimal
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+from CatalogTools import encode
+from DemoContent import (AUTHOR_INPUT_PATHS, CONTENT_OUTPUT, CONTENT_SOURCE, DATA, HANDLER_REVISION, IDS_SOURCE,
+                         PROJECTION_REVISION, ROOT, SCHEMA_SOURCE, SCHEMA_VERSION, AuthorSchema, ContentError,
+                         _sort_definitions, canonical, parse_json, project_author, read_bytes, require, sha256,
+                         validate_definitions, validate_integer_tree, validate_native_ids, validate_numbers)
+
+RULESETS = ("brawl",)
+SOURCE = Path("SourceData", "Demo", "Rulesets")
+CONTRACT = Path("Source", "Lockdown", "Private", "Development", "LDDemoRulesetContract.h")
+LOCK = Path("Scripts", "ClassicRulesetLock.json")
+FORMAT = "lockdown-ruleset"
+FORMAT_REVISION = 1
+# The gameplay tables the classic lock covers ("以旧模式编译出的参数表、技能行和牌表做一份基准摘要").
+LOCKED_TABLES = ("parameters", "formulas", "policies", "character", "abilities", "stats", "cards", "recipes", "progression")
+
+# Every rule of a ruleset: unit and inclusive bounds (in the unit as authored). Their projection: s -> ms, ratio -> bp,
+# cm and count stay integers. A ruleset declares exactly these keys.
+RULES = {
+    "brawl": {
+        "BRAWL.Seats": ("count", 6, 6),
+        "BRAWL.Level": ("count", 1, 16),
+        "BRAWL.PickFirstSec": ("s", 5, 120),
+        "BRAWL.PickSec": ("s", 5, 120),
+        "BRAWL.EntrySec": ("s", 0, 10),
+        "BRAWL.BallResetSec": ("s", 1, 10),
+        "BRAWL.BallCapSec": ("s", 10, 120),
+        "BRAWL.RoundSettleSec": ("s", 0, 10),
+        "BRAWL.DuelWins": ("count", 1, 5),
+        "BRAWL.FinalWins": ("count", 1, 7),
+        "BRAWL.FinalLeaderHead": ("count", 0, 6),
+        "BRAWL.FirstRoundPicks": ("count", 0, 8),
+        "BRAWL.RoundPicks": ("count", 0, 8),
+        "BRAWL.OfferSize": ("count", 1, 5),
+        "BRAWL.LoserOfferSize": ("count", 1, 6),
+        "BRAWL.PickRerolls": ("count", 0, 5),
+        "BRAWL.LoserExtraRerolls": ("count", 0, 5),
+        "BRAWL.FamilyBias": ("ratio", 0, 1),
+        "BRAWL.ArenaRadius": ("cm", 300, 2000),
+        "BRAWL.EntryRadius": ("cm", 100, 1900),
+    },
+}
+
+
+def output_path(name):
+    return DATA / f"ruleset_{name}.json"
+
+
+def _project_rule(name, key, row):
+    unit, low, high = RULES[name][key]
+    path = f"{SOURCE}/{name}.json rules.{key}"
+    require(type(row) is dict and set(row) == {"unit", "value"} and row["unit"] == unit, "RulesetRule", path,
+            f"a rule is {{unit: {unit}, value}}")
+    value = row["value"]
+    require(type(value) in (int, float, Decimal) and type(value) is not bool, "RulesetRule", path, "a rule value is a number")
+    exact = Decimal(str(value))
+    require(Decimal(low) <= exact <= Decimal(high), "RulesetRule", path, f"outside [{low}, {high}]")
+    if unit == "s":
+        ms = exact * 1000
+        require(ms == ms.to_integral_value(), "RulesetRule", path, "seconds resolve to whole milliseconds")
+        return {"ms": int(ms), "unit": "ms"}
+    if unit == "ratio":
+        bp = exact * 10000
+        require(bp == bp.to_integral_value(), "RulesetRule", path, "a ratio resolves to whole basis points")
+        return {"bp": int(bp), "unit": "ratio"}
+    require(exact == exact.to_integral_value(), "RulesetRule", path, "a count or a length is a whole number")
+    return int(exact) if unit == "count" else {"cm": int(exact), "unit": "cm"}
+
+
+def _compile_author_document(root, author, inputs):
+    """compile_author (DemoContent.py) over an in-memory author document: the same schema, ids and validation."""
+    require(type(author) is dict and type(author.get("identity")) is dict
+            and type(author["identity"].get("approval")) is dict
+            and author["identity"]["approval"].get("status") == "approved",
+            "ApprovalRequired", CONTENT_SOURCE, "production content requires an explicit reviewed decision")
+    schema = AuthorSchema(parse_json(inputs[SCHEMA_SOURCE], SCHEMA_SOURCE))
+    schema.validate(author)
+    ids = parse_json(inputs[IDS_SOURCE], IDS_SOURCE)
+    validate_native_ids(root, ids)
+    fields = {}
+    data = project_author(schema, author, fields)
+    require(data["identity"]["schema_version"] == SCHEMA_VERSION
+            and data["identity"]["handler_revision"] == HANDLER_REVISION
+            and data["identity"]["projection_revision"] == PROJECTION_REVISION,
+            "ContractRevision", CONTENT_SOURCE, "compiler and author revisions differ")
+    validate_definitions(data, ids)
+    validate_numbers(data)
+    _sort_definitions(data, fields)
+    validate_integer_tree(data, "compiled ruleset content")
+    return canonical(data)
+
+
+def compile_ruleset(name, root=ROOT):
+    """The ruleset's payload bytes (canonical) and its parsed document."""
+    root = Path(root)
+    require(name in RULESETS, "UnknownRuleset", name, "not a declared ruleset")
+    inputs = {relative: read_bytes(root, relative) for relative in AUTHOR_INPUT_PATHS}
+    source = SOURCE / f"{name}.json"
+    overlay = parse_json(read_bytes(root, source), source)
+    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules"}
+            and overlay["ruleset"] == name, "RulesetShape", source,
+            "a ruleset declares ruleset, decision, parameters and rules")
+    require(type(overlay["decision"]) is str and overlay["decision"].strip(), "RulesetShape", source,
+            "a ruleset names its approved decision")
+    author = parse_json(inputs[CONTENT_SOURCE], CONTENT_SOURCE)
+    classic_parameters = author.get("parameters")
+    require(type(overlay["parameters"]) is dict, "RulesetShape", source, "parameters is an object")
+    derived = deepcopy(author)
+    for key, row in sorted(overlay["parameters"].items()):
+        require(key in classic_parameters, "RulesetParameter", f"{source} parameters.{key}",
+                "an overlay only changes a declared classic parameter")
+        require(type(row) is dict and row.get("unit") == classic_parameters[key].get("unit"), "RulesetParameter",
+                f"{source} parameters.{key}", "an overlay keeps the classic parameter's unit")
+        require(row != classic_parameters[key], "RulesetParameter", f"{source} parameters.{key}",
+                "an overlay entry that equals the classic value is noise")
+        derived["parameters"][key] = deepcopy(row)
+    content = _compile_author_document(root, derived, inputs)
+    rules = overlay["rules"]
+    require(type(rules) is dict and set(rules) == set(RULES[name]), "RulesetRules", source,
+            "a ruleset declares exactly its rules: " + ", ".join(sorted(set(RULES[name]) ^ set(rules if type(rules) is dict else {}))))
+    projected = {key: _project_rule(name, key, rules[key]) for key in sorted(rules)}
+    if name == "brawl":
+        require(projected["BRAWL.EntryRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"], "RulesetRule", source,
+                "the entry points stand inside the arena")
+    document = canonical({
+        "format": FORMAT,
+        "format_revision": FORMAT_REVISION,
+        "ruleset": name,
+        "classic_payload_sha256": sha256(read_bytes(root, CONTENT_OUTPUT)),
+        "overridden": sorted(overlay["parameters"]),
+        "content": content,
+        "rules": projected,
+    })
+    return encode(document), document
+
+
+def contract_bytes(digests):
+    lines = ["#pragma once", "// Generated by Scripts/DemoRulesets.py; do not edit.",
+             f"#define LD_DEMO_RULESET_FORMAT_REVISION {FORMAT_REVISION}"]
+    for name in RULESETS:
+        lines.append(f'#define LD_DEMO_RULESET_{name.upper()}_SHA256 TEXT("{digests[name]}")')
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def classic_lock_digest(root=ROOT):
+    """SHA-256 of the classic gameplay tables as compiled (canonical JSON of LOCKED_TABLES, in that order)."""
+    payload = parse_json(read_bytes(Path(root), CONTENT_OUTPUT), CONTENT_OUTPUT)
+    locked = {table: payload[table] for table in LOCKED_TABLES}
+    raw = json.dumps(locked, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def build_outputs(root=ROOT):
+    outputs, digests = {}, {}
+    for name in RULESETS:
+        raw, _ = compile_ruleset(name, root)
+        outputs[output_path(name)] = raw
+        digests[name] = sha256(raw)
+    outputs[CONTRACT] = contract_bytes(digests)
+    return outputs
+
+
+def check_lock(root=ROOT):
+    lock = parse_json(read_bytes(Path(root), LOCK), LOCK)
+    actual = classic_lock_digest(root)
+    return [] if lock.get("digest") == actual else [
+        f"the classic gameplay tables changed (digest {actual}, locked {lock.get('digest')}); the classic match must stay "
+        f"exactly as it is. A deliberate, approved classic change re-pins it: python -B Scripts/DemoRulesets.py "
+        f"--rebaseline-classic \"<reason>\""]
+
+
+def check(root=ROOT):
+    errors = check_lock(root)
+    try:
+        outputs = build_outputs(root)
+    except (OSError, ValueError) as error:
+        return errors + [f"rulesets do not compile: {error}"]
+    for relative, raw in outputs.items():
+        path = Path(root) / relative
+        if not path.is_file() or path.read_bytes() != raw:
+            errors.append(f"{relative.as_posix()} is stale; run python -B Scripts/DemoRulesets.py")
+    return errors
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--rebaseline-classic", metavar="REASON")
+    args = parser.parse_args(argv)
+    try:
+        if args.rebaseline_classic is not None:
+            require(args.rebaseline_classic.strip(), "LockReason", LOCK, "a re-pin names its reason")
+            lock = {"digest": classic_lock_digest(args.root), "tables": list(LOCKED_TABLES),
+                    "reason": args.rebaseline_classic.strip(), "pinned": date.today().isoformat()}
+            (args.root / LOCK).write_bytes(encode(lock))
+            print(f"PASS classic lock re-pinned: {lock['digest']}")
+            return 0
+        if args.check:
+            errors = check(args.root)
+            for error in errors:
+                print("FAIL " + error, file=sys.stderr)
+            if errors:
+                return 2
+            print("PASS rulesets check")
+            return 0
+        for relative, raw in build_outputs(args.root).items():
+            path = args.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.is_file() or path.read_bytes() != raw:
+                path.write_bytes(raw)
+                print(f"wrote {relative.as_posix()}")
+        print("PASS rulesets generation")
+        return 0
+    except (OSError, ValueError, ContentError) as error:
+        print(f"FAIL rulesets: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
