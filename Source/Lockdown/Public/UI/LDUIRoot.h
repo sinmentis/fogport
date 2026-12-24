@@ -361,6 +361,8 @@ private:
     double BrawlEnterAt=-1.;
     // The results page opened (local seconds; negative: not yet); the build shown beside the champion.
     double BrawlResultsAt=-1.;
+    // Since when the own opponent stands open (LDObservation::DuelOpen); negative: it does not.
+    double BrawlOpenSince=-1.;
     // The pick page opens by itself once a round after the reveal and closes when nothing is left to pick or the window ends.
     int32 BrawlPickRound=INDEX_NONE;
     uint32 BrawlPickMatch=0;

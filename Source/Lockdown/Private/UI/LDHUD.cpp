@@ -2343,6 +2343,7 @@ void ULDHUD::PresentBrawlPick(bool bWanted,bool bCovered,const FLDDemoContentDef
         BrawlPick->Choices=ChoicesPanel;
         In.Page=Workshop;In.Content=Content;In.Keys=HudSlotKeys(*PC);
         In.Me=Me;In.MySeat=MySeat;In.Foe=Foe;In.FoeSeat=FoeSeat;
+        if(const FLDProgressionView* Own=PC->ReadOwnProgression();Own&&Own->bValid){In.OwnFamily=Own->BrawlFamily;}
         const TConstArrayView<FName> Picks=LDControlActions::Picks();
         for(int32 Index=0;Index<UE_ARRAY_COUNT(In.PickKeys)&&Index<Picks.Num();++Index){In.PickKeys[Index]=PC->BindingLabel(Picks[Index]);}
     }

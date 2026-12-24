@@ -27,6 +27,8 @@ namespace LDBrawlStageDetail
 {
     // FLDBrawlBoardRing::Ball.
     constexpr uint8 BallDone = 4, BallFinish = 5;
+    // FLDBrawlBoardRing::LastEnd.
+    constexpr uint8 EndRingOut = 8;
     // A body this far from a ring's centre still belongs to it (its court).
     constexpr double RingReachCm = 2400.;
 
@@ -121,8 +123,28 @@ void ULDBrawlStage::Tick(float DeltaSeconds)
     for (int32 I = 0; I < UE_ARRAY_COUNT(BallSeen); ++I)
     {
         const uint8 Ball = View.RingViews.IsValidIndex(I) && View.Stage != 1 ? View.RingViews[I].Ball : 0;
-        if (Ball != BallSeen[I]) { BallSeen[I] = Ball; BallSince[I] = Clock; }
+        if (Ball == BallSeen[I]) { continue; }
+        // Finish to Done is one ending: a decided duel keeps its winner.
+        const bool bWasLive = BallSeen[I] == 3, bEnding = BallSeen[I] == LDBrawlStageDetail::BallFinish && Ball == LDBrawlStageDetail::BallDone;
+        BallSeen[I] = Ball;
+        BallSince[I] = Clock;
+        const bool bOver = Ball == LDBrawlStageDetail::BallFinish || Ball == LDBrawlStageDetail::BallDone;
+        if (!bEnding) { ScorerRow[I] = INDEX_NONE; }
+        for (int32 Row = 0; bWasLive && bOver && Row < View.Rows.Num() && Row < int32(UE_ARRAY_COUNT(KOsSeen)); ++Row)
+        {
+            if (int32(View.Rows[Row].Ring) == I && View.Rows[Row].KOs > KOsSeen[Row]) { ScorerRow[I] = Row; }
+        }
+        if (bWasLive && bOver && View.RingViews[I].LastEnd == LDBrawlStageDetail::EndRingOut) { TumbleOut(I, View); }
     }
+    for (int32 Row = 0; Row < int32(UE_ARRAY_COUNT(KOsSeen)); ++Row) { KOsSeen[Row] = View.Rows.IsValidIndex(Row) ? View.Rows[Row].KOs : 0; }
+    for (int32 I = Tumbled.Num() - 1; I >= 0; --I)
+    {
+        const uint8 Ball = BallSeen[Tumbled[I].Ring];
+        if (Tumbled[I].Body.IsValid() && (Ball == LDBrawlStageDetail::BallFinish || Ball == LDBrawlStageDetail::BallDone)) { continue; }
+        if (ULDHumanoidVisualComponent* Body = Tumbled[I].Body.Get()) { Body->EndFall(); }
+        Tumbled.RemoveAt(I);
+    }
+    HearRails();
     // The fallen lie where they fell until their ring is set for the next ball (or the match leaves the ring).
     for (int32 I = Fallen.Num() - 1; I >= 0; --I)
     {
@@ -209,8 +231,7 @@ void ULDBrawlStage::PoseFighters()
             return;
         }
         if (BallSeen[Index] != LDBrawlStageDetail::BallFinish && BallSeen[Index] != LDBrawlStageDetail::BallDone) { return; }
-        const uint8 Side = View.RingViews[Index].LastScorerSide;
-        const int32 Row = Side == 0 ? Arena->GetState().SeatA : Side == 1 ? Arena->GetState().SeatB : 255;
+        const int32 Row = ScorerRow[Index];
         if (!View.Rows.IsValidIndex(Row) || LDHUD::SeatOf(State->DemoLobby, View.Rows[Row].Contender) != int32(Body->PaletteSlot())) { return; }
         const float Age = float(Clock - BallSince[Index]) - LDBrawlShow::CheerAtSeconds;
         const bool bWon = View.Rows[Row].bDuelDone;
@@ -280,9 +301,56 @@ void ULDBrawlStage::NoteFall(uint8 Seat, const FVector& Floor, float Yaw, const 
     Added.Ring = Index;
     Added.At = Clock;
     if (Index == INDEX_NONE || Index != Ring) { return; }
-    // The ring on screen: both bodies hold the blow, the picture leans in and one low hit stands over everything.
+    Knock(Floor + Away * LDBrawlShow::ThrowCm * .5);
+}
+
+void ULDBrawlStage::TumbleOut(int32 Index, const FLDBrawlBoardView& View)
+{
+    const ALDBrawlArena* Arena = FApp::CanEverRender() ? ALDBrawlArena::Find(GetWorld(), Index) : nullptr;
+    const ALDGameState* State = GetWorld()->GetGameState<ALDGameState>();
+    const int32 Row = Arena && View.Rows.IsValidIndex(ScorerRow[Index]) ? int32(View.Rows[ScorerRow[Index]].Opponent) : INDEX_NONE;
+    if (!State || !View.Rows.IsValidIndex(Row)) { return; }
+    const int32 Seat = LDHUD::SeatOf(State->DemoLobby, View.Rows[Row].Contender);
+    const auto Drop = [this, Index, Seat](AActor& Actor)
+    {
+        const ALDBrawlArena* Near = Actor.IsHidden() ? nullptr : LDBrawlStageDetail::RingNear(GetWorld(), Actor.GetActorLocation());
+        auto* Body = Near && Near->GetArenaIndex() == Index ? Actor.FindComponentByClass<ULDHumanoidVisualComponent>() : nullptr;
+        if (!Body || int32(Body->PaletteSlot()) != Seat || Tumbled.ContainsByPredicate([Body](const FTumbled& Each) { return Each.Body == Body; })) { return; }
+        Body->LieLonger(120.f);
+        Body->PlayFall();
+        Tumbled.Add({Body, Index});
+        if (Index == Ring) { Knock(Actor.GetActorLocation()); }
+    };
+    for (TActorIterator<ALDObservedEntityProxy> It(GetWorld()); It; ++It) { Drop(**It); }
+    const ALDPlayerController* PC = GetWorld()->GetGameInstance() ? Cast<ALDPlayerController>(GetWorld()->GetGameInstance()->GetFirstLocalPlayerController(GetWorld())) : nullptr;
+    if (PC && PC->GetPawn()) { Drop(*PC->GetPawn()); }
+}
+
+void ULDBrawlStage::HearRails()
+{
+    const ALDBrawlArena* Arena = Ring == INDEX_NONE ? nullptr : ALDBrawlArena::Find(GetWorld(), Ring);
+    if (!Arena) { return; }
+    const bool bDown = Arena->GetState().bRailsDown, bSame = RailsRing == Ring, bWas = bRailsDown;
+    RailsRing = Ring;
+    bRailsDown = bDown;
+    if (!bSame || bWas || !bDown) { return; }
+    UGameInstance* Instance = GetWorld()->GetGameInstance();
+    if (ULDAudioSubsystem* Audio = Instance ? Instance->GetSubsystem<ULDAudioSubsystem>() : nullptr)
+    {
+        // Existing recordings only: a locker's latch and breaking metal, both pitched down, over one low thud.
+        Audio->DuckMusic(-4.f, .8);
+        Audio->PlayTier(LDAudioFeel::EMixTier::Event, ELDAudioCue::LockerOpen, false, Arena->CentreWorld(), 1.6f, .6f);
+        Audio->PlayTier(LDAudioFeel::EMixTier::Event, ELDAudioCue::PropBreak, false, Arena->CentreWorld(), 1.2f, .7f);
+        Audio->PlayTier(LDAudioFeel::EMixTier::Event, ELDAudioCue::HitFinisher, false, Arena->CentreWorld(), 1.2f, .5f);
+    }
+}
+
+void ULDBrawlStage::Knock(const FVector& Floor)
+{
+    // Both bodies hold the blow, the picture leans in and one low hit stands over everything.
+    UWorld* World = GetWorld();
     FallAt = Clock;
-    FallCm = Floor + Away * LDBrawlShow::ThrowCm * .5;
+    FallCm = Floor;
     HoldRing(LDBrawlShow::HoldSeconds);
     if (Crowd.IsValid()) { Crowd->Cheer(); }
     if (ULDImpactFxSubsystem* Effects = World->GetSubsystem<ULDImpactFxSubsystem>())

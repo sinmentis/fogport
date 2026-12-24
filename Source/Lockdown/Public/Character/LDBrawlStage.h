@@ -100,6 +100,20 @@ private:
     bool FrameOwn(float DeltaSeconds, uint8 OwnSeat, FVector& OutFocusCm);
     void HoldRing(float Seconds);
     void PoseFighters();
+    // The beat of a ball that ends at AtCm in the ring on screen: the hold, the camera's lean, the flash and the low hit.
+    void Knock(const FVector& AtCm);
+    // Ring Index's ball ended by a ring-out: nobody died, so the loser's own body goes down where it left, until the next ball.
+    void TumbleOut(int32 Index, const struct FLDBrawlBoardView& View);
+    // The rails of the ring on screen went down: heard once.
+    void HearRails();
+    struct FTumbled
+    {
+        TWeakObjectPtr<ULDHumanoidVisualComponent> Body;
+        int32 Ring = INDEX_NONE;
+    };
+    TArray<FTumbled> Tumbled;
+    int32 RailsRing = INDEX_NONE;
+    bool bRailsDown = false;
     // Every opponent in sight wears its family's outfit (LDBrawlLooks), the thrown body too.
     void DressFighters();
     struct FFallen
@@ -136,4 +150,8 @@ private:
     // Per ring: the ball state seen last and when it entered it.
     uint8 BallSeen[3] = {0, 0, 0};
     double BallSince[3] = {0., 0., 0.};
+    // The row whose knockouts grew as the ring's last ball ended (INDEX_NONE: nobody's), and every row's figure seen last. The
+    // entry sides change hands every ball, so the arena's seats do not tell the duel's sides apart.
+    int32 ScorerRow[3] = {INDEX_NONE, INDEX_NONE, INDEX_NONE};
+    uint8 KOsSeen[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 };

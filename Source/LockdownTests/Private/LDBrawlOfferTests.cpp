@@ -4,6 +4,7 @@
 #include "Development/LDProgressionRules.h"
 #include "LDTestApprovedFixture.h"
 #include "Misc/FileHelper.h"
+#include "UI/LDBrawlPick.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -67,6 +68,10 @@ bool FLDBrawlFamilyPickTest::RunTest(const FString&)
             TestTrue(FString::Printf(TEXT("%s's skill %d"), *Family.Id.ToString(), Slot), Held != INDEX_NONE && Out.Actives[Held].Id == Family.Skills[Slot]);
         }
         TestEqual(TEXT("The family is kept"), Progression.Family, Family.Id);
+        // The pick page can tell it apart: its name, how it fights and three named skills.
+        LDBrawlPick::FFamily Shown;
+        TestTrue(FString::Printf(TEXT("%s has its card on the pick page"), *Family.Id.ToString()), LDBrawlPick::FamilyOf(Content, Family.Core, LDHUD::FSlotKeys(), Shown)
+            && Shown.Name == Family.Name && !Shown.How.IsEmpty() && !Shown.Skills[0].Name.IsEmpty() && !Shown.Skills[1].Name.IsEmpty() && !Shown.Skills[2].Name.IsEmpty());
     }
     // The first pick: three families, the other offers waiting behind it.
     FLDProgressionState Queue;

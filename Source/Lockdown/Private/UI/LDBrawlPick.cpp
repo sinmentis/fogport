@@ -104,6 +104,33 @@ LDBuildRing::FView LDBrawlPick::PublicRing(const FLDBrawlBoardRow& Row, const FL
     return LDBuildRing::Build(In);
 }
 
+bool LDBrawlPick::FamilyOf(const FLDDemoContentDefinitions& Content, FName Core, const LDHUD::FSlotKeys& Keys, FFamily& Out)
+{
+    Out = FFamily();
+    const FLDBrawlFamily* Family = Content.Build.FamilyOfCore(Core);
+    if (!Family) { return false; }
+    Out.Name = Family->Name;
+    // How each one wins its duel, after its cards and its opponent's habits (docs/systems/BRAWL_COMBAT.md).
+    static const TPair<const TCHAR*, const TCHAR*> Ways[] = {
+        {TEXT("fists"), TEXT("贴到脸上，用拳头打死他")}, {TEXT("push"), TEXT("把他推出圈，不用打空血")},
+        {TEXT("element"), TEXT("站远处烧他，伤害一直跳")}, {TEXT("burst"), TEXT("远处连着扔，一轮打掉半管血")},
+        {TEXT("zone"), TEXT("地上埋雷，让他没地方站")}, {TEXT("counter"), TEXT("等他出手，挡住再还手")},
+        {TEXT("tempo"), TEXT("技能转得快，一直压着他")}};
+    for (const auto& Way : Ways) { if (Family->Id == Way.Key) { Out.How = Way.Value; } }
+    for (int32 Slot = 0; Slot < 3 && Slot < Family->Skills.Num(); ++Slot)
+    {
+        FSkill& Skill = Out.Skills[Slot];
+        Skill.Key = Keys.Keys[Slot];
+        Skill.bEmpty = false;
+        Skill.IconId = LDHUD::ContentIconId(&Content, Family->Skills[Slot].ToString());
+        // "锁定·Q": the key stands beside it already.
+        Skill.Name = LDHUD::ContentName(&Content, Family->Skills[Slot]);
+        FString Head, Tail;
+        if (Skill.Name.Split(TEXT("·"), &Head, &Tail)) { Skill.Name = Head; }
+    }
+    return true;
+}
+
 TArray<FString> LDBrawlPick::Wrap(const FString& Text, float Width, int32 Lines, TFunctionRef<float(const FString&)> Measure)
 {
     // Closing marks never open a line.
@@ -177,6 +204,7 @@ void ULDBrawlPick::Present(const FInput& Input)
     for (int32 I = 0; I < 4; ++I) { PickKeys[I] = Input.PickKeys[I]; }
     // The page's model answers for the own side; the opponent's cards change with the board.
     uint32 Key = HashCombineFast(GetTypeHash(Input.Page->Serial()), GetTypeHash(Input.Me->Contender));
+    Key = HashCombineFast(Key, GetTypeHash(Input.OwnFamily));
     Key = HashCombineFast(Key, GetTypeHash(Input.Keys.Keys[0] + Input.Keys.Keys[1] + Input.Keys.Keys[2]));
     if (Input.Foe)
     {
@@ -188,7 +216,9 @@ void ULDBrawlPick::Present(const FInput& Input)
     if (Key == Model) { return; }
     Model = Key;
     const LDBuildRing::FView& Ring = Input.Page->View();
-    Mine = LDBrawlPick::BuildOf(Ring, Input.Me->Name, Input.Me->Family, Input.MySeat, true);
+    // A player's family is its own view's; the board names only the roster opponents'.
+    const FLDBrawlFamily* Taken = Input.Content->Build.Family(Input.OwnFamily);
+    Mine = LDBrawlPick::BuildOf(Ring, Input.Me->Name, Taken ? Taken->Name : Input.Me->Family, Input.MySeat, true);
     Theirs = LDBrawlPick::FBuild();
     if (Input.Foe) { Theirs = LDBrawlPick::BuildOf(LDBrawlPick::PublicRing(*Input.Foe, *Input.Content, Input.Keys), Input.Foe->Name, Input.Foe->Family, Input.FoeSeat, false); }
     Rerolls = Ring.Rerolls;
@@ -199,6 +229,7 @@ void ULDBrawlPick::Present(const FInput& Input)
     for (const FCard& Card : Cards) { Before.Add(Card.Id); }
     Cards.Reset();
     Source.Reset();
+    bFamily = !Ring.Batches.IsEmpty() && Ring.Batches[0].bFamily;
     if (!Ring.Batches.IsEmpty())
     {
         const LDBuildRing::FBatch& Batch = Ring.Batches[0];
@@ -223,6 +254,7 @@ void ULDBrawlPick::Present(const FInput& Input)
                     if (!Preview->After.IsEmpty()) { Card.After.Add(Preview->After); }
                 }
             }
+            else if (bFamily) { Card.bInstalls = true; }
             else { Card.Place = TEXT("先进背包") + (Option.Miss.IsEmpty() ? FString() : TEXT(" · ") + Option.Miss); }
             Card.Radar = Option.Radar.Kind;
             if (Option.Radar.Kind == LDBuildRing::ERadar::Completes || Option.Radar.Kind == LDBuildRing::ERadar::OneAway)
@@ -232,6 +264,13 @@ void ULDBrawlPick::Present(const FInput& Input)
             if (const FLDDemoCardDefinition* Definition = LDHUD::CardDefinitionOf(Input.Content, Option.Id); Definition && Card.bInstalls && Definition->ChooseElements.Num() >= 2)
             {
                 Card.Elements = Definition->ChooseElements;
+            }
+            if (bFamily)
+            {
+                // It takes the family's own three skills: what the card would do on the present ones says nothing.
+                LDBrawlPick::FamilyOf(*Input.Content, Option.Id, Input.Keys, Card.Family);
+                Card.After.Reset(); Card.Elements.Reset(); Card.RadarLine.Reset();
+                Card.Radar = LDBuildRing::ERadar::None;
             }
         }
     }
@@ -262,7 +301,7 @@ TArray<TPair<ULDBrawlPick::FHit, FBox2D>> ULDBrawlPick::Boxes(const FVector2D& S
     if (!Cards.IsEmpty())
     {
         Out.Emplace(FHit{EHit::Reroll, 0}, FBox2D(FVector2D(X, Y), FVector2D(X + 210., Y + 46.)));
-        Out.Emplace(FHit{EHit::Skip, 0}, FBox2D(FVector2D(X + 225., Y), FVector2D(X + 435., Y + 46.)));
+        if (!bFamily) { Out.Emplace(FHit{EHit::Skip, 0}, FBox2D(FVector2D(X + 225., Y), FVector2D(X + 435., Y + 46.))); }
     }
     Out.Emplace(FHit{EHit::Arrange, 0}, FBox2D(FVector2D(X + 450., Y), FVector2D(X + 660., Y + 46.)));
     return Out;
@@ -346,7 +385,7 @@ void ULDBrawlPick::Take(int32 Index, ELDDemoElement Element)
     if (!Tray || !Cards.IsValidIndex(Index)) { return; }
     const FCard& Card = Cards[Index];
     // The same places as a click on the build page: a chosen element or a pinned card names its row, the rest take the default.
-    const bool bNamed = Card.bInstalls && (Card.bPinned || Element != ELDDemoElement::None);
+    const bool bNamed = !bFamily && Card.bInstalls && (Card.bPinned || Element != ELDDemoElement::None);
     const bool bTaken = bNamed && Card.Host >= 1 && Card.Host <= 3 ? Tray->PickCardOn(Offer, Index, uint8(Card.Host - 1), Element)
         : Tray->PickCard(Offer, Index, true, Element);
     if (bTaken) { Sent = Index; SentAt = FPlatformTime::Seconds(); Asking = INDEX_NONE; LDWidgets::PlayCue(this, ELDAudioCue::UIPickup); }
@@ -398,6 +437,18 @@ void ULDBrawlPick::PaintCard(const LDUIPaint::FContext& P, int32 Layer, int32 In
     if (bHot) { In.Halo(Layer, LDUIPaint::EShape::Rounded, Box, 4.f, LDBroadcast::Orange.CopyWithNewOpacity(.35f), 40.f); }
     Block(In, Layer + 1, Box, LDBroadcast::Raised);
     Frame(In, Layer + 3, Box, bHot ? LDBroadcast::Orange : LDBroadcast::White.CopyWithNewOpacity(.22f), bHot ? 3.f : 2.f);
+    if (!Card.Family.Name.IsEmpty())
+    {
+        PaintFamily(In, Layer, Card, Box);
+        if (Index < 4 && !PickKeys[Index].IsEmpty())
+        {
+            const FBox2D Key(FVector2D(Box.Max.X - 58., Box.Min.Y + 20.), FVector2D(Box.Max.X - 20., Box.Min.Y + 58.));
+            Frame(In, Layer + 2, Key, LDBroadcast::White.CopyWithNewOpacity(.6f), 2.f);
+            Text(In, Layer + 2, PickKeys[Index], PickHeavy(20.f), Key.GetCenter(), LDBroadcast::White, FVector2D(.5, .5));
+        }
+        if (bSent) { LDFx::Burst(P, Layer + 4, Box, LDBroadcast::Orange, Now - SentAt, 1.15f); }
+        return;
+    }
     const float X = float(Box.Min.X) + 24.f, W = float(Box.GetSize().X) - 48.f;
     const FBox2D Icon(FVector2D(X, Box.Min.Y + 24.), FVector2D(X + 92., Box.Min.Y + 116.));
     PickIcon(In, Layer + 2, Icon, Card.IconId, Card.Name);
@@ -437,11 +488,48 @@ void ULDBrawlPick::PaintCard(const LDUIPaint::FContext& P, int32 Layer, int32 In
             const bool bDone = Card.Radar == LDBuildRing::ERadar::Completes;
             const FBox2D Foot(FVector2D(Box.Min.X, Box.Max.Y - 40.), Box.Max);
             Block(In, Layer + 2, Foot, bDone ? LDBrawlStyle::Neon.CopyWithNewOpacity(.9f) : LDBrawlStyle::Bulb.CopyWithNewOpacity(.16f));
-            const TArray<FString> Line = LDBrawlPick::Wrap(Card.RadarLine, W, 1, Narrow);
+            const FString Said = bDone ? TEXT("就差这一张 · ") + Card.RadarLine.Replace(TEXT("★ "), TEXT("")) : Card.RadarLine;
+            const TArray<FString> Line = LDBrawlPick::Wrap(Said, W, 1, Narrow);
             Text(In, Layer + 3, Line.IsEmpty() ? FString() : Line[0], PickHeavy(18.f), FVector2D(X, Foot.GetCenter().Y), bDone ? LDBroadcast::Ink : LDBrawlStyle::Bulb, FVector2D(0., .5));
         }
     }
     if (bSent) { LDFx::Burst(P, Layer + 4, Box, LDBroadcast::Orange, Now - SentAt, 1.15f); }
+}
+
+void ULDBrawlPick::PaintFamily(const LDUIPaint::FContext& In, int32 Layer, const FCard& Card, const FBox2D& Box) const
+{
+    using namespace LDBroadcastPaint;
+    const float X = float(Box.Min.X) + 24.f, W = float(Box.GetSize().X) - 48.f;
+    float NamePx = 50.f;
+    while (NamePx > 28.f && PickWidth(Card.Family.Name, PickHeavy(NamePx)) > W - 50.f) { NamePx -= 2.f; }
+    Text(In, Layer + 2, Card.Family.Name, PickHeavy(NamePx), FVector2D(X, Box.Min.Y + 52.), LDBroadcast::White, FVector2D(0., .5));
+    const FSlateFontInfo Body = PickPlain(20.f), Small = PickPlain(18.f);
+    const auto Wide = [&Body](const FString& Piece) { return PickWidth(Piece, Body); };
+    const auto Narrow = [&Small](const FString& Piece) { return PickWidth(Piece, Small); };
+    float Y = float(Box.Min.Y) + 92.f;
+    for (const FString& Line : LDBrawlPick::Wrap(Card.Family.How, W, 2, Wide)) { Text(In, Layer + 2, Line, Body, FVector2D(X, Y), LDBroadcast::Orange); Y += 29.f; }
+    // Its three skills.
+    for (int32 Slot = 0; Slot < 3; ++Slot)
+    {
+        const LDBrawlPick::FSkill& Skill = Card.Family.Skills[Slot];
+        const double Row = Box.Min.Y + 160. + Slot * 52.;
+        const FBox2D Icon(FVector2D(X, Row), FVector2D(X + 44., Row + 44.));
+        const FBox2D Key(FVector2D(X + 54., Row + 8.), FVector2D(X + 82., Row + 36.));
+        PickIcon(In, Layer + 2, Icon, Skill.IconId, Skill.Name);
+        Block(In, Layer + 2, Key, LDBroadcast::White);
+        Text(In, Layer + 3, Skill.Key, PickHeavy(18.f), Key.GetCenter(), LDBroadcast::Ink, FVector2D(.5, .5));
+        Text(In, Layer + 2, Skill.Name, PickHeavy(22.f), FVector2D(X + 96., Row + 22.), LDBroadcast::White, FVector2D(0., .5));
+    }
+    // The core card that comes with it, already on.
+    const double Core = Box.Min.Y + 330.;
+    const FBox2D Band(FVector2D(Box.Min.X, Core), FVector2D(Box.Max.X, Core + 36.));
+    Block(In, Layer + 2, Band, LDBroadcast::Orange);
+    Text(In, Layer + 3, TEXT("送这张牌，已经装好"), PickHeavy(19.f), FVector2D(X, Band.GetCenter().Y), LDBroadcast::Ink, FVector2D(0., .5));
+    const FBox2D Icon(FVector2D(X, Core + 50.), FVector2D(X + 64., Core + 114.));
+    PickIcon(In, Layer + 2, Icon, Card.IconId, Card.Name);
+    Text(In, Layer + 2, Card.Name, PickHeavy(22.f), FVector2D(X + 78., Core + 62.), LDBroadcast::White, FVector2D(0., .5));
+    Y = float(Core) + 80.f;
+    for (const FString& Line : LDBrawlPick::Wrap(Card.Text, W - 78.f, 3, Narrow)) { Text(In, Layer + 2, Line, Small, FVector2D(X + 78., Y), LDBroadcast::White.CopyWithNewOpacity(.86f)); Y += 25.f; }
 }
 
 int32 ULDBrawlPick::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Culling, FSlateWindowElementList& Elements,
@@ -459,7 +547,7 @@ int32 ULDBrawlPick::NativePaint(const FPaintArgs& Args, const FGeometry& Geometr
     const FVector2D Out((1. - Slide) * 60., 0.);
     PaintBuild(P, Base + 1, Mine, FBox2D(FVector2D(Cx - 16. - PickBuildW, PickBuildTop), FVector2D(Cx - 16., PickBuildTop + PickBuildH)).ShiftBy(-Out));
     if (!Theirs.Name.IsEmpty()) { PaintBuild(P, Base + 1, Theirs, FBox2D(FVector2D(Cx + 16., PickBuildTop), FVector2D(Cx + 16. + PickBuildW, PickBuildTop + PickBuildH)).ShiftBy(Out)); }
-    const FString Title = Cards.IsEmpty() ? FString(TEXT("选完了，等开打")) : Waiting > 1 ? FString::Printf(TEXT("选一张 · 后面还有 %d 组"), Waiting - 1) : FString(TEXT("选一张 · 这是最后一组"));
+    const FString Title = bFamily ? FString(TEXT("选一种打法 · 三个技能都换成它的，选完再发牌")) : Cards.IsEmpty() ? FString(TEXT("选完了，等开打")) : Waiting > 1 ? FString::Printf(TEXT("选一张 · 后面还有 %d 组"), Waiting - 1) : FString(TEXT("选一张 · 这是最后一组"));
     Text(P, Base + 1, Title, PickHeavy(26.f), FVector2D(Cx, PickBuildTop + PickBuildH + 34.f), LDBroadcast::White, FVector2D(.5, .5));
     const TArray<FBox2D> Faces = LDBrawlPick::CardBoxes(Cards.Num(), Size);
     for (int32 I = 0; I < Cards.Num(); ++I) { PaintCard(P, Base + 2, I, Faces[I], Now); }

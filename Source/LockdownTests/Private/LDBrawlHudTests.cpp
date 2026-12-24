@@ -256,6 +256,62 @@ bool FLDBrawlHudTiesTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudEdgeTest, "Lockdown.Rules.Brawl.HudEdge",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlHudEdgeTest::RunTest(const FString&)
+{
+    using LDBrawlHud::EEdge;
+    using LDBrawlHud::EMoment;
+    FLDBrawlBoardView View = BoardOf(2, 0);
+    View.RailDropMs = 18000;
+    View.ShrinkMs = 17000;
+    View.RingViews[0].Ball = 3;
+    View.RingViews[0].BallStartMs = 2000;
+    View.RingViews[0].RailDropAtMs = 20000;
+    LDBrawlHud::FInputs In;
+    In.View = &View;
+    In.Self = View.Rows[0].Contender;
+    In.bClock = true;
+    LDBrawlHud::FMoments Moments;
+    TArray<ELDAudioCue> Cues;
+    const auto At = [&](int64 NowMs)
+    {
+        In.NowMs = NowMs;
+        const LDBrawlHud::FModel M = LDBrawlHud::Build(In);
+        Cues.Reset();
+        Moments.Observe(M, double(NowMs) / 1000., Cues);
+        return M;
+    };
+    LDBrawlHud::FModel M = At(8000);
+    TestTrue(TEXT("The clock counts to the rails"), M.Edge == EEdge::RailsUp && FMath::IsNearlyEqual(M.EdgeLeft, 12.f) && FMath::IsNearlyEqual(M.EdgeSpan, 18.f));
+    M = At(17500);
+    TestTrue(TEXT("Their last three seconds tick"), Cues == TArray<ELDAudioCue>({ELDAudioCue::CountdownTick}));
+    M = At(20000);
+    TestTrue(TEXT("Then it counts the shrinking, and the drop has its word"), M.Edge == EEdge::Shrinking && FMath::IsNearlyEqual(M.EdgeLeft, 17.f)
+        && Moments.Current(20.1) == EMoment::RailsDown);
+    M = At(24000);
+    TestTrue(TEXT("The word comes once"), Moments.StartedAt(EMoment::RailsDown) == 20. && Moments.Current(24.) == EMoment::None);
+    M = At(37000);
+    TestTrue(TEXT("The smallest ring has no time left"), M.Edge == EEdge::Shrunk && M.EdgeLeft == 0.f);
+    // The next ball starts with its rails up again; one that starts with them down says so with the bell, not twice.
+    View.RingViews[0].Ball = 2;
+    View.RingViews[0].RailDropAtMs = 0;
+    View.RingViews[0].LiveAtMs = 41000;
+    TestTrue(TEXT("No edge between balls"), At(38000).Edge == EEdge::None);
+    View.RingViews[0].Ball = 3;
+    View.RingViews[0].BallStartMs = View.RingViews[0].RailDropAtMs = 41000;
+    M = At(41000);
+    TestTrue(TEXT("A hurried ball opens with the bell alone"), M.Edge == EEdge::Shrinking && Moments.Current(41.1) == EMoment::BallLive);
+    // The street ladder's places on the results.
+    LDBrawlHud::FSide Side;
+    TestTrue(TEXT("A match that did not count moves nobody"), LDBrawlHud::LadderMove(Side).IsEmpty());
+    Side.LadderFrom = 5; Side.LadderTo = 3;
+    TestEqual(TEXT("Two places up"), LDBrawlHud::LadderMove(Side), FString(TEXT("▲2")));
+    Side.LadderTo = 6;
+    TestEqual(TEXT("One place down"), LDBrawlHud::LadderMove(Side), FString(TEXT("▼1")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudParryTest, "Lockdown.Rules.Brawl.HudParry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlHudParryTest::RunTest(const FString&)

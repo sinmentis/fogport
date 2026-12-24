@@ -1811,6 +1811,9 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     const FGuid Self=PC.OwnerState.ContenderId;
     // Life of the own body from the owner projection, of another from the bodies in sight.
     TMap<FGuid,float> Seen;
+    TOptional<FVector> OpenBody;
+    const int32 OwnRow=View?View->Rows.IndexOfByPredicate([&Self](const FLDBrawlBoardRow& Row){return Self.IsValid()&&Row.Contender==Self;}):INDEX_NONE;
+    const FGuid Rival=OwnRow!=INDEX_NONE&&View->Rows.IsValidIndex(View->Rows[OwnRow].Opponent)?View->Rows[View->Rows[OwnRow].Opponent].Contender:FGuid();
     if(const ALDWorldViewRelay* Relay=PC.LocalView())
     {
         if(const FLDWorldView* Frame=Relay->ReadObservedFrame().Frame)
@@ -1819,6 +1822,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
             {
                 if(Unit.Kind==ELDObservedUnitKind::Contender&&Unit.Health.MaxP2>0)
                 {Seen.Add(Unit.ContenderId,float(FMath::Clamp(double(Unit.Health.CurrentP2)/double(Unit.Health.MaxP2),0.,1.)));}
+                if(Unit.Kind==ELDObservedUnitKind::Contender&&Rival.IsValid()&&Unit.ContenderId==Rival&&(Unit.CueFlags&LDObservation::DuelOpen)){OpenBody=FVector(Unit.FeetCm);}
             }
         }
     }
@@ -1878,6 +1882,14 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     }
     else if(View&&View->Stage!=4){BrawlPlaced.Reset();}
     In.Placed=BrawlPlaced;
+    if(View&&View->Stage==4&&State)
+    {
+        for(const FLDBrawlBoardRow& Row:View->Rows)
+        {
+            const FLDResultRow* Result=State->MatchResult.Rows.FindByPredicate([&Row](const FLDResultRow& Each){return Each.ContenderId==Row.Contender;});
+            In.Ladder.Add(Result?FIntPoint(Result->BrawlLadderFrom,Result->BrawlLadderTo):FIntPoint(0,0));
+        }
+    }
     BrawlModel=LDBrawlHud::Build(In);
     if(PC.IsWatching()){In.WatchFocus=PC.BenchFocus;}
     BrawlWatched=LDBrawlHud::BuildWatched(In);
@@ -1890,6 +1902,14 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
         if(Staging->ReadParryWord(WordAt,WordAge,bOwnWord)
             &&UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(const_cast<ALDPlayerController*>(&PC),WordAt,OnScreen,false))
         {BrawlModel.ParryWordAt=OnScreen;BrawlModel.ParryWordAge=WordAge;}
+    }
+    // The own opponent stands open after a miss: said over it while it lasts.
+    {
+        const bool bOpen=OpenBody.IsSet()&&BrawlModel.bBallLive&&!BrawlModel.bDuelDone;
+        if(!bOpen){BrawlOpenSince=-1.;}else if(BrawlOpenSince<0.){BrawlOpenSince=Now;}
+        FVector2D OnScreen;
+        if(bOpen&&UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(const_cast<ALDPlayerController*>(&PC),OpenBody.GetValue()+FVector(0.,0.,330.),OnScreen,false))
+        {BrawlModel.OpenWordAt=OnScreen;BrawlModel.OpenWordAge=float(Now-BrawlOpenSince);}
     }
     TArray<ELDAudioCue> Cues;
     BrawlMoments.Observe(BrawlModel,Now,Cues);

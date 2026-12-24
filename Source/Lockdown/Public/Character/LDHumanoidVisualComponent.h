@@ -149,6 +149,8 @@ public:
     void PlayFall();
     // The fallen body lies Seconds longer than its death clip before it sinks away (淫人王; 0 elsewhere).
     void LieLonger(float Seconds) { ExtraLieSeconds = FMath::Max(0.f, Seconds); }
+    // Ends a fall played on a body that never died (a ring-out): it stands again at once.
+    void EndFall() { FallAt = -1; ExtraLieSeconds = 0.f; }
     // The shown pose stands still for Seconds and then goes on from there (淫人王's knockout and parry holds). Presentation
     // only: movement, input and authority time never pause.
     void FreezePose(float Seconds) { FreezeLeft = FMath::Clamp(FMath::Max(FreezeLeft, Seconds), 0.f, .3f); }

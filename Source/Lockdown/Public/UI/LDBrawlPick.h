@@ -37,6 +37,14 @@ namespace LDBrawlPick
     LOCKDOWN_API LDBuildRing::FView PublicRing(const FLDBrawlBoardRow& Row, const FLDDemoContentDefinitions& Content, const LDHUD::FSlotKeys& Keys);
     // Text broken to at most Lines lines of Width, the last one cut with "…"; Measure gives a piece's width.
     LOCKDOWN_API TArray<FString> Wrap(const FString& Text, float Width, int32 Lines, TFunctionRef<float(const FString&)> Measure);
+    // A 打法族 as the first pick offers it: how it fights in one line, its name and its three deliveries.
+    struct FFamily
+    {
+        FString Name, How;
+        FSkill Skills[3];
+    };
+    // The family whose core card Core is; false when the ruleset has none.
+    LOCKDOWN_API bool FamilyOf(const FLDDemoContentDefinitions& Content, FName Core, const LDHUD::FSlotKeys& Keys, FFamily& Out);
     // The cards' boxes on a layer of this size, centred, for Count options.
     LOCKDOWN_API TArray<FBox2D> CardBoxes(int32 Count, const FVector2D& Size);
 }
@@ -55,6 +63,8 @@ public:
         FString PickKeys[4];
         const FLDBrawlBoardRow* Me = nullptr;
         const FLDBrawlBoardRow* Foe = nullptr;
+        // The own 打法族 (FLDProgressionView::BrawlFamily); None before it is chosen.
+        FName OwnFamily;
         int32 MySeat = INDEX_NONE, FoeSeat = INDEX_NONE;
     };
     TWeakObjectPtr<ULDChoicesPanel> Choices;
@@ -94,7 +104,10 @@ private:
         LDBuildRing::ERadar Radar = LDBuildRing::ERadar::None;
         FString RadarLine;
         TArray<ELDDemoElement> Elements;
+        // The family the card stands for (bFamily: the first pick), whose core card it is.
+        LDBrawlPick::FFamily Family;
     };
+    void PaintFamily(const LDUIPaint::FContext& P, int32 Layer, const FCard& Card, const FBox2D& Box) const;
     void Click(const FHit& Hit);
     void Take(int32 Card, ELDDemoElement Element);
     FHit HitAt(const FGeometry& Geometry, FVector2D Absolute) const;
@@ -107,6 +120,8 @@ private:
     uint32 Model = 0;
     FGuid Offer;
     FString Source;
+    // The head batch is the choice of a family: it cannot be skipped, and the round's other batches are dealt after it.
+    bool bFamily = false;
     int32 Waiting = 0, Rerolls = 0, SkipPoints = 0;
     TArray<FCard> Cards;
     LDBrawlPick::FBuild Mine, Theirs;
