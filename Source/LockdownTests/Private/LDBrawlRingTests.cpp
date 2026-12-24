@@ -53,11 +53,11 @@ bool FLDBrawlRingEdgeTest::RunTest(const FString&)
     TestEqual(TEXT("Equally far: the one with less life"), RingOutVictim(Level, Life), 1);
 
     // A spot to walk to is never inside a pillar, and moves no farther than it must.
-    const FVector2D Pillar = PillarCentre(0), Out = Pillar.GetSafeNormal();
+    const FVector2D Post = PillarCentre(0), Out = Post.GetSafeNormal();
     TestTrue(TEXT("Open floor stays"), ClearOfPillars(FVector2D(20., 30.), 110., 600.) == FVector2D(20., 30.));
-    TestTrue(TEXT("The near side of a pillar"), ClearOfPillars(Pillar + Out * 30., 110., 600.).Equals(Pillar + Out * 110., .01));
-    TestTrue(TEXT("The inner side when the outer one is out"), ClearOfPillars(Pillar + Out * 30., 110., 400.).Equals(Pillar - Out * 110., .01));
-    TestTrue(TEXT("The pillar's own middle goes inward"), ClearOfPillars(Pillar, 110., 600.).Equals(Pillar - Out * 110., .01));
+    TestTrue(TEXT("The near side of a pillar"), ClearOfPillars(Post + Out * 30., 110., 600.).Equals(Post + Out * 110., .01));
+    TestTrue(TEXT("The inner side when the outer one is out"), ClearOfPillars(Post + Out * 30., 110., 400.).Equals(Post - Out * 110., .01));
+    TestTrue(TEXT("The pillar's own middle goes inward"), ClearOfPillars(Post, 110., 600.).Equals(Post - Out * 110., .01));
 
     // The two ends of the entry diagonal stand inside the hold, with rail behind them and no pillar on them.
     for (int32 Side = 0; Side < 2; ++Side)
