@@ -146,9 +146,9 @@ Paint = max(Paint, max(RimA, RimB));
 
 // Spray paint outside the rail in the ring's own colour: a ragged band with drips of overspray, never inside the line.
 float SprayBand = smoothstep(R + 14.0, R + 40.0, Dist) * (1.0 - smoothstep(R + 60.0, R + 170.0 + 140.0 * Cloud, Dist));
-float Spray = SprayBand * smoothstep(0.44, 0.6, Cloud) * (0.8 + 0.2 * Grit);
-Col = lerp(Col, Accent.rgb * 0.16, Spray * 0.7);
-Emis += Accent.rgb * Spray * 0.012;
+float Spray = SprayBand * smoothstep(0.52, 0.72, Cloud) * (0.8 + 0.2 * Grit);
+Col = lerp(Col, Accent.rgb * 0.09, Spray * 0.55);
+Emis += Accent.rgb * Spray * 0.004;
 
 // Paint and hazard over the ground.
 float PaintMask = Paint * lerp(0.55, 1.0, Wear);
