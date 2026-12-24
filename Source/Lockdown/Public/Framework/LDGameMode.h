@@ -353,7 +353,7 @@ public:
     // ---- P4-B 候补席 (Framework/LDGameModeSession.cpp) ----
     // The one public focus a bench spectator follows: the final's emblem carrier, then the escort box's carrier, then the
     // public trending leader (alive), then the Lobby Host. Invalid outside a match.
-    FGuid ReadBenchFocus() const;
+    virtual FGuid ReadBenchFocus() const;
     // The connected bench spectators (bodiless late joiners), in arrival order.
     void ReadBenchViewers(TArray<ALDPlayerController*>& Out) const;
     bool IsBenchViewer(const ALDPlayerController* Controller) const;
@@ -612,6 +612,9 @@ public:
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) {}
     // Close: what the mode's own rules add to the result before it locks (ALDBrawlGameMode: places and records).
     virtual void FillModeResult(FLDResultView& View) const {}
+    // The contender a seated one without a living body watches now (its relay carries that one's legal view, as a bench
+    // spectator's does); invalid: none, it sees only its own last place.
+    virtual FGuid ModeWatchFocus(const FGuid& Contender) const { return FGuid(); }
     // The authority instant the mode needs a boundary at (MAX_int64: none).
     virtual int64 NextModeDueMs() const { return MAX_int64; }
     // Where a body the shared flow would draw a spawn for stands instead (false: the shared draw).

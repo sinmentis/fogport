@@ -48,6 +48,8 @@ public:
     virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) override;
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) override;
     virtual int64 NextModeDueMs() const override;
+    virtual FGuid ModeWatchFocus(const FGuid& Contender) const override;
+    virtual FGuid ReadBenchFocus() const override;
     virtual void FillModeResult(FLDResultView& View) const override;
     // Transactions: the pick window's end picks and installs what is still open (AutoPickBrawl) before the fight closes the build.
     virtual bool AdvanceModeTransactions(const FLDGameplayWritePermit& Permit, FString& Error) override;
@@ -62,7 +64,9 @@ public:
     // by then, so two falls in one step are a tie ball. False when it does not count: no live ball, or that side is down.
     bool ScoreKnockout(int32 Ring, int32 Side, ELDBrawlFall Reason);
 
-    // The flow of one match: a pick window, the three duels, a short settle, six times; then the result.
+    // The flow of one match: a pick window, the three duels, a short settle, six times; then the result. In the placement
+    // round the championship (ring 0) waits, its finalists bodiless and watching, until the other duels are decided; it is
+    // fought alone and its end closes the match at once, without a settle.
     enum class EStage : uint8 { Waiting, Pick, Fight, Settle, Over };
     EStage GetStage() const { return Stage; }
     const FLDBrawlTournament& GetTournament() const { return Table; }
@@ -107,6 +111,8 @@ protected:
     // the reason instead of waiting forever.
     static constexpr int64 PlaceNearMs = 1000;
     static constexpr int64 PlaceFaultMs = 10000;
+    // Ends the ring's effects and retires its duelists' living bodies; their next life is a placement's.
+    bool RetireRing(int32 Ring, const FLDGameplayWritePermit& Permit, FString& Error);
     bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
     bool ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
     // Ends everything both duelists still have in the world (flights, zones, ties, queued repeats, marks and controls).
@@ -122,6 +128,16 @@ protected:
     // Seat Id is a human whose choice the flow waits for: present and connected now.
     bool IsHumanWaitedFor(const FGuid& Id) const;
     bool AnyOfferOpen() const;
+    // The championship waits for the other placement duels.
+    bool IsFinalWaiting() const;
+    // Bit r: ring r has a duel being fought now.
+    uint8 OpenRings() const;
+    // Whom a watcher of ring Ring follows: side 0, or the side still standing once the duel is decided or side 0 has left.
+    FGuid WatchedDuelist(int32 Ring) const;
+    // Every seat whose own duel is decided or still waits watches an open ring; it keeps the last one until the next round.
+    void UpdateWatching();
+    // Contender to the ring it watches.
+    TMap<FGuid, int32> Watching;
     void PushArenaStates();
     void PublishBoard();
     FString SeatName(int32 Seed) const;
@@ -141,7 +157,15 @@ protected:
 public:
     // A present human skipped this round's results (ServerSkipBrawlSettle); the settle ends once every one has.
     void SkipSettle(ALDPlayerController& Controller);
+    // A watching player asks for the next or previous ring still fighting (ServerCycleBrawlWatch).
+    void CycleWatch(ALDPlayerController& Controller, bool bNext);
+    // A player's machine has its effects in memory: the first cast of the fight will not freeze it.
+    void NoteEffectsReady(ALDPlayerController& Controller);
 private:
+    // The fight still waits for a present human's effects (LDBrawlLoad); the wait itself ends here when it runs out.
+    bool HoldForEffects(int64 Now);
+    TSet<TWeakObjectPtr<ALDPlayerController>> EffectsReady;
+    int64 LoadWaitSinceMs = 0;
     TSet<FGuid> SettleSkipped;
     bool HumansSkippedSettle() const;
 #if !UE_BUILD_SHIPPING

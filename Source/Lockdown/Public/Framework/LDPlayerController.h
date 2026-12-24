@@ -57,6 +57,8 @@ public:
     void SetBrawlMode(bool bEnabled);
     // 淫人王: skip the round's results (the settle ends once every present human skipped it).
     void SkipBrawlSettle();
+    // 淫人王: while watching, the next or previous ring still fighting.
+    void CycleBrawlWatch(bool bNext);
     void ReturnFromPractice();
     void StartDemoMatch();
     // Host only: end the running match without a winner / take the room back to a new Lobby.
@@ -70,6 +72,9 @@ public:
     // bodiless for the next one, following BenchFocus, the one public focus whose legal view its relay mirrors.
     UPROPERTY(Replicated) bool bBenchSpectator=false;
     UPROPERTY(Replicated) FGuid BenchFocus;
+    // This machine's view follows BenchFocus: a bench spectator, or a seated player without a body whose mode lets it watch
+    // (淫人王: its own duel is decided, or it waits for the championship).
+    bool IsWatching() const { return bBenchSpectator || (BenchFocus.IsValid() && !GetPawn()); }
     // The locked result while its winner moment (App Spec §7) runs on this machine: the public room names the moment's
     // end in server world seconds, so every client ends it together; Esc skips only the local one. Null otherwise.
     const struct FLDResultView* ActiveWinnerMoment() const;
@@ -83,6 +88,9 @@ public:
     UFUNCTION(Server,Reliable) void ServerReconnectRoom(const FGuid& Ticket);
     UFUNCTION(Server,Reliable) void ServerLeaveDemoRoom();
     UFUNCTION(Server,Reliable) void ServerSkipBrawlSettle();
+    UFUNCTION(Server,Reliable) void ServerCycleBrawlWatch(bool bNext);
+    // 淫人王: this machine's effects are loaded and warmed for the arena, once per arena (ALDBrawlGameMode::NoteEffectsReady).
+    UFUNCTION(Server,Reliable) void ServerBrawlEffectsReady();
     UFUNCTION(Client,Reliable) void ClientRestoreRequestCursors(uint32 Generation,uint64 BuildNext,uint64 BuildPending,
         uint64 DevNext,uint64 DevPending,uint64 DirectThrough,uint64 SessionThrough,uint32 MoveOrder,uint32 MoveEpoch);
     UFUNCTION(Server,Reliable) void ServerDemoSessionCommand(const FLDSessionRequest& Request);
@@ -363,6 +371,9 @@ private:
     // Posts a room command refusal as IntentFeedback under a new serial marked refused.
     void PostRoomRefusal(const FString& Reason);
     bool bControlsSuppressed=false;
+    // The brawl board this machine reported its loaded effects for.
+    TWeakObjectPtr<const AActor> EffectsReportedFor;
+    void ReportBrawlEffects();
     UPROPERTY() TObjectPtr<class UInputMappingContext> NavigationInputContext;
     bool bNavigationContextActive=false;
     // Keys that were physically down when local input was released: each is ignored until it is let go once, so a
