@@ -128,4 +128,29 @@ bool FLDBrawlTieTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlBallJudgeTest, "Lockdown.Rules.Brawl.BallJudge",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlBallJudgeTest::RunTest(const FString&)
+{
+    using LDBrawlBall::EEnd;
+    using EFall = ELDBrawlFall;
+    const auto Judged = [this](const TCHAR* What, EFall A, EFall B, EEnd End, int32 Scorer)
+    {
+        const EFall Fallen[2] = {A, B};
+        int32 Got = 7;
+        TestTrue(What, LDBrawlBall::Judge(Fallen, Got) == End);
+        TestEqual(What, Got, Scorer);
+    };
+    Judged(TEXT("Side 0 out of life scores for side 1"), EFall::Blood, EFall::None, EEnd::Ko, 1);
+    Judged(TEXT("Side 1 over the edge scores for side 0"), EFall::None, EFall::RingOut, EEnd::RingOut, 0);
+    Judged(TEXT("A seat that left gives the ball away"), EFall::Left, EFall::None, EEnd::Left, 1);
+    Judged(TEXT("Both down in one step is a tie ball"), EFall::Blood, EFall::Blood, EEnd::BothDown, INDEX_NONE);
+    Judged(TEXT("Whatever took each of them down"), EFall::RingOut, EFall::Blood, EEnd::BothDown, INDEX_NONE);
+    Judged(TEXT("Nobody down ends nothing"), EFall::None, EFall::None, EEnd::None, INDEX_NONE);
+    // The board's codes are replicated and read by the HUD and the telemetry summary.
+    TestTrue(TEXT("End codes"), uint8(EEnd::Ko) == 1 && uint8(EEnd::Cap) == 2 && uint8(EEnd::CapTie) == 3 && uint8(EEnd::Left) == 4
+        && uint8(EEnd::TieSeed) == 7 && uint8(EEnd::RingOut) == 8 && uint8(EEnd::BothDown) == 9);
+    return true;
+}
+
 #endif

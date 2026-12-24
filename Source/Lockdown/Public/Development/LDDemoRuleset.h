@@ -5,6 +5,7 @@
 
 class FLDDemoContentSnapshot;
 struct FLDBrawlCombat;
+struct FLDBrawlBuild;
 
 // 淫人王 plan v2: the brawl ruleset's own rules (SourceData/Demo/Rulesets/brawl.json "rules", projected by
 // Scripts/DemoRulesets.py). Times are ms, lengths cm, ratios bp.
@@ -56,6 +57,8 @@ namespace LDDemoRuleset
     LOCKDOWN_API FString PayloadPath(ELDRuleset Ruleset);
     // The payload's combat switches (step 2, FLDBrawlCombat; the loaded catalog carries them in Definitions.Combat). For tests.
     LOCKDOWN_API bool ParseBrawlCombat(const TArray<uint8>& Payload, FLDBrawlCombat& Out, FString& Error);
+    // The payload's build rules (FLDBrawlBuild; the loaded catalog carries them in Definitions.Build). For tests.
+    LOCKDOWN_API bool ParseBrawlBuild(const TArray<uint8>& Payload, FLDBrawlBuild& Out, FString& Error);
     // The switches that are on, comma separated ("none"), for logs.
     LOCKDOWN_API FString DescribeCombat(const FLDBrawlCombat& Combat);
 }
