@@ -150,7 +150,16 @@ bool FLDBrawlOfferDirectionTest::RunTest(const FString&)
     LDProgression::CardOfferWeights(Plain, Build, 2, 0, Classic);
     TestTrue(TEXT("The missing card weighs double, in the brawl alone"), Classic.Contains(TEXT("build_mine"))
         && Weights.FindRef(TEXT("build_mine")) == 2 * Classic.FindRef(TEXT("build_mine")));
-    TestTrue(TEXT("The classic pool keeps every card"), Classic.Contains(Content.Build.BannedCards[0]) && !Weights.Contains(Content.Build.BannedCards[0]));
+    // Not every banned card fits this build in the classic pool either: the brawl's pool is that pool without the banned ones.
+    int32 Dropped = 0;
+    bool bRest = true;
+    for (const TPair<FName, int64>& Card : Classic)
+    {
+        const bool bBanned = Content.Build.BannedCards.Contains(Card.Key);
+        Dropped += bBanned ? 1 : 0;
+        bRest &= Weights.Contains(Card.Key) != bBanned;
+    }
+    TestTrue(TEXT("The brawl's pool is the classic one without its banned cards"), Dropped > 0 && bRest && Weights.Num() == Classic.Num() - Dropped);
     return true;
 }
 

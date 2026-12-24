@@ -87,8 +87,11 @@ namespace LDPathSteering
             const FVector Next = Path[Index + 1] - Foot;
             const auto* Capsule = Body.GetCapsuleComponent();
             const double CornerDistanceSq = FVector::DistSquared2D(Foot, Path[Index]);
+            // A walking body crosses the corner in whole steps, so the nearest it is seen is up to half a step off: asking for
+            // less held it there, stepping to and fro over the corner, until the no-progress replan.
+            const double OnCorner = Move ? FMath::Clamp(Move->GetMaxSpeed() * Body.GetWorld()->GetDeltaSeconds() * .55, 1., WaypointToleranceCm * .5) : 1.;
             if (Move && Capsule && !bSlopedFloor && FMath::Abs(Next.Z) <= ElevationCornerDeltaZCm
-                && CornerDistanceSq > 1. && CornerDistanceSq <= FMath::Square(WaypointToleranceCm))
+                && CornerDistanceSq > OnCorner * OnCorner && CornerDistanceSq <= FMath::Square(WaypointToleranceCm))
             {
                 // A Recast corner is a clearance point for the centre of the capsule. Leaving it early can
                 // send the capsule straight into the prop even though both original path legs are clear.
