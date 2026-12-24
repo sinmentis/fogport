@@ -1,4 +1,6 @@
 #include "Framework/LDCaptureTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Development/LDDemoContentDefinitions.h"
 #include "Development/LDGrowthProtocol.h"
 #include "Combat/LDAttributeProjection.h"
@@ -342,7 +344,13 @@ bool LDCapture::ValidateResultView(const FLDResultView& View, FString& Error, bo
             WinnerListed = true;
         }
     }
-    if (!WinnerListed || Humans < 1 || Humans > (bVFXTest ? LDMatchLifecycle::VFXMaxPlayers : LDMatchLifecycle::MaxContenders)
+    // DEV brawl telemetry (-LDBrawlHostAI): the host watches from the bench, so the roster opponents are every row.
+#if UE_BUILD_SHIPPING
+    constexpr int32 MinHumans = 1;
+#else
+    static const int32 MinHumans = FParse::Param(FCommandLine::Get(), TEXT("LDBrawlHostAI")) ? 0 : 1;
+#endif
+    if (!WinnerListed || Humans < MinHumans || Humans > (bVFXTest ? LDMatchLifecycle::VFXMaxPlayers : LDMatchLifecycle::MaxContenders)
         || View.Rows.Num() - Humans > (bVFXTest ? LDMatchLifecycle::VFXDummyCount : LDMatchLifecycle::MaxOpponents))
     { return FailCaptureView(Error, TEXT("Result winner or roster composition is inconsistent.")); }
     // P3-E: the frozen waves, oldest first, minted inside the match, closed after their mint and naming only roster seats.

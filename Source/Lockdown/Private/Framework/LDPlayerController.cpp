@@ -1,4 +1,5 @@
 #include "Framework/LDPlayerController.h"
+#include "Framework/LDBrawlGameMode.h"
 #include "UI/LDResultReport.h"
 #include "Character/LDCameraMotion.h"
 #include "Containers/Ticker.h"
@@ -92,6 +93,7 @@ void ALDPlayerController::BeginPlay()
     LDDemoTests::StartAimCaptureProbe(*this);
     LDDemoTests::StartUICoverageProbe(*this);
     LDDemoTests::StartGameRecorder();
+    ALDBrawlGameMode::StartRoomDriver(*this);
 #endif
 }
 
