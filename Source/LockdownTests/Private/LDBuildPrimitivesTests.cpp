@@ -381,7 +381,7 @@ struct FLDBuildPrimitivesAccess
     { return Driver.BindGuardRebound(Body, Source, EffectId, Error); }
     static bool ScheduleAutoRecasts(ALDCombatDirector& Driver, FLDBodyCombatState& Body, const FLDCombatSourceRef& Source,
         const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action, int64 NowMs, FString& Error)
-    { return Driver.ScheduleAutoRecasts(Body, Source, Terms, Action, NowMs, Error); }
+    { return Driver.ScheduleAutoRecasts(Body, Source, Terms, Action, nullptr, NowMs, Error); }
     static void AimBarrageShot(const ALDCombatDirector& Driver, const FLDBodyCombatState& Body, const ALDCharacter& Actor,
         FLDCombatAction& Shot) { Driver.AimBarrageShot(Body, Actor, Shot); }
     static int64 QuickWitCut(const ALDCombatDirector& Driver, const FLDBodyCombatState& Body, const FLDCombatSourceRef& Source, int64 NowMs)
