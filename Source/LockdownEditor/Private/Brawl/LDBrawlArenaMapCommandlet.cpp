@@ -41,11 +41,11 @@
 #include "UObject/SavePackage.h"
 #include "World/LDBrawlArena.h"
 
-namespace
+namespace LDBrawlArenaMapDetail
 {
-bool Fail(FString& Error, const FString& Detail) { Error = Detail; return false; }
+bool BrawlFail(FString& Error, const FString& Detail) { Error = Detail; return false; }
 
-template <typename T> T* AddExpression(UMaterial& Material, int32 X, int32 Y)
+template <typename T> T* BrawlAddExpression(UMaterial& Material, int32 X, int32 Y)
 {
     T* Expression = NewObject<T>(&Material, NAME_None, RF_Transactional);
     Expression->MaterialExpressionEditorX = X;
@@ -54,22 +54,22 @@ template <typename T> T* AddExpression(UMaterial& Material, int32 X, int32 Y)
     return Expression;
 }
 
-bool SaveAsset(UObject& Asset, FString& Error)
+bool BrawlSaveAsset(UObject& Asset, FString& Error)
 {
     UPackage* Package = Asset.GetOutermost();
     const FString File = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
     FSavePackageArgs Args;
     Args.TopLevelFlags = RF_Public | RF_Standalone;
-    return UPackage::SavePackage(Package, &Asset, *File, Args) || Fail(Error, TEXT("Cannot save ") + File);
+    return UPackage::SavePackage(Package, &Asset, *File, Args) || BrawlFail(Error, TEXT("Cannot save ") + File);
 }
 
 // M_LDBrawlFloor: one custom node (Scripts/BrawlArenaFloor.hlsl) over the world position and the arena's parameters.
-UMaterial* BuildFloorMaterial(FString& Error)
+UMaterial* BrawlBuildFloorMaterial(FString& Error)
 {
     FString Code;
     const FString Hlsl = FPaths::Combine(FPaths::ProjectDir(), TEXT("Scripts"), TEXT("BrawlArenaFloor.hlsl"));
-    if (!FFileHelper::LoadFileToString(Code, *Hlsl)) { Fail(Error, TEXT("Missing floor node code: ") + Hlsl); return nullptr; }
+    if (!FFileHelper::LoadFileToString(Code, *Hlsl)) { BrawlFail(Error, TEXT("Missing floor node code: ") + Hlsl); return nullptr; }
     Code.ReplaceInline(TEXT("\r\n"), TEXT("\n"));
     const FString PackageName = ULDBrawlArenaMapCommandlet::FloorPackage;
     // An earlier build's asset is loaded whole first, so it is rebuilt in place and saves (a partly loaded package cannot).
@@ -92,7 +92,7 @@ UMaterial* BuildFloorMaterial(FString& Error)
     }
     else { Material = NewObject<UMaterial>(Package, *Name, RF_Public | RF_Standalone | RF_Transactional); }
     Material->PreEditChange(nullptr);
-    auto* Custom = AddExpression<UMaterialExpressionCustom>(*Material, -300, 0);
+    auto* Custom = BrawlAddExpression<UMaterialExpressionCustom>(*Material, -300, 0);
     Custom->Description = TEXT("LDBrawlFloor");
     Custom->OutputType = CMOT_Float3;
     Custom->Code = Code;
@@ -107,7 +107,7 @@ UMaterial* BuildFloorMaterial(FString& Error)
     Emis.OutputName = TEXT("Emis"); Emis.OutputType = CMOT_Float3;
     Custom->PostEditChange();
 
-    auto* World = AddExpression<UMaterialExpressionWorldPosition>(*Material, -900, -300);
+    auto* World = BrawlAddExpression<UMaterialExpressionWorldPosition>(*Material, -900, -300);
     Custom->Inputs[0].Input.Connect(0, World);
     const struct { const TCHAR* Name; FLinearColor Default; } Vectors[] = {
         {TEXT("Centre"), FLinearColor(0, 0, 0, 0)},
@@ -119,7 +119,7 @@ UMaterial* BuildFloorMaterial(FString& Error)
     };
     for (int32 I = 0; I < UE_ARRAY_COUNT(Vectors); ++I)
     {
-        auto* Param = AddExpression<UMaterialExpressionVectorParameter>(*Material, -900, -180 + I * 120);
+        auto* Param = BrawlAddExpression<UMaterialExpressionVectorParameter>(*Material, -900, -180 + I * 120);
         Param->ParameterName = Vectors[I].Name;
         Param->DefaultValue = Vectors[I].Default;
         // RGBA output (index 5) carries all four channels.
@@ -128,12 +128,12 @@ UMaterial* BuildFloorMaterial(FString& Error)
     const struct { const TCHAR* Name; float Default; } Scalars[] = {{TEXT("Live"), 1.f}, {TEXT("Pillars"), 0.f}};
     for (int32 I = 0; I < UE_ARRAY_COUNT(Scalars); ++I)
     {
-        auto* Param = AddExpression<UMaterialExpressionScalarParameter>(*Material, -900, 440 + I * 100);
+        auto* Param = BrawlAddExpression<UMaterialExpressionScalarParameter>(*Material, -900, 440 + I * 100);
         Param->ParameterName = Scalars[I].Name;
         Param->DefaultValue = Scalars[I].Default;
         Custom->Inputs[6 + I].Input.Connect(0, Param);
     }
-    auto* Time = AddExpression<UMaterialExpressionTime>(*Material, -900, 660);
+    auto* Time = BrawlAddExpression<UMaterialExpressionTime>(*Material, -900, 660);
     Custom->Inputs[8].Input.Connect(0, Time);
 
     UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
@@ -153,11 +153,11 @@ UMaterial* BuildFloorMaterial(FString& Error)
     Material->PostEditChange();
     Material->MarkPackageDirty();
     FAssetRegistryModule::AssetCreated(Material);
-    if (!SaveAsset(*Material, Error)) { return nullptr; }
+    if (!BrawlSaveAsset(*Material, Error)) { return nullptr; }
     return Material;
 }
 
-template <typename T> T* Spawn(UWorld& World, const FVector& At, const FRotator& Rotation, const TCHAR* Label)
+template <typename T> T* BrawlSpawn(UWorld& World, const FVector& At, const FRotator& Rotation, const TCHAR* Label)
 {
     FActorSpawnParameters Params;
     T* Actor = World.SpawnActor<T>(At, Rotation, Params);
@@ -165,10 +165,10 @@ template <typename T> T* Spawn(UWorld& World, const FVector& At, const FRotator&
     return Actor;
 }
 
-void Atmosphere(UWorld& World)
+void BrawlAtmosphere(UWorld& World)
 {
     // Moon: a cool, weak light from the north-west that rims the fighters against the floor; no shadows (the key casts them).
-    if (auto* Moon = Spawn<ADirectionalLight>(World, FVector(0, 0, 2000), FRotator(-38., 60., 0.), TEXT("BrawlMoon")))
+    if (auto* Moon = BrawlSpawn<ADirectionalLight>(World, FVector(0, 0, 2000), FRotator(-38., 60., 0.), TEXT("BrawlMoon")))
     {
         auto* Light = Cast<UDirectionalLightComponent>(Moon->GetLightComponent());
         Light->SetMobility(EComponentMobility::Movable);
@@ -176,7 +176,7 @@ void Atmosphere(UWorld& World)
         Light->SetLightColor(FLinearColor(.5f, .62f, 1.f));
         Light->SetCastShadows(false);
     }
-    if (auto* Sky = Spawn<ASkyLight>(World, FVector(0, 0, 1500), FRotator::ZeroRotator, TEXT("BrawlSkyLight")))
+    if (auto* Sky = BrawlSpawn<ASkyLight>(World, FVector(0, 0, 1500), FRotator::ZeroRotator, TEXT("BrawlSkyLight")))
     {
         auto* Light = Sky->GetLightComponent();
         Light->SetMobility(EComponentMobility::Movable);
@@ -187,7 +187,7 @@ void Atmosphere(UWorld& World)
         Light->bLowerHemisphereIsBlack = true;
     }
     // Harbour fog: thin, cold, with volumetric scattering so the key light's cone reads in the air.
-    if (auto* Fog = Spawn<AExponentialHeightFog>(World, FVector(0, 0, -100), FRotator::ZeroRotator, TEXT("BrawlHarbourFog")))
+    if (auto* Fog = BrawlSpawn<AExponentialHeightFog>(World, FVector(0, 0, -100), FRotator::ZeroRotator, TEXT("BrawlHarbourFog")))
     {
         auto* F = Fog->GetComponent();
         F->SetFogDensity(.035f);
@@ -199,7 +199,7 @@ void Atmosphere(UWorld& World)
         F->SetVolumetricFogExtinctionScale(.6f);
         F->SetVolumetricFogDistance(4500.f);
     }
-    if (auto* Post = Spawn<APostProcessVolume>(World, FVector::ZeroVector, FRotator::ZeroRotator, TEXT("BrawlGrade")))
+    if (auto* Post = BrawlSpawn<APostProcessVolume>(World, FVector::ZeroVector, FRotator::ZeroRotator, TEXT("BrawlGrade")))
     {
         Post->bUnbound = true;
         FPostProcessSettings& S = Post->Settings;
@@ -217,18 +217,18 @@ void Atmosphere(UWorld& World)
     }
 }
 
-bool Navigation(UWorld& World, FString& Error)
+bool BrawlNavigation(UWorld& World, FString& Error)
 {
     auto* Nav = Cast<ULDDemoNavigationSystem>(World.GetNavigationSystem());
-    if (!Nav || !Nav->HasApprovedAgent()) { return Fail(Error, TEXT("The brawl map needs the Lockdown navigation system and its approved agent.")); }
+    if (!Nav || !Nav->HasApprovedAgent()) { return BrawlFail(Error, TEXT("The brawl map needs the Lockdown navigation system and its approved agent.")); }
     const auto* Capsule = GetDefault<ALDCharacter>()->GetCapsuleComponent();
     const double Half = LDBrawlArena::CourtHalfCm + Capsule->GetUnscaledCapsuleRadius() * 2.;
     for (int32 I = 0; I < LDBrawlArena::SiteCount; ++I)
     {
         const FVector Size(Half * 2., Half * 2., 600.);
         const FVector Centre(LDBrawlArena::SiteSpacingCm * I, 0., 200.);
-        auto* Bounds = Spawn<ALDRegionNavBounds>(World, Centre, FRotator::ZeroRotator, *FString::Printf(TEXT("BrawlNavigationBounds_%d"), I));
-        if (!Bounds) { return Fail(Error, TEXT("Brawl navigation bounds creation failed.")); }
+        auto* Bounds = BrawlSpawn<ALDRegionNavBounds>(World, Centre, FRotator::ZeroRotator, *FString::Printf(TEXT("BrawlNavigationBounds_%d"), I));
+        if (!Bounds) { return BrawlFail(Error, TEXT("Brawl navigation bounds creation failed.")); }
         Bounds->Configure(Size);
         Bounds->Brush = NewObject<UModel>(Bounds, NAME_None, RF_Transactional);
         Bounds->Brush->Initialize(Bounds, false);
@@ -236,7 +236,7 @@ bool Navigation(UWorld& World, FString& Error)
         auto* Builder = NewObject<UCubeBuilder>(Bounds, NAME_None, RF_Transactional);
         Bounds->BrushBuilder = Builder;
         Builder->X = Size.X; Builder->Y = Size.Y; Builder->Z = Size.Z;
-        if (!Builder->Build(&World, Bounds)) { return Fail(Error, TEXT("Brawl navigation brush generation failed.")); }
+        if (!Builder->Build(&World, Bounds)) { return BrawlFail(Error, TEXT("Brawl navigation brush generation failed.")); }
         Bounds->SetActorLocation(Centre);
         Bounds->Brush->BuildBound();
         Bounds->GetBrushComponent()->BuildSimpleBrushCollision();
@@ -253,7 +253,7 @@ bool Navigation(UWorld& World, FString& Error)
         Recast = Cast<ARecastNavMesh>(Nav->CreateNavigationDataInstanceInLevel(Config, World.PersistentLevel));
         if (Recast) { Nav->RequestRegistrationDeferred(*Recast); }
     }
-    if (!Recast) { return Fail(Error, TEXT("The brawl map requires native Recast navigation data.")); }
+    if (!Recast) { return BrawlFail(Error, TEXT("The brawl map requires native Recast navigation data.")); }
     Recast->TileSizeUU = 1024;
     for (uint8 R = 0; R < uint8(ENavigationDataResolution::MAX); ++R)
     {
@@ -266,13 +266,13 @@ bool Navigation(UWorld& World, FString& Error)
     FAssetCompilingManager::Get().FinishAllCompilation();
     Nav->RemoveNavigationBuildLock(ENavigationBuildLock::AsyncLoadLock, UNavigationSystemV1::ELockRemovalRebuildAction::NoRebuild);
     if (!ULDSceneAuthoringLibrary::BakeNavigation(&World, Error)) { return false; }
-    return Nav->IsNavigationBuilt(World.GetWorldSettings()) || Fail(Error, TEXT("Brawl navigation build did not finish."));
+    return Nav->IsNavigationBuilt(World.GetWorldSettings()) || BrawlFail(Error, TEXT("Brawl navigation build did not finish."));
 }
 
-bool BuildMap(FString& Error)
+bool BrawlBuildMap(FString& Error)
 {
     UWorld* World = UEditorLoadingAndSavingUtils::NewBlankMap(false);
-    if (!World || !World->GetWorldSettings()) { return Fail(Error, TEXT("Cannot create the brawl editor world.")); }
+    if (!World || !World->GetWorldSettings()) { return BrawlFail(Error, TEXT("Cannot create the brawl editor world.")); }
     AWorldSettings* Settings = World->GetWorldSettings();
     if (UNavigationSystemConfig* NavConfig = Settings->GetNavigationSystemConfig())
     {
@@ -281,12 +281,12 @@ bool BuildMap(FString& Error)
         World->SetNavigationSystem(nullptr);
         FNavigationSystem::AddNavigationSystemToWorld(*World, FNavigationSystemRunMode::EditorMode);
     }
-    Atmosphere(*World);
+    BrawlAtmosphere(*World);
     for (int32 I = 0; I < LDBrawlArena::SiteCount; ++I)
     {
-        auto* Arena = Spawn<ALDBrawlArena>(*World, FVector(LDBrawlArena::SiteSpacingCm * I, 0., 0.), FRotator::ZeroRotator,
+        auto* Arena = BrawlSpawn<ALDBrawlArena>(*World, FVector(LDBrawlArena::SiteSpacingCm * I, 0., 0.), FRotator::ZeroRotator,
             *FString::Printf(TEXT("BrawlArena_%d"), I));
-        if (!Arena) { return Fail(Error, TEXT("Brawl arena spawn failed.")); }
+        if (!Arena) { return BrawlFail(Error, TEXT("Brawl arena spawn failed.")); }
         Arena->ArenaIndex = I;
         Arena->Tags.Add(ALDBrawlArena::AnchorTag(I));
         Arena->RerunConstructionScripts();
@@ -295,21 +295,23 @@ bool BuildMap(FString& Error)
         {
             const FName Tag(*FString::Printf(TEXT("brawl_%d_%d"), I, Side));
             const double Lift = GetDefault<ALDCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
-            auto* Start = Spawn<APlayerStart>(*World, Arena->EntryWorld(Side) + FVector(0, 0, Lift), Arena->EntryRotation(Side),
+            auto* Start = BrawlSpawn<APlayerStart>(*World, Arena->EntryWorld(Side) + FVector(0, 0, Lift), Arena->EntryRotation(Side),
                 *FString::Printf(TEXT("BrawlStart_%d_%d"), I, Side));
-            if (!Start) { return Fail(Error, TEXT("Brawl player start spawn failed.")); }
+            if (!Start) { return BrawlFail(Error, TEXT("Brawl player start spawn failed.")); }
             Start->PlayerStartTag = Tag;
             Start->Tags.Add(Tag);
         }
     }
-    if (!Navigation(*World, Error)) { return false; }
+    if (!BrawlNavigation(*World, Error)) { return false; }
     if (!UEditorLoadingAndSavingUtils::SaveMap(World, ULDBrawlArenaMapCommandlet::MapPackage))
     {
-        return Fail(Error, TEXT("The brawl map could not be saved."));
+        return BrawlFail(Error, TEXT("The brawl map could not be saved."));
     }
     return true;
 }
 }
+
+using namespace LDBrawlArenaMapDetail;
 
 ULDBrawlArenaMapCommandlet::ULDBrawlArenaMapCommandlet()
 {
@@ -322,14 +324,14 @@ ULDBrawlArenaMapCommandlet::ULDBrawlArenaMapCommandlet()
 int32 ULDBrawlArenaMapCommandlet::Main(const FString& Params)
 {
     FString Error;
-    UMaterial* Floor = BuildFloorMaterial(Error);
+    UMaterial* Floor = BrawlBuildFloorMaterial(Error);
     if (!Floor)
     {
         UE_LOG(LogLDEditor, Error, TEXT("LD_BRAWL_ARENA_MAP_FAILED step=material %s"), *Error);
         return 1;
     }
     UE_LOG(LogLDEditor, Display, TEXT("LD_BRAWL_FLOOR_MATERIAL_BUILT path=%s"), *Floor->GetPathName());
-    if (!BuildMap(Error))
+    if (!BrawlBuildMap(Error))
     {
         UE_LOG(LogLDEditor, Error, TEXT("LD_BRAWL_ARENA_MAP_FAILED step=map %s"), *Error);
         return 1;

@@ -27,13 +27,13 @@ float Noise = N1 * 0.65 + N2 * 0.35;
 
 // Ground: wet back-street asphalt outside, a worn concrete slab inside the ring.
 float Inside = 1.0 - smoothstep(R - 2.0, R + 2.0, Dist);
-float3 Asphalt = float3(0.03, 0.03, 0.033) * (0.88 + 0.24 * Noise) * (0.93 + 0.14 * Grit);
+float3 Asphalt = float3(0.03, 0.03, 0.033) * (0.92 + 0.16 * Noise) * (0.95 + 0.1 * Grit);
 float3 Slab = float3(0.05, 0.049, 0.047) * (0.88 + 0.2 * Noise) * (0.95 + 0.1 * Grit);
 float3 Col = lerp(Asphalt, Slab, Inside);
 // Puddles: low, mirror-smooth patches on the asphalt (they catch the key light and the bulbs).
-float Wet = smoothstep(0.66, 0.86, N1 * 0.75 + N2 * 0.25) * (1.0 - Inside);
-Rough = lerp(lerp(0.8, 0.66, Inside), 0.12, Wet);
-Col *= lerp(1.0, 0.8, Wet);
+float Wet = smoothstep(0.55, 0.95, N1 * 0.75 + N2 * 0.25) * (1.0 - Inside);
+Rough = lerp(lerp(0.8, 0.66, Inside), 0.34, Wet);
+Col *= lerp(1.0, 0.9, Wet);
 // Slab joints: a 1.75 m grid of hairline cracks inside the ring.
 float2 Cell = abs(frac(P / 175.0 + 0.5) - 0.5) * 175.0;
 float Joint = (1.0 - smoothstep(0.6, 1.6, min(Cell.x, Cell.y))) * Inside;
@@ -128,10 +128,10 @@ Emis += float3(0.012, 0.012, 0.011) * PaintMask;
 // rails are down the ring line itself glows, since the whole edge is out.
 float Shrinking = step(Bound, R - 1.0);
 float Edge = Shrinking > 0.5 ? Bound : R - 9.0;
-float Glow = 1.0 - smoothstep(5.0, 12.0, abs(Dist - Edge));
+float Glow = 1.0 - smoothstep(6.0, 14.0, abs(Dist - Edge));
 float Pulse = 0.75 + 0.25 * sin(T * 6.2831853 * 1.2);
 float Lit = max(Shrinking, Ring.w);
-Emis += float3(1.0, 0.97, 0.92) * Glow * Lit * 7.0 * Pulse;
+Emis += float3(1.0, 0.97, 0.92) * Glow * Lit * 16.0 * Pulse;
 float Beyond = step(Bound, Dist) * Shrinking * step(Dist, R + 2.0);
 float Hatch = step(0.5, frac((P.x + P.y) / 36.0));
 Col = lerp(Col, Col * 0.35, Beyond * (0.5 + 0.5 * Hatch));
