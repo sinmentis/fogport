@@ -3,6 +3,7 @@
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDCombatDuel.h"
 #include "Development/LDDemoRuleset.h"
+#include "Development/LDBreakoutPresets.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Misc/FileHelper.h"
 
@@ -167,6 +168,22 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
             && Roster[Index].ReactionSdMs == 80 && Roster[Index].MissBp == 0);
     }
     TestEqual(TEXT("快手's dry spell lasts 3 s"), Roster[5].FlawMs, 3000);
+    // The starting habits of the second gameplay audit (item 7), and a kit of its own for each: no two share their three skills.
+    const int32 Punish[] = {4000, 6000, 5000, 5000, 9000, 7000}, Feint[] = {500, 1500, 2000, 1000, 0, 3500};
+    TSet<FString> Kits;
+    for (int32 Index = 0; Index < Roster.Num(); ++Index)
+    {
+        TestTrue(FString::Printf(TEXT("%s's habits"), Roster[Index].Name), Roster[Index].PunishBp == Punish[Index] && Roster[Index].FeintBp == Feint[Index]);
+        const FLDBreakoutPreset* Preset = LDBreakoutPresets::Find(FName(Roster[Index].BreakoutGoal));
+        if (!TestTrue(FString::Printf(TEXT("%s has a kit of three skills"), Roster[Index].Name), Preset && Preset->Skills.Num() == 3)) { continue; }
+        FString Kit;
+        for (const FLDBreakoutSkill& Skill : Preset->Skills) { Kit += Skill.Ability; }
+        Kits.Add(Kit);
+    }
+    TestTrue(TEXT("The kits differ"), Kits.Num() >= 5);
+    // A skill seen cut short is answered a quarter less for each time, never under 40%.
+    TestTrue(TEXT("Feints cost trust"), LDOpponentPolicy::DuelAnswerBp(0) == 10000 && LDOpponentPolicy::DuelAnswerBp(1) == 7500
+        && LDOpponentPolicy::DuelAnswerBp(2) == 5000 && LDOpponentPolicy::DuelAnswerBp(3) == 4000 && LDOpponentPolicy::DuelAnswerBp(9) == 4000);
     TestEqual(TEXT("An unknown flaw is none"), uint8(LDOpponentPolicy::DuelFlawOf(TEXT("nope"))), uint8(ELDOpponentDuelFlaw::None));
 
     // The reaction draw: stable per attack, a normal draw of the mean and spread less half the cadence.

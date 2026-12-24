@@ -13,6 +13,7 @@
 #include "Framework/LDPlayerController.h"
 #include "Framework/LDGameState.h"
 #include "Containers/Ticker.h"
+#include "Development/LDBreakoutPresets.h"
 #include "Development/LDDevelopmentDirector.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "TimerManager.h"
@@ -466,7 +467,20 @@ bool ALDBrawlGameMode::StartRound(int64 Now, const FLDGameplayWritePermit& Permi
     if (Table.Round() == 0)
     {
         if (!Development) { Error = TEXT("The brawl start needs the growth domain."); return false; }
-        if (!Development->InstallBrawlStartBuilds(Permit, Error)) { return false; }
+        // Each roster opponent fights with its family's own three skills, not the three every build starts with.
+        TMap<FGuid, TArray<FName>> Skills;
+        for (int32 Seed = 0; Seed < Rules.Seats; ++Seed)
+        {
+            const FLDBrawlRosterEntry* Entry = LDBrawlRoster::Of(GetWorld(), SeedId(Seed));
+            const FLDBreakoutPreset* Preset = Entry ? LDBreakoutPresets::Find(FName(Entry->BreakoutGoal)) : nullptr;
+            if (!Preset) { continue; }
+            TArray<FName>& Rows = Skills.Add(SeedId(Seed));
+            for (const FLDBreakoutSkill& Skill : Preset->Skills) { Rows.Add(FName(Skill.Ability)); }
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_KIT contender=%s q=%s w=%s e=%s"), *LDLog::Id(SeedId(Seed)),
+                Rows.Num() > 0 ? *Rows[0].ToString() : TEXT("-"), Rows.Num() > 1 ? *Rows[1].ToString() : TEXT("-"),
+                Rows.Num() > 2 ? *Rows[2].ToString() : TEXT("-"));
+        }
+        if (!Development->InstallBrawlStartBuilds(Skills, Permit, Error)) { return false; }
         // Every seat starts equal (固定 8 级、均衡加点): before any card, the same build, life, momentum and reach.
         FString First;
         for (int32 Seed = 0; Seed < Rules.Seats; ++Seed)

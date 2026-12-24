@@ -1203,7 +1203,8 @@ bool ALDDevelopmentDirector::GrantRestOffers(const FLDGameplayWritePermit& Permi
     return true;
 }
 
-bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const FLDGameplayWritePermit& Permit, FString& Error)
+bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const TMap<FGuid, TArray<FName>>& Skills, const FLDGameplayWritePermit& Permit,
+    FString& Error)
 {
     ALDGameMode* GameMode = Mode();
     if (!GameMode || !GameMode->Combat || !Content.IsValid() || Permit.GetBoundary().Match != Match
@@ -1215,6 +1216,34 @@ bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const FLDGameplayWritePermi
     for (TPair<FGuid, FRecord>& Pair : Records)
     {
         FRecord& Record = Pair.Value;
+        if (const TArray<FName>* Rows = Skills.Find(Pair.Key))
+        {
+            FLDGrowthBuild Kit = Record.Build;
+            for (int32 Slot = 0; Slot < Rows->Num(); ++Slot)
+            {
+                const int32 Held = Kit.ActiveInSlot(uint8(Slot));
+                if (Held != INDEX_NONE && Kit.Actives[Held].Id == (*Rows)[Slot]) { continue; }
+                FLDGrowthBuild Swapped;
+                FName Replaced;
+                TArray<uint16> Reclaimed;
+                const ELDGrowthReason Reason = LDProgression::SwapSlotDelivery(Content->Get(), Kit, uint8(Slot), (*Rows)[Slot], Swapped,
+                    Replaced, Reclaimed);
+                if (Reason != ELDGrowthReason::None)
+                {
+                    Error = FString::Printf(TEXT("The brawl skill %s of %s was refused: %s."), *(*Rows)[Slot].ToString(),
+                        *Pair.Key.ToString(), LDGrowthWire::ReasonName(Reason));
+                    return false;
+                }
+                Kit = MoveTemp(Swapped);
+            }
+            if (Record.Build.Revision == MAX_uint64 || LDProgression::ValidateBuild(Content->Get(), Kit) != ELDGrowthReason::None)
+            {
+                Error = FString::Printf(TEXT("The brawl skills of %s do not form a valid build."), *Pair.Key.ToString());
+                return false;
+            }
+            Kit.Revision = Record.Build.Revision + 1;
+            Record.Build = MoveTemp(Kit);
+        }
         if (Record.CombatInstalled.BuildRevision == Record.Build.Revision) { continue; }
         FLDCombatPrepareResult Prepared = GameMode->Combat->PrepareBuildChange(MakeCaller(Pair.Key), MakeProjectionInput(Record.Build),
             Record.CombatInstalled);

@@ -162,6 +162,30 @@ bool ALDCombatDirector::StartDuelParry(const FLDCombatCaller& Caller, FString& R
     return true;
 }
 
+bool ALDCombatDirector::FeintDuel(const FLDCombatCaller& Caller, FString& Reason)
+{
+    const ALDGameMode* Mode=Core();
+    FLDBodyCombatState* Body=FindEntityBody(Caller.EntityId);
+    FLDCombatEntityRecord* Record=FindRecord(Caller.EntityId);
+    if (!DuelRules().bFeint || !Mode || !Body || !Record || Caller.Match!=Mode->GetMatchContext() || !Body->Action.IsSet()
+        || Body->Action->Kind!=ELDCombatActionKind::Ability || Body->Action->ReleaseAtMs<=Mode->GetAuthorityNowMs())
+    { Reason=TEXT("no_windup"); return false; }
+    const FLDCombatAction Cut=Body->Action.GetValue();
+    AbandonAction(*Body,ELDCombatReject::Cancelled);
+    PayDuelFeint(*Record,*Body,Cut,Mode->GetAuthorityNowMs(),TEXT("feint"));
+    return true;
+}
+
+void ALDCombatDirector::ReadDuelWindup(const FGuid& Entity, int64& OutFromMs, int64& OutUntilMs) const
+{
+    OutFromMs=OutUntilMs=0;
+    const FLDBodyCombatState* Body=DuelRules().AnyOn() ? FindEntityBody(Entity) : nullptr;
+    if (!Body || !Body->Action.IsSet() || Body->Action->Kind!=ELDCombatActionKind::Ability
+        || LDCombatDuelDetail::SlotOf(Body->Action->Entry)==INDEX_NONE) { return; }
+    OutFromMs=Body->Action->StartedAtMs;
+    OutUntilMs=Body->Action->ReleaseAtMs;
+}
+
 int64 ALDCombatDirector::DuelParryReadyAt(const FGuid& Entity) const
 {
     if (!DuelRules().bParry) { return 0; }

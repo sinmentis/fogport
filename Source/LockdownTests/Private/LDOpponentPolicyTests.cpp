@@ -2217,6 +2217,88 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
         Low.Self.HpP2 = Low.Self.MaxHpP2 / 5;
         FLDOpponentPolicyState Stays;
         bGood &= Test.TestTrue(TEXT("A low body in a duel fights on"), LDOpponentPolicy::Decide(Low, C, Stays).Mode == EMode::Engage);
+        // An open rival is gone in on after half a reaction by a body that takes the moment, and left alone by one that never does.
+        auto Open = Frame;
+        Open.DuelThreats.Reset();
+        Open.Self.Duel.PunishBp = 10000;
+        Open.Units = {Unit(2, ELDOpponentUnitKind::Contender, 450, 0)};
+        Open.Units[0].bDuelOpen = true;
+        FLDOpponentPolicyState Taker;
+        LDOpponentPolicy::Decide(Open, C, Taker);
+        bGood &= Test.TestTrue(TEXT("The open moment is taken a little later"), Taker.Duel.bPunish
+            && Taker.Duel.PunishAtMs == Open.Public.NowMs + 100 && Taker.Duel.WakeAtMs == Taker.Duel.PunishAtMs);
+        Open.Public.NowMs += 100;
+        const auto Punished = LDOpponentPolicy::Decide(Open, C, Taker);
+        bGood &= Test.TestTrue(TEXT("and it goes in"), Punished.Body.Kind == EBody::AttackUnit || Punished.Body.Kind == EBody::Activate
+            || Punished.Body.Kind == EBody::Keep);
+        Open.Self.Duel.PunishBp = 0;
+        FLDOpponentPolicyState Passive;
+        LDOpponentPolicy::Decide(Open, C, Passive);
+        bGood &= Test.TestTrue(TEXT("A body that never punishes draws no"), Passive.Duel.FoeOpenSinceMs == Open.Public.NowMs && !Passive.Duel.bPunish);
+        // Its own miss leaves it open: it neither casts nor punches, it gets away.
+        auto Missed = Frame;
+        Missed.DuelThreats.Reset();
+        Missed.Self.Duel.ActLockUntilMs = Missed.Public.NowMs + 500;
+        FLDOpponentPolicyState Sorry;
+        const auto Backing = LDOpponentPolicy::Decide(Missed, C, Sorry);
+        bGood &= Test.TestTrue(TEXT("In its own recovery it walks away"), Backing.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(Backing.Body.Point, Missed.Units[0].FootCm) > 200.);
+        // A windup that goes before its release is remembered as a feint of that skill; one that ran out, or a body that was
+        // pushed out of it, is not. A new rival starts clean.
+        auto Bluff = Frame;
+        Bluff.DuelThreats.Reset();
+        Bluff.Units[0].DuelCast = 7;
+        Bluff.Units[0].DuelCastLeftMs = 500;
+        FLDOpponentPolicyState Watch;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        Bluff.Public.NowMs += 200;
+        Bluff.Units[0].DuelCast = 0;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        bGood &= Test.TestTrue(TEXT("A windup cut short is remembered"), Watch.DuelFeints.FindRef(7) == 1);
+        Bluff.Units[0].DuelCast = 7;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        Bluff.Public.NowMs += 500;
+        Bluff.Units[0].DuelCast = 0;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        bGood &= Test.TestTrue(TEXT("One that ran out is not"), Watch.DuelFeints.FindRef(7) == 1);
+        // A push moves him as fast as a dash and spends none.
+        auto Pushed = Frame;
+        Pushed.DuelThreats.Reset();
+        FLDOpponentPolicyState Sees;
+        LDOpponentPolicy::Decide(Pushed, C, Sees);
+        Pushed.Public.NowMs += 100;
+        Pushed.Units[0].FootCm = FVector(500, 0, 0);
+        Pushed.Units[0].bShoved = true;
+        auto Dashed = Pushed;
+        Dashed.Units[0].bShoved = false;
+        FLDOpponentPolicyState SeesDash = Sees;
+        LDOpponentPolicy::Decide(Pushed, C, Sees);
+        LDOpponentPolicy::Decide(Dashed, C, SeesDash);
+        bGood &= Test.TestTrue(TEXT("A push is not read as the rival's dash; a dash is"), Sees.Duel.FoeDashAtMs < 0
+            && SeesDash.Duel.FoeDashAtMs == Dashed.Public.NowMs);
+        // With the rails down and the edge upon it, it walks in before it fights on.
+        auto Edge = Frame;
+        Edge.DuelThreats.Reset();
+        Edge.Self.Duel.bRailsDown = true;
+        Edge.Self.FootCm = FVector(0, 680, 0);
+        FLDOpponentPolicyState Rim;
+        const auto In = LDOpponentPolicy::Decide(Edge, C, Rim);
+        bGood &= Test.TestTrue(TEXT("The edge upon it, it walks in"), In.Body.Kind == EBody::MoveGround && In.Body.Point.Size2D() < 560.);
+        // A bluff is cut at its share of the windup.
+        auto Cut = Frame;
+        Cut.DuelThreats.Reset();
+        Cut.Order.Kind = ELDOpponentOrderKind::Action;
+        Cut.Order.Status = ELDOpponentOrderStatus::Active;
+        Cut.Self.Duel.WindupFromMs = Cut.Public.NowMs - 100;
+        Cut.Self.Duel.WindupUntilMs = Cut.Public.NowMs + 400;
+        FLDOpponentPolicyState Bluffs;
+        LDOpponentPolicy::Decide(Cut, C, Bluffs);
+        Bluffs.Duel.bFeint = true;
+        Bluffs.Duel.CastAtMs = Cut.Public.NowMs - 100;
+        bGood &= Test.TestTrue(TEXT("The bluff runs on at first"), !LDOpponentPolicy::Decide(Cut, C, Bluffs).bDuelFeint
+            && Bluffs.Duel.WakeAtMs == Cut.Public.NowMs + 200);
+        Cut.Public.NowMs += 200;
+        bGood &= Test.TestTrue(TEXT("and is cut short of its release"), LDOpponentPolicy::Decide(Cut, C, Bluffs).bDuelFeint);
         // stays_home holds its spot, but a rival who keeps away for DuelHomePatienceMs still gets a fight: it moves next to him.
         auto Home = Frame;
         Home.DuelThreats.Reset();

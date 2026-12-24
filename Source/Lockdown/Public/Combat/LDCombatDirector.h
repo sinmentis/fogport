@@ -1535,6 +1535,11 @@ public:
     // 淫人王 step 2 (LDCombatDuel.cpp): everyone's innate parry, requested by a player (ServerDuelParry) or an opponent. False
     // with Reason when the ruleset has no parry or the body cannot parry now.
     bool StartDuelParry(const FLDCombatCaller& Caller, FString& Reason);
+    // Cuts the caller's own skill windup short on purpose (an opponent's bluff; a player's S does the same): the skill's cancel
+    // price is paid as for any other cancel. False when no own skill windup runs or the ruleset has no feint.
+    bool FeintDuel(const FLDCombatCaller& Caller, FString& Reason);
+    // The own skill windup running now (both 0 for none).
+    void ReadDuelWindup(const FGuid& Entity, int64& OutFromMs, int64& OutUntilMs) const;
     // The parry and dash-guard answers to another body's hit (TryFlop calls it first): bVoided when the hit is caught.
     bool TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs, bool& bVoided, FString& Error);
     // A stagger the landed hit makes (ApplyHit; DUEL.Stagger).
