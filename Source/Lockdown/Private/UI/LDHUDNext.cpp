@@ -24,6 +24,7 @@
 #include "Framework/LDMatchTimeline.h"
 #include "Framework/LDPlayerController.h"
 #include "Region/LDMapGeometry.h"
+#include "Framework/LDRuleset.h"
 #include "Region/LDMapRegistry.h"
 #include "UI/LDBroadcastPaint.h"
 #include "UI/LDBroadcastStyle.h"
@@ -123,7 +124,9 @@ void LDHudNext::FControlWatch::Observe(uint32 InMatch,uint32 InLife,const FContr
     }
     // A new kind lands again; the same one lengthened runs its ring from the new length.
     if(Now.StatusId!=Next.StatusId){LandedAt=Seconds;SpanMs=0;EndedAt=-1.;}
+    if(!Now.IsSet()){LongestMs=0;}
     if(Now.ExpiresAtMs!=Next.ExpiresAtMs||SpanMs==0){SpanMs=FMath::Max<int64>(SpanMs,Next.ExpiresAtMs-NowMs);}
+    LongestMs=FMath::Max(LongestMs,SpanMs);
     Now=Next;
 }
 float LDHudNext::FControlWatch::Left(int64 NowMs) const
@@ -1338,14 +1341,18 @@ void ULDHUD::PaintNext(const LDUIPaint::FContext& P,const FVector2D& Size,double
     const auto* PC=Cast<ALDPlayerController>(GetOwningPlayer());
     if(!Workshop||!Workshop->IsOpen())
     {
-        const FVector2D Centre=LDHudNext::ControlCentre(Size,float(Size.Y)-NextLaneFoot-float(PersonalLaneRows)*NextLaneRow*TextScale);
+        // 淫人王: the disc stands left of the own life panel, off both fighters, and a control too short to answer shows none.
+        const bool bDuel=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+        const FVector2D Centre=bDuel?FVector2D(Size.X*.5-LDHudNext::DuelControlLeft,Size.Y-LDHudNext::DuelControlUp)
+            :LDHudNext::ControlCentre(Size,float(Size.Y)-NextLaneFoot-float(PersonalLaneRows)*NextLaneRow*TextScale);
+        const bool bWorth=!bDuel||ControlWatch.LongestMs>=LDHudNext::DuelControlMinMs;
         const auto PictureOf=[this](uint8 StatusId)->UTexture2D*
         {
             const FString IconId=LDHUD::StatusIconId(DisplayContent?&DisplayContent->Get():nullptr,StatusId);
             return IconId.IsEmpty()?nullptr:LDUIIcons::Find(IconId);
         };
         int64 NowMs=0;
-        if(ControlWatch.Now.IsSet()&&PC&&PC->ReadDemoAuthorityTimeMs(NowMs)&&NowMs<ControlWatch.Now.ExpiresAtMs)
+        if(bWorth&&ControlWatch.Now.IsSet()&&PC&&PC->ReadDemoAuthorityTimeMs(NowMs)&&NowMs<ControlWatch.Now.ExpiresAtMs)
         {
             const double Age=Now-ControlWatch.LandedAt;
             const float Breath=.42f+.16f*float(FMath::Sin(Now*UE_DOUBLE_PI*2.2));
@@ -1353,7 +1360,7 @@ void ULDHUD::PaintNext(const LDUIPaint::FContext& P,const FVector2D& Size,double
             LDHudNext::PaintControl(P,P.Layer+4,Centre,PictureOf(ControlWatch.Now.StatusId),LDHUD::IconGlyph(ControlName),ControlName,
                 ControlWatch.Left(NowMs),double(ControlWatch.Now.ExpiresAtMs-NowMs)/1000.,Age,TextScale);
         }
-        else if(ControlWatch.EndedAt>=0.&&Now-ControlWatch.EndedAt<LDHudNext::ControlShatterSeconds)
+        else if(bWorth&&ControlWatch.EndedAt>=0.&&Now-ControlWatch.EndedAt<LDHudNext::ControlShatterSeconds)
         {LDHudNext::PaintControlShatter(P,P.Layer+4,Centre,PictureOf(ControlWatch.EndedId),Now-ControlWatch.EndedAt);}
     }
     const bool bWorkshop=Workshop&&Workshop->IsOpen();

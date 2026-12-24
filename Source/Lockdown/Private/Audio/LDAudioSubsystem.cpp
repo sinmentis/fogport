@@ -579,9 +579,21 @@ bool ULDAudioSubsystem::SetMusic(const FLDMusicRequest& Request)
     return true;
 }
 
+void ULDAudioSubsystem::DuckMusic(float Db, double Seconds)
+{
+    if (!FMath::IsFinite(Db) || !FMath::IsFinite(Seconds) || Seconds <= 0.) { return; }
+    EventDuckGain = LDAudioFeel::DbGain(FMath::Min(0.f, Db));
+    EventDuckAt = FPlatformTime::Seconds();
+    EventDuckSeconds = Seconds;
+}
+
 void ULDAudioSubsystem::ApplyMusicDuck(float BossGain)
 {
-    const float Gain = FMath::Lerp(1.f, .25f, BossGain);
+    float Gain = FMath::Lerp(1.f, .25f, BossGain);
+    if (const double Age = FPlatformTime::Seconds() - EventDuckAt; EventDuckSeconds > 0. && Age < EventDuckSeconds)
+    {
+        Gain *= FMath::Lerp(EventDuckGain, 1.f, float(FMath::Clamp((Age / EventDuckSeconds - .66) / .34, 0., 1.)));
+    }
     if (Gain == BackgroundMusicGain) { return; }
     BackgroundMusicGain = Gain;
     if (MusicComponent) { MusicComponent->SetVolumeMultiplier(Gain); }

@@ -17,6 +17,7 @@ class ULDBasketballAnimInstance;
 class UAnimSequence;
 struct FLDArtAnimation;
 struct FLDArtCharacter;
+namespace LDBrawlLooks { struct FLook; }
 // Body shared by the owner's own body, every observed proxy and fall puppets: the art catalog's skeletal character
 // (ULDArtSubsystem) with authored clips/basketball blending, status markers and effect shapes around it. It only draws what it is told:
 // an identity look, one cue byte (ALDCharacter::PresentationCue) with the age of its action, and the appear and fall
@@ -133,6 +134,9 @@ public:
     bool IsOwnBody() const { return bOwnBody; }
     // The roster seat whose palette the body wears (MAX_uint8 for none).
     uint8 PaletteSlot() const { return LookSlot; }
+    // 淫人王: the opponent's own outfit and build over the seat body (LDBrawlLooks; null: the plain body). Asked again every
+    // frame it does nothing; another look or a new body dresses again.
+    void DressBrawl(const LDBrawlLooks::FLook* Look);
     // A public element reaction on this body AgeSeconds ago (ELDCombatReaction, the element that set it off), committed at
     // AtServerSec on the authority clock: a fresh one flashes its cross and ring and bursts the element's particles once.
     // An old one, or the same reaction at the same authority time seen again, shows nothing.
@@ -143,6 +147,13 @@ public:
     void PlayAppear();
     // Plays the death clip, then sinks and shrinks away; markers and actions stop. IsFallen once it has vanished.
     void PlayFall();
+    // The fallen body lies Seconds longer than its death clip before it sinks away (淫人王; 0 elsewhere).
+    void LieLonger(float Seconds) { ExtraLieSeconds = FMath::Max(0.f, Seconds); }
+    // Ends a fall played on a body that never died (a ring-out): it stands again at once.
+    void EndFall() { FallAt = -1; ExtraLieSeconds = 0.f; }
+    // The shown pose stands still for Seconds and then goes on from there (淫人王's knockout and parry holds). Presentation
+    // only: movement, input and authority time never pause.
+    void FreezePose(float Seconds) { FreezeLeft = FMath::Clamp(FMath::Max(FreezeLeft, Seconds), 0.f, .3f); }
     bool IsFallen() const;
     bool CanShowImpact() const;
     struct FGroundWindup
@@ -192,6 +203,8 @@ private:
     // Shows the clip of the current state: dying, an action, the respawn, running or standing.
     void PlayClip(bool bFalling, float Speed);
     // Places each shown marker's near-black twin behind it on the local view ray.
+    float ExtraLieSeconds = 0.f;
+    float FreezeLeft = 0.f;
     // Seconds the death clip takes to lie down; zero without one.
     float LieSeconds() const;
     // The current action's age for its pose and effects, held back by a hit confirmation's stop or a predicted hold.
@@ -291,6 +304,11 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
     // The catalog body's worn parts (FLDArtAttachment), rebuilt with every look; they hang from Mesh.
     UPROPERTY() TArray<TObjectPtr<UMeshComponent>> Worn;
+    // The outfit on now, its pieces (part of Worn) and the build it gives the mesh over its catalog pose and growth.
+    const LDBrawlLooks::FLook* Dressed = nullptr;
+    int32 DressedFrom = INDEX_NONE;
+    FVector Build = FVector::OneVector;
+    void ApplyBuild();
     // 厨子披风 (2026-12-20 playtest): the worn cloth (the chef's cape) stretched and flew off its shoulders. Cloth does not
     // take the body's scale animation (appear, a slam's squash, the airborne grow) or a jump in place (a correction, a dash, a
     // respawn): while the body is scaled the cloth sim is suspended, and it restarts from the pose (teleport and reset) when

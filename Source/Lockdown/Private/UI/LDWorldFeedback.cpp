@@ -29,6 +29,7 @@ static_assert(LDWorldFeedback::UnitHoldMaxSeconds>LDObservedPresentation::MaxDel
 #include "Development/LDGrowthProtocol.h"
 #include "Framework/LDCaptureTypes.h"
 #include "Framework/LDGameState.h"
+#include "Framework/LDRuleset.h"
 #include "Framework/LDPlayerController.h"
 #include "Audio/LDAudioFeel.h"
 #include "Audio/LDAudioSubsystem.h"
@@ -881,6 +882,7 @@ int32 ULDWorldFeedback::NativePaint(const FPaintArgs& A,const FGeometry& G,const
     const ALDGameState* Public=World?World->GetGameState<ALDGameState>():nullptr;
     FSlateRenderer* Renderer=FSlateApplication::IsInitialized()?FSlateApplication::Get().GetRenderer():nullptr;
     if(!PC||!Public||!Renderer){return Base;}
+    const bool bDuel=LDRuleset::OfWorld(World)==ELDRuleset::Brawl;
     const FLDOwnerState& Own=PC->OwnerState;
     // Only for the living owner of the running match and life that the shown feedback belongs to.
     if(Own.LifePhase!=ELDLifePhase::Alive||Own.Match==0||Own.Match!=Public->PublicMatch.Generation||Own.Match!=ShownMatch||Own.Life!=ShownLife){return Base;}
@@ -1108,7 +1110,10 @@ int32 ULDWorldFeedback::NativePaint(const FPaintArgs& A,const FGeometry& G,const
         const float Alpha=LifeProgress<.6f?1.f:FMath::Clamp((1.f-LifeProgress)/.4f,0.f,1.f);
         const FWorldFeedbackLook Look=WorldFeedbackLookOf(Floater.Event.Kind);
         // Spec §12: a bigger share of the body's max HP is a bigger number; the top tier shakes while it pops.
-        const float TierScale=LDWorldFeedback::DamageTierScale(Floater.Event.Tier);
+        // 淫人王: what the own body deals reads first; what it takes is a small figure beside its own bar.
+        const bool bDuelDealt=bDuel&&Floater.Event.Kind==LDWorldFeedback::EKind::UnitDamage;
+        const bool bDuelTaken=bDuel&&Floater.Event.bOwn&&Floater.Event.Kind==LDWorldFeedback::EKind::DamageTaken;
+        const float TierScale=LDWorldFeedback::DamageTierScale(Floater.Event.Tier)*(bDuelDealt?1.35f:bDuelTaken?.7f:1.f);
         const FSlateFontInfo Font=WorldFeedbackFont(Look.FontSize,TextScale*TierScale,2,Alpha);
         // An own critical hit's number is gold; it keeps its share-of-health size.
         FLinearColor Ink=Floater.Event.Kind==LDWorldFeedback::EKind::UnitDamage&&(Floater.Event.HitFlags&LDObservation::Critical)!=0
@@ -1129,6 +1134,12 @@ int32 ULDWorldFeedback::NativePaint(const FPaintArgs& A,const FGeometry& G,const
             AlignX=Side>0.f?0.f:1.f;
             const float Room=FMath::Max(0.f,Anchor.Y-LabelAt.Y-FontMeasure->Measure(Floater.Text,Font).Y-WorldFeedbackClearGap);
             Anchor.Y-=FMath::Min(WorldFeedbackRise*TextScale,Room)*WorldFeedbackEaseOut(Progress);
+        }
+        else if(FVector2f OwnEnd;bDuelTaken&&LabelLayer.IsValid()&&LabelLayer->IsVisible()&&LabelLayer->DrawnOwnBarEnd(OwnEnd))
+        {
+            const float RowHeight=FontMeasure->Measure(Floater.Text,Font).Y;
+            Anchor=FVector2f(OwnEnd.X+WorldFeedbackReactionGap*TextScale,OwnEnd.Y+RowHeight*(.5f+float(Floater.Lane)));
+            AlignX=0.f;
         }
         else
         {

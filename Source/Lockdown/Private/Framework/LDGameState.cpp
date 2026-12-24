@@ -3,6 +3,7 @@
 #include "Core/LDLog.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "Framework/LDDemoEntry.h"
+#include "Framework/LDRuleset.h"
 #include "Framework/LDVFXTestGameMode.h"
 #include "Region/LDMapRegistry.h"
 #include "World/LDAirdrop.h"
@@ -298,7 +299,8 @@ void ALDGameState::SyncEscortMarker()
 void ALDGameState::SyncCaptureMarker()
 {
     UWorld* World=GetWorld();
-    const bool bShow=ShowsWorldEvents();
+    // 淫人王 has no capture point: its rings stand where the registered anchor lies.
+    const bool bShow=ShowsWorldEvents()&&LDRuleset::OfWorld(World)!=ELDRuleset::Brawl;
     ALDCaptureMarker* Marker=CaptureMarker.Get();
     // A new match generation, a return to the Lobby or a stopped room never keeps the previous ring.
     if (Marker&&(!bShow||Marker->GetGeneration()!=PublicMatch.Generation))

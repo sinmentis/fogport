@@ -56,6 +56,8 @@ namespace LDHudNext
     {
         FControl Now;
         int64 SpanMs=0;
+        // The longest span since the body was last free, kept through the shatter.
+        int64 LongestMs=0;
         double LandedAt=-1.;
         uint8 EndedId=0;
         double EndedAt=-1.;
@@ -70,6 +72,9 @@ namespace LDHudNext
     inline constexpr float ControlUp=74.f,ControlDown=122.f;
     // Where it stands: the lower centre (the screen's 66%), raised so that its words end above Floor (the top of the notices
     // over the action bar).
+    // 淫人王: where the mark stands instead, from the bottom middle, and the shortest control that shows one.
+    inline constexpr float DuelControlLeft=565.f,DuelControlUp=150.f;
+    inline constexpr int64 DuelControlMinMs=400;
     LOCKDOWN_API FVector2D ControlCentre(const FVector2D& Size,float Floor);
     LOCKDOWN_API void PaintControl(const LDUIPaint::FContext& P,int32 Layer,FVector2D Centre,UTexture2D* Picture,const FString& Glyph,
         const FString& Name,float Left,double LeftSeconds,double Age,float TextScale);

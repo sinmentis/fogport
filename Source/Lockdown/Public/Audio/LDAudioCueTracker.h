@@ -26,6 +26,9 @@ struct FLDAudioFrame
     int64 NowMs = 0;
     // Local presentation time, used only to limit repeats.
     double LocalSeconds = 0;
+    // 淫人王 tells its knockouts, its crown and its new balls with its own sounds (ULDBrawlStage, LDBrawlHud): the classic
+    // kill notice, win and lose stings and the respawn's sound stay out.
+    bool bBrawl = false;
 };
 
 // Turns projection changes and own receipts into cues: each event sounds once, the first sample of a match only

@@ -579,8 +579,9 @@ bool ALDGameMode::EndContenderLife(const FLDCommittedDeath& Fact, const FLDGamep
             Away = (Floor - (Source ? Source->GetActorLocation() : SourceLife->MotionLastFoot)).GetSafeNormal2D();
         }
         if (Controller && Controller->GetPawn() == Body) { Controller->UnPossess(); }
+        const bool bModeFall = !bRestLife && PresentModeFall(Body->PresentationKey, Floor, float(Body->GetActorRotation().Yaw), Away);
         Body->Destroy();
-        if (ALDGameState* Public = GetGameState<ALDGameState>()) { Public->MulticastPlayerDeathFx(Floor, Normal, Away); }
+        if (ALDGameState* Public = bModeFall ? nullptr : GetGameState<ALDGameState>()) { Public->MulticastPlayerDeathFx(Floor, Normal, Away); }
     }
     Life->Actor.Reset();
     if (Controller) { SyncOwner(Controller); }

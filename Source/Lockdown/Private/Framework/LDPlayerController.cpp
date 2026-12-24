@@ -15,6 +15,8 @@
 #include "Framework/LDGameMode.h"
 #include "Framework/LDGameInstance.h"
 #include "Framework/LDDemoEntry.h"
+#include "Framework/LDRuleset.h"
+#include "Character/LDBrawlStage.h"
 #include "Framework/LDPlaytestTrace.h"
 #include "Character/LDCharacter.h"
 #include "Character/LDImpactFx.h"
@@ -36,6 +38,7 @@
 #include "UI/LDUIRoot.h"
 #include "UI/LDControlSettings.h"
 #include "Vision/LDWorldViewRelay.h"
+#include "Animation/AnimSequence.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -230,6 +233,8 @@ void ALDPlayerController::PresentBodyHitFx(ELDObservedBodyHitFx Kind, const FVec
             if (Look.Pack != LDSliceVfx::EPack::Count && Look.PackScale > 0.f) { Effects->PlayPack(Look.Pack, At, Look.PackScale); }
         }
         LDAudioFeel::CardFx(*this, uint8(Kind), Centre, Step);
+        // 淫人王: a caught blow is the duel's turning point, so it holds both bodies, flashes and says so.
+        if (ULDBrawlStage* Stage = Kind == ELDObservedBodyHitFx::CardParry ? ULDBrawlStage::Get(GetWorld()) : nullptr) { Stage->NoteParry(Body, Centre, OwnLife != 0); }
         return;
     }
     if (Kind == ELDObservedBodyHitFx::SkillProjectileImpact)
@@ -531,6 +536,8 @@ void ALDPlayerController::UpdateDownedView(float DeltaSeconds)
         && Public->PublicMatch.Phase!=ELDMatchPhase::Results;
     // A watcher looks at someone else's fight, in full colour.
     const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead && !IsWatching();
+    // 淫人王 has no wait to come back from: the picture keeps its colour and never sweeps (ULDBrawlStage).
+    if (LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl) { return; }
     // Only the accepted owner state's Dead -> Alive stands the body up again: the sweep and the camera drop start here.
     if (RespawnView.Observe(bInMatch ? OwnerState.Match : 0u, bDown, bInMatch && OwnerState.LifePhase==ELDLifePhase::Alive, FPlatformTime::Seconds()))
     { SweepGrey=DownedMix; }
@@ -629,7 +636,7 @@ void ALDPlayerController::UpdateMusic()
     if (!AudioOutput) { return; }
     FLDMusicInput Input;
     Input.bFrontend = IsFrontend();
-    if (const auto* Public = GetWorld()->GetGameState<ALDGameState>()) { Input.Public = &Public->PublicMatch; }
+    if (const auto* Public = GetWorld()->GetGameState<ALDGameState>()) { Input.Public = &Public->PublicMatch; Input.EndedAtMs = Public->MatchResult.EndedAtMs; }
     Input.bClock = ReadDemoAuthorityTimeMs(Input.NowMs);
     if (const ALDWorldViewRelay* Relay = LocalView()) { Input.BossMusic = &Relay->ReadBossMusic(); }
     if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld())) { Input.Brawl = &Board->GetView(); }
@@ -659,7 +666,12 @@ void ALDPlayerController::SetDevArtCaptureCamera(ACameraActor* Camera)
 
 bool ALDPlayerController::UpdateWinnerCamera(float DeltaSeconds)
 {
-    const FLDResultView* Moment=ActiveWinnerMoment();
+    // 淫人王 stays on its dancing champion for the whole results page, not only for the moment.
+    const bool bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+    const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
+    const FLDResultView* Moment=!bBrawl?ActiveWinnerMoment():Public && Public->PublicMatch.Phase==ELDMatchPhase::Results
+        && Public->PublicMatch.Generation!=0 && Public->PublicMatch.Generation==OwnerState.Match && Public->MatchResult.ResultId.IsValid()
+        && Public->MatchResult.ResultId==Public->PublicMatch.ResultId?&Public->MatchResult:nullptr;
     // Without a champion (无人获胜) the moment is only its banner; the camera stays where it was.
     if (!Moment || !Moment->Winner.IsValid() || Moment->WinnerAtCm.IsZero())
     {
@@ -689,6 +701,24 @@ bool ALDPlayerController::UpdateWinnerCamera(float DeltaSeconds)
     }
     // A short push: from the last pose to the champion at the closest zoom, easing in and out over the first 1.2 s.
     WinnerCameraAge+=FMath::Max(0.f,DeltaSeconds);
+    if (bBrawl)
+    {
+        WinnerCamera->SetActorTransform(LDBrawlShow::CrownPose(Moment->WinnerAtCm,WinnerCameraAge));
+        if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld())) { Stage->LightCrown(Moment->WinnerAtCm); }
+        if (GetViewTarget()!=WinnerCamera) { SetViewTarget(WinnerCamera); }
+        ShowWinnerBody(*Moment);
+        ALDCharacter* Own=IsValid(WinnerBody)?nullptr:Cast<ALDCharacter>(GetPawn());
+        ULDHumanoidVisualComponent* Visual=IsValid(WinnerBody)?WinnerBody->FindComponentByClass<ULDHumanoidVisualComponent>():Own?Own->Body.Get():nullptr;
+        if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld()); Stage && Visual && IsValid(WinnerBody)) { Visual->DressBrawl(Stage->LookOfSeat(Visual->PaletteSlot())); }
+        // The champion faces the camera (south) and dances.
+        if (Own) { Own->SetFacing(90.f); }
+        if (UAnimSequence* Dance=ULDBrawlStage::DanceClip(); Visual && Dance && Dance->GetPlayLength()>0.f)
+        {
+            Visual->HoldPose(Dance,FMath::Fmod(WinnerCameraAge,Dance->GetPlayLength()),true);
+            if (!Own) { Visual->Animate(FVector::ZeroVector,DeltaSeconds); }
+        }
+        return true;
+    }
     const float Alpha=FMath::InterpEaseInOut(0.f,1.f,FMath::Clamp(WinnerCameraAge/1.2f,0.f,1.f),2.f);
     const float HalfHeight=GetDefault<ALDCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
     const FTransform To=ALDCharacter::DefaultArmCameraPose(Moment->WinnerAtCm+FVector(0,0,HalfHeight),LDCamera::MinArmLength);
@@ -758,10 +788,14 @@ bool ALDPlayerController::UpdateBenchCamera()
     const ALDWorldViewRelay* Relay=LocalView();
     const FLDObservedFrameRead Read=Relay?Relay->ReadObservedFrame():FLDObservedFrameRead();
     if (!Read.Frame || Read.Status==ELDObservedViewStatus::Unavailable
-        || Read.Frame->Footprint.SourceStatus!=ELDObservationSource::ActiveBody) { return false; }
+        || Read.Frame->Footprint.SourceStatus!=ELDObservationSource::ActiveBody)
+    {
+        // 淫人王: between two balls the followed body is gone for a moment; the picture stays on its ring.
+        return ULDBrawlStage::Get(GetWorld()) && IsValid(BenchCamera) && GetViewTarget()==BenchCamera;
+    }
     const float ArmLength=Controls?Controls->Zoom:LDCamera::DefaultArmLength;
     const float HalfHeight=GetDefault<ALDCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
-    const FTransform Target=ALDCharacter::DefaultArmCameraPose(FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),ArmLength);
+    FTransform Target=ALDCharacter::DefaultArmCameraPose(FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),ArmLength);
     if (!IsValid(BenchCamera))
     {
         BenchCamera=GetWorld()->SpawnActor<ACameraActor>();
@@ -781,6 +815,20 @@ bool ALDPlayerController::UpdateBenchCamera()
     }
     // Frames arrive at the publication rate: the view glides after the focus instead of stepping; a new focus jumps.
     const float Delta=GetWorld()?GetWorld()->GetDeltaSeconds():0.f;
+    // 淫人王 frames both fighters for a watcher as for themselves, with its own glide.
+    if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld()))
+    {
+        const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
+        const int32 Seat=Public?LDHUD::SeatOf(Public->DemoLobby,BenchFocus):int32(INDEX_NONE);
+        FVector Framed;
+        if (Stage->FrameWatched(Seat==INDEX_NONE?MAX_uint8:uint8(Seat),FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),Delta,Framed))
+        {
+            Target=ALDCharacter::DefaultArmCameraPose(Framed,ArmLength*Stage->ArmFactor());
+            BenchCamera->SetActorLocationAndRotation(Target.GetLocation(),Target.GetRotation());
+            if (GetViewTarget()!=BenchCamera) { SetViewTarget(BenchCamera); }
+            return true;
+        }
+    }
     const FVector From=BenchCamera->GetActorLocation();
     const bool bJump=FVector::Dist2D(From,Target.GetLocation())>ArmLength*2.f;
     BenchCamera->SetActorLocationAndRotation(bJump?Target.GetLocation():FMath::VInterpTo(From,Target.GetLocation(),Delta,8.f),Target.GetRotation());

@@ -17,6 +17,7 @@
 #include "Engine/Level.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
+#include "Engine/TextureCube.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FileHelpers.h"
@@ -99,7 +100,7 @@ UMaterial* BrawlBuildFloorMaterial(FString& Error)
     Custom->Inputs.Reset();
     Custom->AdditionalOutputs.Reset();
     const TArray<FName> Names{TEXT("WP"), TEXT("Centre"), TEXT("Ring"), TEXT("Geo"), TEXT("SeatA"), TEXT("SeatB"), TEXT("Live"),
-        TEXT("Pillars"), TEXT("T")};
+        TEXT("Pillars"), TEXT("T"), TEXT("Accent")};
     for (const FName& Input : Names) { FCustomInput& Entry = Custom->Inputs.AddDefaulted_GetRef(); Entry.InputName = Input; }
     FCustomOutput& Rough = Custom->AdditionalOutputs.AddDefaulted_GetRef();
     Rough.OutputName = TEXT("Rough"); Rough.OutputType = CMOT_Float1;
@@ -135,6 +136,10 @@ UMaterial* BrawlBuildFloorMaterial(FString& Error)
     }
     auto* Time = BrawlAddExpression<UMaterialExpressionTime>(*Material, -900, 660);
     Custom->Inputs[8].Input.Connect(0, Time);
+    auto* Accent = BrawlAddExpression<UMaterialExpressionVectorParameter>(*Material, -900, 760);
+    Accent->ParameterName = TEXT("Accent");
+    Accent->DefaultValue = FLinearColor(1.f, .06f, .1f, 1.f);
+    Custom->Inputs[9].Input.Connect(5, Accent);
 
     UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
     Inputs->BaseColor.Connect(0, Custom);
@@ -180,11 +185,14 @@ void BrawlAtmosphere(UWorld& World)
     {
         auto* Light = Sky->GetLightComponent();
         Light->SetMobility(EComponentMobility::Movable);
-        Light->bRealTimeCapture = true;
-        Light->SourceType = SLS_CapturedScene;
-        Light->SetIntensity(.6f);
+        // The court has no sky to capture, so a live capture lit nothing: the engine's own evening cubemap stands in, dimmed and
+        // cooled to a harbour night.
+        Light->bRealTimeCapture = false;
+        Light->SourceType = SLS_SpecifiedCubemap;
+        Light->Cubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/SunsetAmbientCubemap.SunsetAmbientCubemap"));
+        Light->SetIntensity(.55f);
         Light->SetLightColor(FLinearColor(.45f, .52f, .75f));
-        Light->bLowerHemisphereIsBlack = true;
+        Light->bLowerHemisphereIsBlack = false;
     }
     // Harbour fog: thin, cold, with volumetric scattering so the key light's cone reads in the air.
     if (auto* Fog = BrawlSpawn<AExponentialHeightFog>(World, FVector(0, 0, -100), FRotator::ZeroRotator, TEXT("BrawlHarbourFog")))

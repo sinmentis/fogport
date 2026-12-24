@@ -56,6 +56,27 @@ bool FLDBrawlHudModelTest::RunTest(const FString&)
     In.View = &Final;
     const LDBrawlHud::FModel F = LDBrawlHud::Build(In);
     TestTrue(TEXT("Ring 0 of the placement round is the championship"), F.bPlacement && F.bFinal && LDBrawlHud::RoundTitle(F) == TEXT("冠军战"));
+    // The championship waits while its ring stands idle in the fight; its finalist watches another ring.
+    Final.RingViews[1].Ball = 3;
+    Final.RingViews[2].Ball = 4;
+    In.WatchFocus = Final.Rows[4].Contender;
+    const LDBrawlHud::FModel Waits = LDBrawlHud::Build(In), Seen = LDBrawlHud::BuildWatched(In);
+    TestTrue(TEXT("The waiting championship says so and counts the open ring"), Waits.bFinalWaiting && Waits.OpenDuels == 1);
+    TestTrue(TEXT("The watched duel keeps its sides whichever is followed, and neither is the player"), Seen.bWatched && Seen.OwnRing == 1 && Seen.Me.Row == 1
+        && Seen.Foe.Row == 4 && !Seen.Me.bSelf && !Seen.Foe.bSelf && !Seen.bFinalWaiting && Seen.bBallLive);
+    Final.RingViews[0].Ball = 1;
+    TestFalse(TEXT("It no longer waits once its bodies are placed"), LDBrawlHud::Build(In).bFinalWaiting);
+    In.WatchFocus = FGuid();
+    TestTrue(TEXT("Nobody watched: no second model"), LDBrawlHud::BuildWatched(In).Stage == LDBrawlHud::EStage::Hidden);
+    // The closed match pairs nobody: the placement scores stay as last seen.
+    FLDBrawlBoardView Closed = BoardOf(4, 5);
+    for (FLDBrawlBoardRow& Row : Closed.Rows) { Row.Ring = 255; Row.Opponent = 255; }
+    In.View = &Closed;
+    In.Placed.SetNum(6);
+    In.Placed[0].Foe = 3; In.Placed[0].KOs = 3; In.Placed[0].FoeKOs = 1; In.Placed[0].Ring = 0;
+    const LDBrawlHud::FModel Over = LDBrawlHud::Build(In);
+    TestTrue(TEXT("The results carry the last duel's score"), Over.Table[0].FoeRow == 3 && Over.Table[0].KOs == 3 && Over.Table[0].FoeKOs == 1);
+    In.Placed.Reset();
     In.View = nullptr;
     TestTrue(TEXT("No board hides the brawl HUD"), LDBrawlHud::Build(In).Stage == LDBrawlHud::EStage::Hidden);
     return true;
@@ -235,6 +256,62 @@ bool FLDBrawlHudTiesTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudEdgeTest, "Lockdown.Rules.Brawl.HudEdge",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlHudEdgeTest::RunTest(const FString&)
+{
+    using LDBrawlHud::EEdge;
+    using LDBrawlHud::EMoment;
+    FLDBrawlBoardView View = BoardOf(2, 0);
+    View.RailDropMs = 18000;
+    View.ShrinkMs = 17000;
+    View.RingViews[0].Ball = 3;
+    View.RingViews[0].BallStartMs = 2000;
+    View.RingViews[0].RailDropAtMs = 20000;
+    LDBrawlHud::FInputs In;
+    In.View = &View;
+    In.Self = View.Rows[0].Contender;
+    In.bClock = true;
+    LDBrawlHud::FMoments Moments;
+    TArray<ELDAudioCue> Cues;
+    const auto At = [&](int64 NowMs)
+    {
+        In.NowMs = NowMs;
+        const LDBrawlHud::FModel M = LDBrawlHud::Build(In);
+        Cues.Reset();
+        Moments.Observe(M, double(NowMs) / 1000., Cues);
+        return M;
+    };
+    LDBrawlHud::FModel M = At(8000);
+    TestTrue(TEXT("The clock counts to the rails"), M.Edge == EEdge::RailsUp && FMath::IsNearlyEqual(M.EdgeLeft, 12.f) && FMath::IsNearlyEqual(M.EdgeSpan, 18.f));
+    M = At(17500);
+    TestTrue(TEXT("Their last three seconds tick"), Cues == TArray<ELDAudioCue>({ELDAudioCue::CountdownTick}));
+    M = At(20000);
+    TestTrue(TEXT("Then it counts the shrinking, and the drop has its word"), M.Edge == EEdge::Shrinking && FMath::IsNearlyEqual(M.EdgeLeft, 17.f)
+        && Moments.Current(20.1) == EMoment::RailsDown);
+    M = At(24000);
+    TestTrue(TEXT("The word comes once"), Moments.StartedAt(EMoment::RailsDown) == 20. && Moments.Current(24.) == EMoment::None);
+    M = At(37000);
+    TestTrue(TEXT("The smallest ring has no time left"), M.Edge == EEdge::Shrunk && M.EdgeLeft == 0.f);
+    // The next ball starts with its rails up again; one that starts with them down says so with the bell, not twice.
+    View.RingViews[0].Ball = 2;
+    View.RingViews[0].RailDropAtMs = 0;
+    View.RingViews[0].LiveAtMs = 41000;
+    TestTrue(TEXT("No edge between balls"), At(38000).Edge == EEdge::None);
+    View.RingViews[0].Ball = 3;
+    View.RingViews[0].BallStartMs = View.RingViews[0].RailDropAtMs = 41000;
+    M = At(41000);
+    TestTrue(TEXT("A hurried ball opens with the bell alone"), M.Edge == EEdge::Shrinking && Moments.Current(41.1) == EMoment::BallLive);
+    // The street ladder's places on the results.
+    LDBrawlHud::FSide Side;
+    TestTrue(TEXT("A match that did not count moves nobody"), LDBrawlHud::LadderMove(Side).IsEmpty());
+    Side.LadderFrom = 5; Side.LadderTo = 3;
+    TestEqual(TEXT("Two places up"), LDBrawlHud::LadderMove(Side), FString(TEXT("▲2")));
+    Side.LadderTo = 6;
+    TestEqual(TEXT("One place down"), LDBrawlHud::LadderMove(Side), FString(TEXT("▼1")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudParryTest, "Lockdown.Rules.Brawl.HudParry",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlHudParryTest::RunTest(const FString&)
@@ -306,6 +383,14 @@ bool FLDBrawlMusicTest::RunTest(const FString&)
     TestTrue(TEXT("The crown is silent"), LDAudio::SelectMusic(Input).bDecided && LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
     Public.Phase = ELDMatchPhase::Results;
     TestTrue(TEXT("Results keep the classic silence"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
+    Input.bClock = true;
+    Input.EndedAtMs = 100000;
+    Input.NowMs = Input.EndedAtMs + LDAudio::BrawlCrownAloneMs - 1;
+    TestTrue(TEXT("The crown's sting stands alone"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
+    ++Input.NowMs;
+    TestTrue(TEXT("Then the menu loop comes in under the results"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::Menu);
+    Input.Brawl = nullptr;
+    TestTrue(TEXT("Classic results stay silent"), LDAudio::SelectMusic(Input).Track == ELDMusicTrack::None);
     return true;
 }
 

@@ -188,6 +188,9 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> RailPosts;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> RailBars;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> GapCaps;
+    // The light tube at the rail's foot, in the ring's own colour, and the two rim lights of that colour.
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> RailTubes;
+    UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UPointLightComponent>> RimLights;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Pillars;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> PillarBands;
     // Courtyard: walls (collision and fade), shutters and trim, the overhead cable and its bulbs.

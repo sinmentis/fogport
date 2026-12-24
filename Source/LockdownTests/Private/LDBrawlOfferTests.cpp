@@ -7,6 +7,7 @@
 #include "Framework/LDBrawlStart.h"
 #include "LDTestApprovedFixture.h"
 #include "Misc/FileHelper.h"
+#include "UI/LDBrawlPick.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -70,6 +71,14 @@ bool FLDBrawlFamilyPickTest::RunTest(const FString&)
             TestTrue(FString::Printf(TEXT("%s's skill %d"), *Family.Id.ToString(), Slot), Held != INDEX_NONE && Out.Actives[Held].Id == Family.Skills[Slot]);
         }
         TestEqual(TEXT("The family is kept"), Progression.Family, Family.Id);
+        // The pick page can tell it apart: how it fights, and an approved name for its core card and each of its skills. The text
+        // is read from the content's own rows: the display string table is process-wide and other tests own its state.
+        TestFalse(FString::Printf(TEXT("%s says how it fights"), *Family.Id.ToString()), LDBrawlPick::WayOf(Family.Id).IsEmpty());
+        for (const FName Id : {Family.Core, Family.Skills[0], Family.Skills[1], Family.Skills[2]})
+        {
+            const FLDDemoDisplayDefinition* Display = Content.FindDisplay(Id.ToString());
+            TestTrue(FString::Printf(TEXT("%s has an approved name"), *Id.ToString()), Display && !Display->NameText.IsEmpty());
+        }
     }
     // The first pick: three families, the other offers waiting behind it.
     FLDProgressionState Queue;

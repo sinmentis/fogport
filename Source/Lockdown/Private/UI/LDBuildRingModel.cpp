@@ -412,6 +412,7 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
         if(Offer.Options.IsEmpty()){return;}
         FBatch& Batch=View.Batches.AddDefaulted_GetRef();
         Batch.Offer=Offer.OfferId;Batch.Source=BatchSource(Offer);Batch.Kind=BatchKind(Offer.Source);
+        Batch.bFamily=Offer.Source==ELDCardOfferSource::BrawlFamily;
         for(const FName Id:Offer.Options)
         {
             const LDHUD::FCardFaceView Face=LDHUD::CardFace(Id,Content,Lasting);

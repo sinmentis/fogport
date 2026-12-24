@@ -151,6 +151,10 @@ public:
     // Probes and tests: show the hover's equations as if Alt were held.
     void PinFormula(bool bHeld){bPinnedFormula=bHeld;}
     const LDBuildRing::FView& View() const {return Ring;}
+    // Counts the model's builds (the brawl pick page reads View again only when it moved).
+    uint32 Serial() const {return ModelSerial;}
+    // What option Index of batch Batch does on the Q/W/E row a plain pick puts it on; null when it goes nowhere there.
+    const LDHUD::FCraftSlotPreview* OptionPreview(int32 Batch,int32 Index) const;
     // The current layout's faults: empty when every part is inside the screen, the wings keep the centre clear, no row
     // overlaps another, nothing reaches the HUD band and the hover card covers neither the hovered part nor its row (probes
     // and tests). The page never scrolls: what does not fit folds (the library first, then the batches' cards).

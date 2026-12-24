@@ -39,6 +39,14 @@ namespace LDBrawlHud
         int32 Wins = 0, Draws = 0, Losses = 0, NetKOs = 0, Rank = 0;
         // Knockouts in the current duel.
         int32 KOs = 0;
+        // The opponent's row and knockouts in it, and the ring (0 in the placement round: the championship).
+        int32 FoeRow = INDEX_NONE;
+        int32 FoeKOs = 0;
+        int32 Ring = INDEX_NONE;
+        // The rank this round was paired by (FInputs::PairedRanks): the settle rolls each row from it to Rank.
+        int32 WasRank = 0;
+        // 后街排行 before and after this match (FLDResultRow::BrawlLadderFrom / To), 1 the best; 0: it did not count.
+        int32 LadderFrom = 0, LadderTo = 0;
         // Remaining life 0..1 of its body; negative when it has none in sight.
         float Life = -1.f;
         bool bSelf = false;
@@ -63,6 +71,9 @@ namespace LDBrawlHud
         bool bFinal = false;
     };
 
+    // A live ball's edge: the rails stand, they are down and the ring shrinks, or it is as small as it gets.
+    enum class EEdge : uint8 { None, RailsUp, Shrinking, Shrunk };
+
     struct FModel
     {
         EStage Stage = EStage::Hidden;
@@ -82,6 +93,14 @@ namespace LDBrawlHud
         // standing, can end on equal ones.
         EOutcome Outcome = EOutcome::None;
         bool bFinal = false;
+        // The own duel is the championship and waits for the other placement duels.
+        bool bFinalWaiting = false;
+        // The pick window is over, but a player's machine still loads: no countdown runs.
+        bool bWaitingForLoad = false;
+        // Someone else's duel, seen by a watcher (BuildWatched): Me and Foe are its two sides, neither of them the player.
+        bool bWatched = false;
+        // Duels being fought now that a watcher can turn to.
+        int32 OpenDuels = 0;
         // The other rings' duels of this round.
         TArray<FDuel> Others;
         // Every row, best first.
@@ -98,11 +117,16 @@ namespace LDBrawlHud
         float BallSec = 0.f;
         float BallCapSec = 35.f;
         float LiveInSec = -1.f;
+        // The live ball's edge (FLDBrawlBoardRing::RailDropAtMs): seconds to the next step and the step's whole length.
+        EEdge Edge = EEdge::None;
+        float EdgeLeft = 0.f;
+        float EdgeSpan = 0.f;
         // Balls played in the own duel and how the last one ended (FLDBrawlBoardRing::LastEnd; Ruling says it in words).
         int32 Ball = 0;
         int32 LastEnd = 0;
         // The duel parry (F, brawl only; claude/brawl-combat BRAWL_COMBAT.md) from the own owner view: seconds until it is
-        // ready again (0 ready), whether its window is open now, and seconds of the whiff's act lock left.
+        // ready again (0 ready), whether its window is open now, and seconds of the act lock left (after a thrown E until it
+        // strikes or its recovery ends, and after a parry that caught nothing).
         bool bParry = false;
         float ParryReadyIn = 0.f;
         bool bParryOpen = false;
@@ -111,6 +135,14 @@ namespace LDBrawlHud
         // Where the classic action strip's rightmost slot stands, in the HUD's full-screen space (invalid when unknown): the F
         // slot sits above it.
         FBox2D ParryAnchor = FBox2D(ForceInit);
+        // The word over a caught parry (ULDBrawlStage::ReadParryWord), on this layer; negative age: none.
+        FVector2D ParryWordAt = FVector2D::ZeroVector;
+        float ParryWordAge = -1.f;
+        // The word over the opponent while it stands open after a miss (LDObservation::DuelOpen); negative age: it does not.
+        FVector2D OpenWordAt = FVector2D::ZeroVector;
+        float OpenWordAge = -1.f;
+        // Seconds since the results page opened after the crown; negative while the crown has the screen.
+        double ResultsAge = -1.;
     };
 
     struct FInputs
@@ -131,8 +163,17 @@ namespace LDBrawlHud
         // Each row's rank when the round was paired (empty: the ranks on the board now). A championship decided by standing
         // reads these, since knockouts move the live ranks while it is played.
         TArray<uint8> PairedRanks;
+        // The placement round's duels as last seen, by row (the closed match's board pairs nobody): the results page's scores.
+        struct FPlaced { int32 Foe = INDEX_NONE; int32 KOs = 0, FoeKOs = 0, Ring = INDEX_NONE; };
+        TArray<FPlaced> Placed;
+        // Each row's places on the 后街排行 (from, to), once the match's result is in; empty before.
+        TArray<FIntPoint> Ladder;
+        // Whom this machine watches (ALDPlayerController::IsWatching, BenchFocus); invalid: nobody.
+        FGuid WatchFocus;
     };
     LOCKDOWN_API FModel Build(const FInputs& Inputs);
+    // The duel the watched one stands in, as a model of its own; Stage Hidden when nobody is watched.
+    LOCKDOWN_API FModel BuildWatched(const FInputs& Inputs);
 
     // Dev capture (-LDBrawlUIPreview): the real board's rows replayed through a scripted minute: pick with the reveal, a
     // duel, the table, the championship's intro and duel, the crown. Every second minute ends its duels on the rulings nobody
@@ -144,8 +185,12 @@ namespace LDBrawlHud
     // How the last ball was ruled when it was no plain knockout, for the side that took it (0 me, 1 the opponent); empty
     // for a knockout or an unknown side.
     LOCKDOWN_API FString Ruling(const FModel& Model, int32 Side);
+    // The places gained or lost on the 后街排行 ("▲2", "▼1"); empty when it kept its place or the match did not count.
+    LOCKDOWN_API FString LadderMove(const FSide& Side);
     // The standings table's box on a layer of this size; the settle's skip button stands under it.
     LOCKDOWN_API FBox2D TableBox(int32 Rows, const FVector2D& Size);
+    // The results page's table beside the champion, on a layer of this size.
+    LOCKDOWN_API FBox2D ResultsBox(int32 Rows, const FVector2D& Size);
     // A record as 胜负 ("2胜1负"), with 平 between them once there is a draw ("1胜1平0负").
     LOCKDOWN_API FString Record(const FSide& Side);
     // The figure of a countdown: whole seconds rounded up.
@@ -160,6 +205,8 @@ namespace LDBrawlHud
         FinalIntro,
         // The own ball went live (开打).
         BallLive,
+        // The rails of the live ball went down: the whole edge is out from here on.
+        RailsDown,
         // The own duel scored a ball: for the local player, or against.
         ScoreFor,
         ScoreAgainst,
@@ -206,8 +253,8 @@ namespace LDBrawlHud
         void Reset();
     private:
         void Start(EMoment Moment, double Now, TArray<ELDAudioCue>& OutCues);
-        double At[int32(EMoment::Crowned) + 1] = {-1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1.};
-        static_assert(int32(EMoment::Crowned) + 1 == 13, "Every moment starts as never (-1).");
+        double At[int32(EMoment::Crowned) + 1] = {-1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1.};
+        static_assert(int32(EMoment::Crowned) + 1 == 14, "Every moment starts as never (-1).");
         EMoment Latest = EMoment::None;
         bool bSeen = false;
         EStage Stage = EStage::Hidden;
@@ -216,6 +263,7 @@ namespace LDBrawlHud
         int32 MyKOs = 0, FoeKOs = 0;
         bool bDone = false;
         bool bLive = false;
+        EEdge Edge = EEdge::None;
         int32 Ball = 0;
         int32 LastTick = 0;
         int32 Scorer = INDEX_NONE;
@@ -229,10 +277,25 @@ namespace LDBrawlHud
 
     // Everything the brawl paints, over the whole HUD (1080p reference units, centred on the layer). bTableHeld: the
     // standings are held open (Tab).
-    LOCKDOWN_API void Paint(const LDUIPaint::FContext& P, const FModel& Model, const FMoments& Moments, double Now, bool bTableHeld);
+    // Watched (with its own moments) takes the duel bar and the callouts while the player watches someone else.
+    LOCKDOWN_API void Paint(const LDUIPaint::FContext& P, const FModel& Model, const FMoments& Moments, double Now, bool bTableHeld,
+        const FModel* Watched = nullptr, const FMoments* WatchedMoments = nullptr);
+    // The championship's card at the bottom of the screen while it waits; the opponent's build stands in its right part.
+    LOCKDOWN_API FBox2D FinalCardBox(const FVector2D& Size);
     // The room page while 淫人王 is chosen: the arena's neon sign switched on OnAge seconds ago over the key art's harbour sky,
     // with the mode's rules in one line under it (OnAge negative: off, nothing painted).
     LOCKDOWN_API void PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, double Now);
+    // Every duel of the round, the own one among them, by ring.
+    LOCKDOWN_API TArray<FDuel> RoundDuels(const FModel& Model);
+    // The curtain over the travel into the arena (ULDBrawlEntry): seconds since it fell, since the pairings are known and
+    // since it started to lift (negative: not yet).
+    struct FEntryView
+    {
+        double Age = -1., PairedAge = -1., LeaveAge = -1.;
+        TArray<FDuel> Duels;
+    };
+    inline constexpr double EntryLeaveSeconds = .45;
+    LOCKDOWN_API void PaintEntry(const LDUIPaint::FContext& P, const FEntryView& View, double Now);
     // The room's rule line for 淫人王.
     LOCKDOWN_API FString LobbyRuleLine();
 }

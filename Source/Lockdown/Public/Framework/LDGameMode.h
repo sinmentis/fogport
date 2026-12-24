@@ -612,6 +612,8 @@ public:
     virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
     // DeathsAndRewards: a contender death the mode scores (after EndContenderLife committed it).
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) {}
+    // Presentation of a contender's fall in the mode's own way, as its body is about to leave the world (false: the shared one).
+    virtual bool PresentModeFall(uint8 Seat, const FVector& FloorCm, float YawDeg, const FVector& Away) { return false; }
     // Close: what the mode's own rules add to the result before it locks (ALDBrawlGameMode: places and records).
     virtual void FillModeResult(FLDResultView& View) const {}
     // The contender a seated one without a living body watches now (its relay carries that one's legal view, as a bench

@@ -50,6 +50,8 @@ public:
     // Fog-independent proximity music. Only the background track is ducked; the music bus still controls both.
     bool SetBossMusic(const FLDBossMusicRequest& Request);
     ELDMusicTrack GetMusicTrack() const { return MusicTrack; }
+    // Holds the background music at Db for Seconds, easing back over its last third (淫人王's knockout).
+    void DuckMusic(float Db, double Seconds);
     // Plays the bed of Ambience (2D, looping, on the ambience bus) from a random point of its loop, fading in while the
     // previous bed fades out over LDAudio::AmbienceFadeSec; Count fades the current one out. The same bed keeps playing.
     void SetAmbience(ELDAmbience Ambience);
@@ -108,6 +110,8 @@ private:
     uint32 BossMusicGeneration = 0;
     int64 BossMusicStartedAtMs = 0;
     float BackgroundMusicGain = 1.f;
+    float EventDuckGain = 1.f;
+    double EventDuckAt = 0., EventDuckSeconds = 0.;
     void ApplyMusicDuck(float BossGain);
     // A bed cue (LDAudio::IsBedCue) started from a random point of its loop, fading in; null when it cannot play.
     UAudioComponent* StartBed(ELDAudioCue Cue);

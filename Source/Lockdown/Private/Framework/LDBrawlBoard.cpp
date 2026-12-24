@@ -1,4 +1,5 @@
 #include "Framework/LDBrawlBoard.h"
+#include "Character/LDBrawlStage.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 
@@ -21,6 +22,11 @@ void ALDBrawlBoard::Publish(FLDBrawlBoardView&& NewView)
     NewView.Serial = View.Serial + 1;
     View = MoveTemp(NewView);
     ForceNetUpdate();
+}
+
+void ALDBrawlBoard::MulticastFall_Implementation(uint8 Seat, FVector_NetQuantize Floor, float Yaw, FVector_NetQuantizeNormal Away)
+{
+    if (ULDBrawlStage* Stage = ULDBrawlStage::Get(GetWorld())) { Stage->NoteFall(Seat, Floor, Yaw, Away); }
 }
 
 const ALDBrawlBoard* ALDBrawlBoard::Find(const UWorld* World)

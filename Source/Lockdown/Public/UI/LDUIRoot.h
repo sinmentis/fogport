@@ -346,11 +346,30 @@ private:
     void SkipBrawlSettle();
     LDBrawlHud::FModel BrawlModel;
     LDBrawlHud::FMoments BrawlMoments;
+    // The duel this machine watches while its own is decided or waits, with moments of its own; the ring they belong to.
+    LDBrawlHud::FModel BrawlWatched;
+    LDBrawlHud::FMoments BrawlWatchedMoments;
+    int32 BrawlWatchedRing=INDEX_NONE;
+    bool bBrawlWatchKeyDown=false;
+    // The placement round's duels as last seen (LDBrawlHud::FInputs::Placed).
+    TArray<LDBrawlHud::FInputs::FPlaced> BrawlPlaced;
     bool bBrawlTableHeld=false;
     double BrawlProbeAskedAt=-10.;
     int64 BrawlPreviewStartMs=-1;
     FLDBrawlBoardView BrawlPreview;
     double BrawlSignOnAt=-1.;
+    double BrawlEnterAt=-1.;
+    // The results page opened (local seconds; negative: not yet); the build shown beside the champion.
+    double BrawlResultsAt=-1.;
+    // Since when the own opponent stands open (LDObservation::DuelOpen); negative: it does not.
+    double BrawlOpenSince=-1.;
+    // The pick page opens by itself once a round after the reveal and closes when nothing is left to pick or the window ends.
+    int32 BrawlPickRound=INDEX_NONE;
+    uint32 BrawlPickMatch=0;
+    double BrawlPickEmptySince=-1.;
+    void TickBrawlPick(const ALDPlayerController& PC,double Now);
+    // A knockout's sting waits until the blow itself has been heard.
+    TArray<TPair<double,ELDAudioCue>> BrawlLateCues;
     UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
     UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;

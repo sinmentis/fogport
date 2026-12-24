@@ -2,7 +2,7 @@
 // built by the LDBrawlArenaMap commandlet. Plan coordinates in cm round the arena centre, +X east, +Y south (north is -Y).
 // Inputs: WP world position; Centre (x, y, z, yaw deg); Ring (ring radius, live boundary radius, gaps 0/1, rails down 0/1);
 // Geo (pillar ring, pillar radius, entry ring, gap half angle rad); SeatA / SeatB (seat tint, alpha 1 when a fighter stands
-// there); Live (0/1); Pillars (0/1); T time (s).
+// there); Live (0/1); Pillars (0/1); T time (s); Accent the ring's own colour (sprayed outside the rail only).
 // Returns base colour; additional outputs Rough (roughness) and Emis (emissive).
 // Everything here is grey or white: the seat tints are the only colours a fighter stands on.
 float2 P = WP.xy - Centre.xy;
@@ -24,16 +24,43 @@ float N2 = lerp(lerp(LDH(I0), LDH(I0 + float2(1, 0)), U.x), lerp(LDH(I0 + float2
 Q = P / 4.0; I0 = floor(Q);
 float Grit = LDH(I0);
 float Noise = N1 * 0.65 + N2 * 0.35;
+// Six turned octaves (each rotated 37 degrees from the last), for the shapes with an edge: a single square-celled octave shows
+// its grid the moment it is cut to one.
+float Cloud = 0.0, CloudAmp = 0.5, CloudSum = 0.0;
+Q = P / 170.0 + 11.7;
+[unroll] for (int o = 0; o < 6; o++)
+{
+    I0 = floor(Q); F0 = frac(Q); U = F0 * F0 * F0 * (F0 * (F0 * 6.0 - 15.0) + 10.0);
+    Cloud += CloudAmp * lerp(lerp(LDH(I0), LDH(I0 + float2(1, 0)), U.x), lerp(LDH(I0 + float2(0, 1)), LDH(I0 + float2(1, 1)), U.x), U.y);
+    CloudSum += CloudAmp;
+    CloudAmp *= 0.55;
+    Q = float2(Q.x * 0.7986 - Q.y * 0.6018, Q.x * 0.6018 + Q.y * 0.7986) * 2.07 + 5.3;
+}
+Cloud /= CloudSum;
 
 // Ground: wet back-street asphalt outside, a worn concrete slab inside the ring.
 float Inside = 1.0 - smoothstep(R - 2.0, R + 2.0, Dist);
 float3 Asphalt = float3(0.03, 0.03, 0.033) * (0.92 + 0.16 * Noise) * (0.95 + 0.1 * Grit);
-float3 Slab = float3(0.05, 0.049, 0.047) * (0.88 + 0.2 * Noise) * (0.95 + 0.1 * Grit);
+float3 Slab = float3(0.042, 0.041, 0.04) * (0.88 + 0.2 * Noise) * (0.95 + 0.1 * Grit);
 float3 Col = lerp(Asphalt, Slab, Inside);
 // Puddles: low, mirror-smooth patches on the asphalt (they catch the key light and the bulbs).
-float Wet = smoothstep(0.55, 0.95, N1 * 0.75 + N2 * 0.25) * (1.0 - Inside);
+float Wet = smoothstep(0.5, 0.68, Cloud) * (1.0 - Inside);
 Rough = lerp(lerp(0.8, 0.66, Inside), 0.34, Wet);
 Col *= lerp(1.0, 0.9, Wet);
+// Wide stains and worn-through patches, so the slab is never one flat grey; a lit middle falling off to the rail.
+Q = P / 310.0 + 7.3; I0 = floor(Q); F0 = frac(Q); U = F0 * F0 * (3.0 - 2.0 * F0);
+float N0 = lerp(lerp(LDH(I0), LDH(I0 + float2(1, 0)), U.x), lerp(LDH(I0 + float2(0, 1)), LDH(I0 + float2(1, 1)), U.x), U.y);
+float Stain = smoothstep(0.35, 0.72, N0 * 0.55 + Cloud * 0.45);
+Col *= lerp(1.22, 0.6, Stain);
+Rough = lerp(Rough, Rough - 0.16, Stain * Inside);
+Col *= lerp(1.0, lerp(1.12, 0.74, saturate(Dist / R)), Inside);
+// Scuffs: short dark skids where feet turned, thickest between the corners and the middle.
+float2 SkidP = float2(P.x * 0.82 + P.y * 0.57, -P.x * 0.57 + P.y * 0.82);
+float2 SkidC = SkidP / float2(120.0, 16.0);
+float SkidH = LDH(floor(SkidC) + 3.1);
+float2 SkidF = abs(frac(SkidC) - 0.5);
+float Skid = step(0.86, SkidH) * (1.0 - smoothstep(0.25, 0.48, SkidF.x)) * (1.0 - smoothstep(0.12, 0.38, SkidF.y)) * Inside * smoothstep(0.3, 0.6, N2);
+Col *= 1.0 - 0.5 * Skid;
 // Slab joints: a 1.75 m grid of hairline cracks inside the ring.
 float2 Cell = abs(frac(P / 175.0 + 0.5) - 0.5) * 175.0;
 float Joint = (1.0 - smoothstep(0.6, 1.6, min(Cell.x, Cell.y))) * Inside;
@@ -116,6 +143,12 @@ Col = lerp(Col, TintA * 0.9, PadA * 0.92);
 Col = lerp(Col, TintB * 0.9, PadB * 0.92);
 Emis += TintA * PadA * SeatA.a * 0.35 + TintB * PadB * SeatB.a * 0.35;
 Paint = max(Paint, max(RimA, RimB));
+
+// Spray paint outside the rail in the ring's own colour: a ragged band with drips of overspray, never inside the line.
+float SprayBand = smoothstep(R + 14.0, R + 40.0, Dist) * (1.0 - smoothstep(R + 60.0, R + 170.0 + 140.0 * Cloud, Dist));
+float Spray = SprayBand * smoothstep(0.52, 0.72, Cloud) * (0.8 + 0.2 * Grit);
+Col = lerp(Col, Accent.rgb * 0.09, Spray * 0.55);
+Emis += Accent.rgb * Spray * 0.004;
 
 // Paint and hazard over the ground.
 float PaintMask = Paint * lerp(0.55, 1.0, Wear);

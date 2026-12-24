@@ -161,6 +161,8 @@ namespace LDBuildRing
         FGuid Offer;
         FString Source;
         FString Kind;
+        // 淫人王's first pick: each option is the core card of a 打法族 and takes the whole family (ELDCardOfferSource::BrawlFamily).
+        bool bFamily=false;
         TArray<FOption> Options;
     };
     struct FShopItem
