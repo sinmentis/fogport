@@ -99,7 +99,7 @@ public:
     // reflect window's cold-white guard ring (LDObservation::ReflectWindow; not under ld.Feel.Legacy).
     void SetCardAuras(uint16 CueFlags) { CardAuras = CueFlags & WornLookMask; }
     uint16 GetCardAuras() const { return CardAuras; }
-    static constexpr uint16 WornLookMask = LDObservation::CardAuraMask | LDObservation::ReflectWindow;
+    static constexpr uint16 WornLookMask = LDObservation::CardAuraMask | LDObservation::ReflectWindow | LDObservation::DuelOpen;
     // P1-D 免控霸体: the body is in its hard-control immunity (LDObservation::HoldsControlImmunity of its cue flags; the own
     // body's from its own flags): it wears the amber shell and hexagon anchor plate (LDHitVfx::ImmuneLookOf) and a knock-back
     // shows no flinch clip or lean.
@@ -232,8 +232,8 @@ private:
     static constexpr int32 GuardStates = 13;
     bool GuardOn[GuardStates] = {};
     UPROPERTY() TObjectPtr<UNiagaraComponent> GuardEffects[GuardStates];
-    // One looping worn look per WornLookMask bit (MendAura, ChaseRing, ReflectWindow), while it is set.
-    static constexpr int32 CardAuraLooks = 3;
+    // One looping worn look per WornLookMask bit (MendAura, ChaseRing, ReflectWindow, DuelOpen), while it is set.
+    static constexpr int32 CardAuraLooks = 4;
     uint16 CardAuras = 0;
     UPROPERTY() TObjectPtr<UNiagaraComponent> CardAuraEffects[CardAuraLooks];
     // P1-D 免控霸体 (SetControlImmune): when the amber shell next pulses, and the hexagon plate at the feet (made on first use).

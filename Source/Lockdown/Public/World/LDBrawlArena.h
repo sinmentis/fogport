@@ -29,8 +29,9 @@ namespace LDBrawlArena
     inline constexpr double PillarRingCm = 350.;
     inline constexpr int32 PillarCount = 4;
     inline constexpr double EntryRingCm = 550.;
-    // The boundary the shrink ends at (the pillars then stand on it).
-    inline constexpr double ShrunkRadiusCm = 350.;
+    // While the rails are up nobody leaves on his own feet (a walk, a dash, a leap or a blink stays inside this circle, gaps
+    // included); only a push goes out through a gap. One capsule radius (28) inside the rail: where a rail stops a body.
+    inline constexpr double HoldRadiusCm = RingRadiusCm - 28.;
 
     // Rails stop bodies, never flights or sight: they block Pawn and WorldStatic traces (a push that meets them is a wall
     // push, so pins and rebounds read them), carry no LDFadeable tag and ignore LDVision. RailHeightCm is hip high, under
@@ -62,6 +63,9 @@ namespace LDBrawlArena
     LOCKDOWN_API FVector2D PillarCentre(int32 Index);
     // Entry point of side 0 (south-west) and side 1 (north-east); a ball's sides swap by the rules, not here.
     LOCKDOWN_API FVector2D EntryPoint(int32 Side);
+    // A spot a body can stand on: At itself, or, inside a pillar's ClearCm, the nearest point at that distance from its centre
+    // (on the ring centre's side when the nearest one lies beyond MaxRadiusCm).
+    LOCKDOWN_API FVector2D ClearOfPillars(const FVector2D& At, double ClearCm, double MaxRadiusCm);
     // Facing (yaw degrees) of an entry point towards the centre.
     LOCKDOWN_API double EntryYaw(int32 Side);
     // Whether a plan point lies inside a ring of Radius (on the line counts inside).
@@ -69,6 +73,16 @@ namespace LDBrawlArena
     // Where the segment From -> To leaves the ring of RingRadiusCm through a gap: the gap's index, or INDEX_NONE when it
     // does not cross the ring or crosses it on a rail arc. Only the crossing that leaves (inside to outside) counts.
     LOCKDOWN_API int32 ExitGap(const FVector2D& From, const FVector2D& To);
+    // Where a body's own movement From -> To ends while the rails are up: To itself inside HoldRadiusCm, else slid along that
+    // circle; a body already past it (pushed to the line of a gap) comes no farther out.
+    LOCKDOWN_API FVector2D HoldInside(const FVector2D& From, const FVector2D& To);
+    // The live boundary SinceDropMs after the rails dropped (negative: still up): RingRadiusCm, shrinking evenly to EndCm.
+    LOCKDOWN_API double BoundaryAt(int64 SinceDropMs, int64 ShrinkMs, double EndCm);
+    // How far a body's centre stands outside the live boundary (0 or less: inside; on the line counts inside).
+    LOCKDOWN_API double OutsideCm(const FVector2D& Local, double BoundaryCm);
+    // Which side a ring-out goes against: the one side out, or of two the one farther out, then the one with less life left,
+    // then side 0; INDEX_NONE when both stand inside.
+    LOCKDOWN_API int32 RingOutVictim(const double (&Outside)[2], const int32 (&LifeBp)[2]);
     // The rail slabs of a ring (each a box: plan centre, yaw, chord length), with or without the gaps cut out.
     struct FRailSlab { FVector2D Centre; double YawDeg = 0.; double LengthCm = 0.; };
     LOCKDOWN_API void RailSlabs(bool bGaps, TArray<FRailSlab>& Out);
@@ -131,6 +145,10 @@ public:
     // The arena of a given index on World, or null.
     static ALDBrawlArena* Find(const UWorld* World, int32 Index);
     static FName AnchorTag(int32 Index);
+    // The ring that holds a body standing at Foot in by its rails (they are up and Foot lies in its court), or null.
+    static const ALDBrawlArena* HoldingAt(const UWorld* World, const FVector& Foot);
+    // World form of LDBrawlArena::HoldInside: To, or where this ring holds a body's own movement (To's height kept).
+    FVector HoldTravel(const FVector& From, const FVector& To) const;
 
     // Shown components, for tests and captures.
     const UInstancedStaticMeshComponent* GetRailCollision() const { return RailCollision; }
@@ -148,6 +166,7 @@ private:
     void BuildStatic();
     void LayRails(bool bGaps);
     void SinkRails();
+    void PaintRing();
     void PaintAll();
     void PaintFloor();
     UMaterialInstanceDynamic* Paint(UPrimitiveComponent& Part, const FLinearColor& Tint, float Roughness, const FLinearColor& Glow,
@@ -159,6 +178,8 @@ private:
     bool bShownOnce = false;
     float RailSink = 0.f;
     float RailSinkTarget = 0.f;
+    // The boundary the floor shows now: follows the state's steps smoothly while it shrinks.
+    float ShownBoundaryCm = float(LDBrawlArena::RingRadiusCm);
 
     UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Floor;

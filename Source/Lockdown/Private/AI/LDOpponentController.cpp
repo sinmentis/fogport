@@ -760,6 +760,14 @@ void ALDOpponentController::Tick(float DeltaSeconds)
     }
     LDOpponentPolicy::BreakoutProgress(Frame.Self, Policy.BreakoutGoal, GoalCards, GoalCardsTotal);
     DispatchBody(*Mode, Reads, Frame, Decision.Body, NowMs, Problem);
+    if (Decision.bDuelFeint && Reads.bCombat && Mode->Combat)
+    {
+        FString Why;
+        if (!Mode->Combat->FeintDuel(Reads.CombatCaller, Why))
+        {
+            UE_LOG(LogLDAI, Log, TEXT("LD_AI_FEINT t=%lld contender=%s refused=%s"), NowMs, *Binding.GetContender().ToString(), *Why);
+        }
+    }
     const bool bSameWalk = Decision.DuelAnswer == 1 && !Decision.bDuelParry && LastDuelAnswer == 1 && LastDuelThreat == uint8(Decision.DuelThreat);
     LastDuelAnswer = uint8(Decision.DuelAnswer);
     LastDuelThreat = uint8(Decision.DuelThreat);
@@ -1035,6 +1043,11 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
         Duel.MissBp = Entry->MissBp;
         Duel.PreferCm = Entry->PreferCm;
         Duel.TickMs = DuelTickMs;
+        Duel.PunishBp = Entry->PunishBp;
+        Duel.FeintBp = Entry->FeintBp;
+        Duel.bFeint = Rules.bFeint;
+        Duel.FeintCostP2 = Rules.FeintMomentumP2;
+        Mode.Combat->ReadDuelWindup(Reads.CombatCaller.EntityId, Duel.WindupFromMs, Duel.WindupUntilMs);
         double Nearest = TNumericLimits<double>::Max();
         for (int32 Ring = 0; Ring < 8; ++Ring)
         {
@@ -1045,6 +1058,16 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
             Nearest = Gap;
             Duel.RingCentreCm = Arena->CentreWorld();
             Duel.RingRadiusCm = Arena->GetState().BoundaryRadiusCm;
+            Duel.bRailsDown = Arena->GetState().bRailsDown;
+            // The shrink is public and even: read where the edge will be, so a body walks in before it arrives.
+            const ALDBrawlBoard* Board = Duel.bRailsDown ? ALDBrawlBoard::Find(GetWorld()) : nullptr;
+            if (Board && Board->GetView().RingViews.IsValidIndex(Ring) && Board->GetView().RingViews[Ring].RailDropAtMs > 0
+                && Board->GetView().ShrinkMs > 0)
+            {
+                const FLDBrawlBoardView& Shown = Board->GetView();
+                Duel.RingRadiusCm = LDBrawlArena::BoundaryAt(NowMs + LDOpponentPolicy::DuelEdgeLeadMs - Shown.RingViews[Ring].RailDropAtMs,
+                    Shown.ShrinkMs, double(Shown.ShrunkRadiusCm));
+            }
         }
         Duel.bParry = Rules.bParry;
         Duel.ParryWindowMs = Rules.ParryWindowMs;

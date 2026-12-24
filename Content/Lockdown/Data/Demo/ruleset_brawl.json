@@ -17,7 +17,34 @@
       "card_practice",
       "card_setup_line"
     ],
-    "banned_cards": [],
+    "banned_cards": [
+      "build_bouncy",
+      "build_contagion",
+      "build_gang",
+      "build_hot_hand",
+      "build_long_soak",
+      "build_pass_it_on",
+      "build_reaction_refund",
+      "build_refresh",
+      "build_run_hit",
+      "build_skewer",
+      "build_soak",
+      "build_tape",
+      "build_turf",
+      "build_wave",
+      "card_crowd_hit",
+      "card_eagle_stance",
+      "card_fuel_the_fire",
+      "card_hands_first",
+      "card_heavy_mallet",
+      "card_held_breath",
+      "card_ice_trail",
+      "card_pin_amp",
+      "card_setup_line",
+      "card_skate_blade",
+      "card_takedown",
+      "card_wide_swing"
+    ],
     "body_amps": [
       "build_tally",
       "card_charge_up",
@@ -25,7 +52,7 @@
     ],
     "rules": {
       "BUILD.AmpCardCostScale": {
-        "bp": 5000,
+        "bp": 0,
         "unit": "ratio"
       },
       "BUILD.AmpsPerRelease": 1,
@@ -39,7 +66,7 @@
         "unit": "ratio"
       },
       "BUILD.FollowupShare": {
-        "bp": 2500,
+        "bp": 4000,
         "unit": "ratio"
       },
       "BUILD.HotHandCritShare": {
@@ -55,7 +82,7 @@
       "BUILD.SlotCapQ": 3,
       "BUILD.SlotCapW": 3,
       "BUILD.SustainScale": {
-        "bp": 10000,
+        "bp": 6000,
         "unit": "ratio"
       }
     }
@@ -75,6 +102,12 @@
     "DUEL.DashGuard": 1,
     "DUEL.DashGuardSec": {
       "ms": 100,
+      "unit": "ms"
+    },
+    "DUEL.Feint": 1,
+    "DUEL.FeintMomentum": 5,
+    "DUEL.FeintRecastSec": {
+      "ms": 1000,
       "unit": "ms"
     },
     "DUEL.GroundDelay": 1,
@@ -97,7 +130,7 @@
       "unit": "cm"
     },
     "DUEL.LockWindupSec": {
-      "ms": 300,
+      "ms": 400,
       "unit": "ms"
     },
     "DUEL.Parry": 1,
@@ -114,7 +147,7 @@
       "unit": "ms"
     },
     "DUEL.ParryWhiffSec": {
-      "ms": 350,
+      "ms": 850,
       "unit": "ms"
     },
     "DUEL.ParryWindowSec": {
@@ -159,8 +192,12 @@
     },
     "DUEL.Whiff": 1,
     "DUEL.WhiffESec": {
-      "ms": 400,
+      "ms": 750,
       "unit": "ms"
+    },
+    "DUEL.WhiffMoveScale": {
+      "bp": 5000,
+      "unit": "ratio"
     },
     "DUEL.WhiffQWSec": {
       "ms": 250,
@@ -361,7 +398,7 @@
       },
       {
         "cooldown": {
-          "ms": 9600,
+          "ms": 7200,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -391,7 +428,7 @@
         "hit_type": "targeted",
         "id": "craft_e_targeted",
         "momentum_cost": {
-          "p2": 4200,
+          "p2": 3150,
           "unit": "momentum"
         },
         "native_id": 147,
@@ -4023,14 +4060,6 @@
             },
             "op": "auto_recast",
             "opcode": 205
-          },
-          {
-            "momentum": {
-              "p2": 600,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -4063,14 +4092,6 @@
               "bp": 2000,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -4100,14 +4121,6 @@
               "bp": 6000,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -4156,14 +4169,6 @@
               "bp": 75,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 200,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -5748,14 +5753,6 @@
             },
             "stat": "MoveSpeed",
             "term": "knockback_distance"
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -5788,14 +5785,6 @@
               "bp": 7000,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -5895,14 +5884,6 @@
               "ms": 300,
               "unit": "ms"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -6579,14 +6560,6 @@
               "bp": 600,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -7020,18 +6993,6 @@
             "extra": 2,
             "op": "projectile_fan",
             "opcode": 313
-          },
-          {
-            "cooldown": {
-              "ms": 500,
-              "unit": "ms"
-            },
-            "momentum": {
-              "p2": 750,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -7350,10 +7311,6 @@
             }
           },
           {
-            "cooldown": {
-              "ms": 500,
-              "unit": "ms"
-            },
             "op": "craft_cost",
             "opcode": 279,
             "windup": {
@@ -7585,14 +7542,6 @@
               "bp": 3000,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -7735,14 +7684,6 @@
               "bp": 3000,
               "unit": "ratio"
             }
-          },
-          {
-            "momentum": {
-              "p2": 300,
-              "unit": "momentum"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -7771,14 +7712,6 @@
               "bp": 1500,
               "unit": "ratio"
             }
-          },
-          {
-            "cooldown": {
-              "ms": 500,
-              "unit": "ms"
-            },
-            "op": "craft_cost",
-            "opcode": 279
           }
         ],
         "form": "build",
@@ -11788,7 +11721,7 @@
       },
       "MOMENTUM.IdleReturnPerSec": {
         "denominator": 1,
-        "numerator": 10,
+        "numerator": 7,
         "unit": "momentum/s"
       },
       "MOMENTUM.Max": {
@@ -14739,6 +14672,212 @@
       ]
     }
   },
+  "families": [
+    {
+      "cards": [
+        "card_third_breath",
+        "card_wide_swing",
+        "card_muscle_memory",
+        "card_takedown",
+        "card_hang_on",
+        "card_thick_hide",
+        "card_punch_heal",
+        "card_kill_streak",
+        "build_gouge",
+        "build_breach",
+        "build_bleed",
+        "build_tally",
+        "card_charge_up",
+        "card_eagle_stance",
+        "card_heated_up",
+        "card_sticky_fists",
+        "card_hands_first"
+      ],
+      "core": "build_breach",
+      "id": "fists",
+      "name": "拳脚",
+      "skills": [
+        "craft_q_targeted",
+        "craft_w_directional",
+        "craft_e_directional"
+      ]
+    },
+    {
+      "cards": [
+        "card_third_shove",
+        "card_heavy_mallet",
+        "card_skate_blade",
+        "card_hulking_presence",
+        "build_heavy",
+        "build_tonnage",
+        "build_run_hit",
+        "build_skid",
+        "build_turf",
+        "build_bulldozer",
+        "build_bouncy",
+        "build_ap_push",
+        "build_ball_kick",
+        "build_bowling",
+        "build_juggle",
+        "build_no_loitering"
+      ],
+      "core": "build_heavy",
+      "id": "push",
+      "name": "推人撞墙",
+      "skills": [
+        "craft_q_directional",
+        "craft_w_self",
+        "craft_e_ground"
+      ]
+    },
+    {
+      "cards": [
+        "card_live_wire",
+        "card_fuel_the_fire",
+        "build_blaze",
+        "build_frost",
+        "build_soak",
+        "build_spark",
+        "build_rot",
+        "build_long_soak",
+        "build_louder_blast",
+        "build_reaction_refund",
+        "build_ice",
+        "build_wave",
+        "build_pass_it_on"
+      ],
+      "core": "build_blaze",
+      "id": "element",
+      "name": "元素",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_directional",
+        "craft_e_targeted"
+      ]
+    },
+    {
+      "cards": [
+        "card_long_reach",
+        "card_practice",
+        "build_hot_hand",
+        "build_skewer",
+        "build_contagion",
+        "build_boomerang",
+        "build_let_fly",
+        "build_fan_shot",
+        "build_desperado",
+        "build_charge",
+        "build_tab",
+        "build_blood_money"
+      ],
+      "core": "build_fan_shot",
+      "id": "burst",
+      "name": "弹道爆发",
+      "skills": [
+        "craft_q_directional",
+        "craft_w_ground",
+        "craft_e_targeted"
+      ]
+    },
+    {
+      "cards": [
+        "card_crowd_hit",
+        "build_wall",
+        "build_mine",
+        "build_bulk",
+        "build_double_stall",
+        "build_tape",
+        "build_demolish",
+        "build_gift",
+        "build_unpack",
+        "build_gang"
+      ],
+      "core": "build_mine",
+      "id": "zone",
+      "name": "摆件阵地",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_ground",
+        "craft_e_ground"
+      ]
+    },
+    {
+      "cards": [
+        "card_held_breath",
+        "build_guard",
+        "build_mend",
+        "build_leech",
+        "build_iron_head",
+        "build_shake",
+        "build_stance",
+        "build_hit_back",
+        "build_burn_guard",
+        "build_escort",
+        "build_flop",
+        "build_shield_store",
+        "build_share",
+        "build_shield_strike",
+        "card_spiky_hide"
+      ],
+      "core": "build_guard",
+      "id": "counter",
+      "name": "架招反打",
+      "skills": [
+        "craft_q_self",
+        "craft_w_directional",
+        "craft_e_targeted"
+      ]
+    },
+    {
+      "cards": [
+        "card_next_up",
+        "card_encore",
+        "card_bump_reset",
+        "build_drain",
+        "build_recoil",
+        "build_quick_brain",
+        "build_rapid_fire",
+        "build_bolt",
+        "build_pump",
+        "build_refresh",
+        "card_setup_line",
+        "card_combo_chain"
+      ],
+      "core": "build_rapid_fire",
+      "id": "tempo",
+      "name": "快手",
+      "skills": [
+        "craft_q_targeted",
+        "craft_w_directional",
+        "craft_e_self"
+      ]
+    },
+    {
+      "cards": [
+        "card_pass_through",
+        "card_head_down",
+        "card_ice_trail",
+        "build_snare",
+        "build_gravity",
+        "build_hook",
+        "build_swap",
+        "build_leash",
+        "build_leap",
+        "build_vanish",
+        "card_pin_amp",
+        "build_on_my_way",
+        "build_shove_through"
+      ],
+      "core": "build_hook",
+      "id": "hook",
+      "name": "钩锁游走",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_self",
+        "craft_e_directional"
+      ]
+    }
+  ],
   "format": "lockdown-ruleset",
   "format_revision": 1,
   "overridden": [
@@ -14746,6 +14885,7 @@
     "COMBAT.ElementSkillRatio",
     "MOMENTUM.BasicPerRefInterval",
     "MOMENTUM.CombatPerSec",
+    "MOMENTUM.IdleReturnPerSec",
     "MOMENTUM.SkillHit",
     "MOMENTUM.Start",
     "UNIT.MoveSpeedCmPerSec",
@@ -14757,7 +14897,7 @@
       "unit": "cm"
     },
     "BRAWL.BallCapSec": {
-      "ms": 35000,
+      "ms": 60000,
       "unit": "ms"
     },
     "BRAWL.BallFinishSec": {
@@ -14797,12 +14937,24 @@
       "ms": 30000,
       "unit": "ms"
     },
+    "BRAWL.RailDropSec": {
+      "ms": 18000,
+      "unit": "ms"
+    },
     "BRAWL.RoundPicks": 2,
     "BRAWL.RoundSettleSec": {
       "ms": 8000,
       "unit": "ms"
     },
-    "BRAWL.Seats": 6
+    "BRAWL.Seats": 6,
+    "BRAWL.ShrinkSec": {
+      "ms": 17000,
+      "unit": "ms"
+    },
+    "BRAWL.ShrunkRadius": {
+      "cm": 120,
+      "unit": "cm"
+    }
   },
   "ruleset": "brawl"
 }

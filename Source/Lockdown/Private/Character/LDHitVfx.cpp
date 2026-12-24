@@ -1183,6 +1183,8 @@ LDHitVfx::FCardAuraLook LDHitVfx::CardAuraLookOf(uint16 Flag)
     // 打回去 / reflect_stance: the parry's cold-white guard band (CardParry's tint) held round the body while flights turn back,
     // wider than the jade mend band so the two never read alike.
     case LDObservation::ReflectWindow: Out = {LDSliceVfx::ESystem::RingBand, FLinearColor(.82f, .93f, 1.f), 85.f, 2.4f}; break;
+    // 收招 / DuelOpen: a red ring drawing in round a body that whiffed its E or its parry, wide so the rival reads it at once.
+    case LDObservation::DuelOpen: Out = {LDSliceVfx::ESystem::RingNext, FLinearColor(1.f, .1f, .08f), 95.f, 2.6f}; break;
     default: break;
     }
     return Out;

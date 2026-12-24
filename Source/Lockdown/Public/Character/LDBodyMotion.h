@@ -52,6 +52,9 @@ namespace LDBodyMotion
     // turn or a wall slide (LateralAccel in cm/s^2, positive to its right); presentation only. Zero when not dashing.
     constexpr float DashPitchDeg = 18.f, DashRollDeg = 14.f;
     LOCKDOWN_API FRotator DashLean(bool bDashing, float LateralAccel);
+    // 淫人王: a body open after a whiff (LDObservation::DuelOpen) hangs forward and sways; presentation only.
+    constexpr float OpenPitchDeg = 20.f, OpenRollDeg = 6.f, OpenSwayHz = 1.6f;
+    LOCKDOWN_API FRotator OpenLean(float Seconds);
     // 太空步 (2026-12-20 playtest): the only locomotion clip runs forward, so a body shown moving against its facing (a light
     // skill winding up on the move keeps its release facing, a BlinkBack, a remote facing that arrives late) slid backwards.
     // The shown facing of a moving body stays within MoveTwistDegrees of where it goes; presentation only (the capsule and its

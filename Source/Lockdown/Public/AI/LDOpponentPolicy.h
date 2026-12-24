@@ -93,6 +93,8 @@ struct FLDOpponentDuelThreat
     int64 ImpactInMs = 0;
     // A third punch or a heavy move (worth a parry rather than a walk).
     bool bHeavy = false;
+    // A cast still winding up: its ability (FLDObservedUnitView::ActionAbility), 0 for a flight, a basic or an area.
+    uint8 Ability = 0;
     // Area only: the warning it reads.
     FLDOpponentWarning Warning;
 };
@@ -199,6 +201,13 @@ struct FLDOpponentDuel
     // The innate parry (DUEL.Parry): whether the ruleset has it, when it is ready, its window; the own action lock.
     bool bParry = false;
     int64 ParryReadyAtMs = 0, ParryWindowMs = 0, ActLockUntilMs = 0;
+    // Whether the rails are down (the whole edge is out); RingRadiusCm is then the boundary DuelEdgeLeadMs ahead.
+    bool bRailsDown = false;
+    // How often it goes in on an open rival, and bluffs with a windup it cuts short (bp); whether the ruleset has the feint
+    // (DUEL.Feint) and its momentum price; the own skill windup running now (0: none).
+    int32 PunishBp = 0, FeintBp = 0;
+    bool bFeint = false;
+    int64 FeintCostP2 = 0, WindupFromMs = 0, WindupUntilMs = 0;
     // The decision cadence a duel runs at (the reaction draw takes off half of it).
     int64 TickMs = 100;
 };
@@ -358,6 +367,12 @@ struct FLDOpponentUnit
     // 淫人王 step 2 (read in a brawl duel): its parry window is open (the public ReflectWindow cue), and a root or stun holds it.
     bool bDuelStance = false;
     bool bDuelControlled = false;
+    // It stands open after an E or a parry that caught nothing (the public DuelOpen cue), it is being pushed (Shoved), and the
+    // skill it winds up now with the time left to its release (the public cast cue; 0 none).
+    bool bDuelOpen = false;
+    bool bShoved = false;
+    uint8 DuelCast = 0;
+    int64 DuelCastLeftMs = 0;
 };
 
 
@@ -547,6 +562,8 @@ struct FLDOpponentDecision
     // 5 too late to answer; and the threat's kind.
     uint8 DuelAnswer = 0;
     uint8 DuelThreat = 0;
+    // Cut the own skill windup short now (a feint; the controller asks Combat).
+    bool bDuelFeint = false;
 };
 
 // What a domain's final answer to one intent teaches the failure memory (OPPONENT_AI.md §3.3).
@@ -675,6 +692,16 @@ struct FLDOpponentDuelMemory
     // Since when the rival has been there to fight (a ball's start), and the own last Q/W/E: a ranged family steps back for
     // DuelKiteMs after a cast and comes in to punch for momentum in between.
     int64 FightSinceMs = -1, CastAtMs = -1;
+    // The rival's present open moment: since when, whether this body takes it (one draw each) and when it has seen it.
+    int64 FoeOpenSinceMs = -1, PunishAtMs = -1;
+    bool bPunish = false;
+    int64 FoeShovedAtMs = -1;
+    // The skill the rival was last seen winding up and when it was due to leave his hand (a windup gone before is a feint).
+    uint8 FoeCast = 0;
+    int64 FoeCastEndsAtMs = -1;
+    // The own bluff: the cast under way is one, when the last was thrown or considered; the last own ground skill.
+    bool bFeint = false;
+    int64 FeintRollAtMs = -1, GroundAtMs = -1;
     // early_dash: the foe's current approach was answered with the dash already.
     bool bApproachDashed = false;
     // The ground point of the last duel walk sent (a near repeat keeps that walk instead of re-sending it).
@@ -725,6 +752,9 @@ struct FLDOpponentPolicyState
     bool bBreakoutDrawn = false;
     // 淫人王 plan v2: this round's duel rival from the public brawl board (invalid outside a brawl duel).
     FGuid DuelRival;
+    // How often each of this rival's skills was seen cut short in its windup, over the whole duel (LDOpponentPolicy::DuelAnswerBp).
+    TMap<uint8, int32> DuelFeints;
+    FGuid DuelFeintsOf;
     FGuid BreakoutOfferId;
     FString BreakoutCard;
     // Turf Rush: the ground point of the last walk this adapter sent in the final field.
@@ -1218,7 +1248,25 @@ namespace LDOpponentPolicy
     // the blow lands.
     constexpr double DuelMiddleCm = 200.;
     constexpr double DuelEdgeBandCm = 250.;
-    constexpr double DuelEdgeKeepCm = 120.;
+    constexpr double DuelEdgeKeepCm = 150.;
+    // Once the rails are down a body reads the edge this far ahead, and a body this near it walks in before anything else.
+    constexpr int64 DuelEdgeLeadMs = 1500;
+    constexpr double DuelEdgeUrgentCm = 40.;
+    // Feints: only a windup this long can bluff, cut after this share of it; one chance is drawn at most this often.
+    constexpr int64 DuelFeintWindupMs = 300;
+    constexpr double DuelFeintShare = .6;
+    constexpr int64 DuelFeintGapMs = 3000;
+    // The bodies' own ways: 莽子 punches between casts for this long after one; 老包's E follows its ground skill within this.
+    constexpr int64 DuelWeaveMs = 900;
+    constexpr int64 DuelZoneLockMs = 2500;
+    // 钉哥's push: the ground a rival may have behind him on the push line for it to reach the edge.
+    constexpr double DuelPushLineCm = 340.;
+    // How likely a windup of a skill already seen cut short Feints times this duel is still answered (bp): a quarter less for
+    // each, never under 40%.
+    LOCKDOWN_API int32 DuelAnswerBp(int32 Feints);
+    // How long after a rival opens up a body that takes the moment goes in: half its reaction (it has watched the whole windup
+    // that missed), less half the cadence, at least 60 ms.
+    LOCKDOWN_API int64 DuelPunishDelayMs(const FLDOpponentDuel& Duel);
     constexpr double DuelCloseInCm = 300.;
     constexpr int64 DuelDashOpenMs = 4000;
     constexpr int64 DuelParryOpenMs = 10000;

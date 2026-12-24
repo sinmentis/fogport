@@ -84,7 +84,11 @@ enum class ELDCardOfferSource : uint8
     Rest = 17, RestMechanism = 18,
     // 淫人王 plan v2: a brawl pick window's offers (ALDDevelopmentDirector::GrantBrawlOffers); BrawlLoser is the last duel
     // loser's first offer, one card larger (BRAWL.LoserOfferSize).
-    Brawl = 19, BrawlLoser = 20
+    Brawl = 19, BrawlLoser = 20,
+    // The first pick of a brawl: three core cards, each standing for its family (FLDBrawlBuild::FamilyOfCore). Picking one
+    // takes the family, its three deliveries and the card, installed. It cannot be skipped; the window's other offers are
+    // drawn once it is picked.
+    BrawlFamily = 21
 };
 
 // What a field reward's build part gave: a card offer queued for the recipient (only the bounty kill), attribute points
@@ -391,6 +395,8 @@ struct LOCKDOWN_API FLDProgressionView
     // The drawn offers behind it, in queue order: every banked batch shows at once and any of them can be picked or rerolled.
     UPROPERTY() TArray<FLDCardOfferView> BankedOffers;
     UPROPERTY() int32 CardRerolls = 0;
+    // The family the contender took (FLDBrawlBuild::Families, a brawl only); None before the first pick.
+    UPROPERTY() FName BrawlFamily;
     UPROPERTY() FLDDemoContentDigest CatalogDigest;
     // Spec §3.13 the rest shop.
     UPROPERTY() FLDShopView Shop;

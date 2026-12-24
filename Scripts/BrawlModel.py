@@ -41,6 +41,7 @@ from BalanceModel import STATS, Model, num  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT = "SourceData/Demo/content.json"
 BRAWL = "SourceData/Brawl/brawl_mode.json"
+RULESET = "SourceData/Demo/Rulesets/brawl.json"
 SLOTS = ("q", "w", "e")
 FACES = ("directional", "ground", "targeted", "self")
 
@@ -49,6 +50,14 @@ def load(root=ROOT):
     content = json.loads((root / CONTENT).read_text(encoding="utf-8-sig"))
     content["parameters"]["progression_max"] = content["progression"]["max_level"]
     brawl = json.loads((root / BRAWL).read_text(encoding="utf-8-sig"))
+    # What the game deals: each family's three deliveries and core card, and the cards out of the pool. One copy, in the
+    # ruleset; the roster and the reference player play their family's kit.
+    game = json.loads((root / RULESET).read_text(encoding="utf-8-sig"))
+    brawl["banned_cards"] = game["build"]["banned_cards"]
+    brawl["kits"] = {row["id"]: {"core": row["core"], "faces": tuple(s.split("_")[2] for s in row["skills"])}
+                     for row in game["families"]}
+    for row in brawl["roster"] + [brawl["reference_player"]]:
+        row["faces"] = brawl["kits"][row["family"]]["faces"]
     return content, brawl
 
 
@@ -172,13 +181,24 @@ class BrawlModel(Model):
         return self.rules.get("card_damage_scale", 1.0)
 
     def craft_momentum(self, card):
-        return sum(num(e.get("momentum", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.build_rules.get("card_cost_scale", 1.0)
+        return sum(num(e.get("momentum", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.card_cost_scale(card)
 
     def craft_windup(self, card):
         return sum(num(e.get("windup", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost")
 
     def craft_cooldown(self, card):
-        return sum(num(e.get("cooldown", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.build_rules.get("card_cost_scale", 1.0)
+        return sum(num(e.get("cooldown", 0)) for e in self.cards[card]["effects"] if e["op"] == "craft_cost") * self.card_cost_scale(card)
+
+    def card_cost_scale(self, card):
+        """BUILD.CardCostScale, or BUILD.AmpCardCostScale for an amplifier: it already pays with the skill's one amplifier
+        place."""
+        rules = self.build_rules
+        amps = {c for cards in rules.get("amp_classes", {}).values() for c in cards} | set(rules.get("body_amps", ()))
+        return rules.get("amp_card_cost_scale" if base_card(card) in amps else "card_cost_scale", 1.0)
+
+    def sustain_scale(self):
+        """BUILD.SustainScale: every shield and heal."""
+        return self.build_rules.get("sustain_scale", 1.0)
 
     def eff(self, card, op):
         cache = self.__dict__.setdefault("_eff_cache", {})
@@ -612,13 +632,15 @@ class BrawlModel(Model):
             return windup, None
         return windup, None
 
-    def geometric_hit(self, slot, face, reaction_mean, reaction_sd, samples=None):
+    def geometric_hit(self, slot, face, reaction_mean, reaction_sd, samples=None, ideal=None):
         """Share of casts that land when the defender reacts at N(mean, sd) and walks the shortest way out.
 
         directional: aimed at the defender, escaped when v x (time to impact - reaction) >= body + flight radius;
         ground: the defender stands uniformly inside the blast (the thrower's aim error), escaped when it walks out;
         targeted: escaped only from the outer edge of the range walking away (range + margin - v x windup);
-        self: lands on whoever stands inside when it goes off (its cost is the time spent closing in, IN_RANGE)."""
+        self: lands on whoever stands inside when it goes off (its cost is the time spent closing in, IN_RANGE).
+        The distance is uniform from closest_cast_cm to the range; against a roster opponent it is the distance that
+        opponent keeps (ideal, give or take ideal_spread_cm), and a shorter skill is thrown from its own range."""
         c = self.combat
         v = c["move_speed"]
         samples = samples or self.A["hit_samples"]
@@ -627,9 +649,14 @@ class BrawlModel(Model):
             return 1.0
         reach = num(ability["target"]["range"])
         lo = self.A["closest_cast_cm"]
+        if ideal is not None:
+            spread = self.A["ideal_spread_cm"]
+            lo, reach_to = max(lo, min(reach, ideal) - spread), max(lo, min(reach, ideal + spread))
+        else:
+            reach_to = reach
         hits = 0.0
         for i in range(samples):
-            d = lo + (reach - lo) * (i + 0.5) / samples
+            d = lo + (reach_to - lo) * (i + 0.5) / samples
             window, need = self.dodge_window(slot, face, d)
             if face == "directional":
                 # P(reaction <= window - need / v)
@@ -661,18 +688,18 @@ class BrawlModel(Model):
             return 0.0
         return min(self.A["answer_share_max"], answers * self.A["answer_reaction_keep"] / reach)
 
-    def hit_table(self, reaction_mean=None, reaction_sd=None):
+    def hit_table(self, reaction_mean=None, reaction_sd=None, ideal=None):
         """Geometric hit share per slot and face; a share of casts (ASSUMPTIONS punish_share) is thrown into a commitment
         (the defender's windup, whiff recovery or hard control) and lands whatever the geometry."""
         reaction_mean = self.A["reaction_mean_sec"] if reaction_mean is None else reaction_mean
         reaction_sd = self.A["reaction_sd_sec"] if reaction_sd is None else reaction_sd
-        key = (reaction_mean, reaction_sd, self.combat["directional_speed"], self.combat["ground_delay"])
+        key = (reaction_mean, reaction_sd, ideal, self.combat["directional_speed"], self.combat["ground_delay"])
         cache = self.__dict__.setdefault("_hit_cache", {})
         if key not in cache:
             out = {}
             for slot in SLOTS:
                 for face in FACES:
-                    g = self.geometric_hit(slot, face, reaction_mean, reaction_sd)
+                    g = self.geometric_hit(slot, face, reaction_mean, reaction_sd, ideal=ideal)
                     punish = self.A["punish_share"][face]
                     out[(slot, face)] = g + (1 - g) * punish
             cache[key] = out
@@ -680,7 +707,7 @@ class BrawlModel(Model):
 
     # ---------------------------------------------------------------- sustained output
     def rotation(self, faces=("directional", "directional", "directional"), layout=None, hit=None, reaction=None, utility=True,
-                 mods=None, defender=None):
+                 mods=None, defender=None, ideal=None):
         """Sustained damage per second (before resistance) of a Q/W/E rotation plus basics, momentum-bounded, with the
         hit model's shares, the defender's answers and the self face's in-range uptime.
 
@@ -693,7 +720,7 @@ class BrawlModel(Model):
         held = [c for v in layout.values() for c in v]
         s = self.body(held)
         reaction = reaction or (self.A["reaction_mean_sec"], self.A["reaction_sd_sec"])
-        hit = hit or self.hit_table(*reaction)
+        hit = hit or self.hit_table(*reaction, ideal)
         casts = []
         for slot, face in zip(SLOTS, faces):
             ability = f"craft_{slot}_{face}"
@@ -906,12 +933,12 @@ class BrawlModel(Model):
                 elif op == "shield":
                     amount = (num(e.get("base", 0)) * g + num(e.get("ap_ratio", 0)) * s["ap"] + num(e.get("resist_ratio", 0)) * s["resist"]
                               + num(e.get("max_hp_ratio", 0)) * s["max_hp"])
-                    ch["defense"] += amount * A["value_shield_kept"]
+                    ch["defense"] += amount * self.sustain_scale() * A["value_shield_kept"]
                 elif op == "heal":
                     amount = num(e.get("base", 0)) * g + num(e.get("max_hp_ratio", 0)) * s["max_hp"]
-                    ch["defense"] += amount / mit * A["value_heal_kept"]
+                    ch["defense"] += amount * self.sustain_scale() / mit * A["value_heal_kept"]
                 elif op == "skill_lifesteal":
-                    ch["defense"] += num(e["ratio"]) * row / mit * A["value_heal_kept"]
+                    ch["defense"] += num(e["ratio"]) * row * self.sustain_scale() / mit * A["value_heal_kept"]
                 elif op == "hit_refund":
                     ch["tempo"] += num(e["ratio"])
                 elif op == "hit_haste_other":
@@ -959,11 +986,11 @@ class BrawlModel(Model):
                 elif op == "shield_damage":
                     ch["damage"] += num(e["ratio"]) * self.build_shield(build, s) * A["shield_held_share"]
                 elif op == "overheal_shield":
-                    ch["defense"] += min(num(e["damage_ratio"]) * row, num(e["shield_cap"]) * s["max_hp"]) * A["value_shield_kept"]
+                    ch["defense"] += min(num(e["damage_ratio"]) * row, num(e["shield_cap"]) * s["max_hp"]) * self.sustain_scale() * A["value_shield_kept"]
                 elif op == "shield_store":
                     # The cast's effect goes into a shield that bursts when broken: half of it kept as a shield, the
                     # burst landing when the opponent breaks it (guard_break_share).
-                    ch["defense"] += num(e["ratio"]) * row * A["value_shield_kept"]
+                    ch["defense"] += num(e["ratio"]) * row * self.sustain_scale() * A["value_shield_kept"]
                     ch["damage"] += num(e["ratio"]) * row * A["guard_break_share"]
                 elif op == "guard_rebound":
                     push_total += num(e["distance"]) * A["guard_break_share"]
@@ -1079,7 +1106,7 @@ class BrawlModel(Model):
                 elif op == "armor_to_hp":
                     out["defense"] += num(e["max_hp"]) * s["resist"] / A["ball_sec_ref"]
                 elif op == "lifesteal":
-                    out["defense"] += third * num(e["max_hp_ratio"]) * s["max_hp"] * A["value_heal_kept"]
+                    out["defense"] += third * num(e["max_hp_ratio"]) * s["max_hp"] * self.sustain_scale() * A["value_heal_kept"]
                 elif op == "element_aura":
                     if self.carries_element(held):
                         out["damage"] += A["melee_hits_taken"] * ref["skill"] * A["value_element_status"] / 3
@@ -1183,7 +1210,7 @@ class BrawlModel(Model):
 
     # ---------------------------------------------------------------- the card offers over a match
     def ordinary_pool(self):
-        return [c for c in self.cards if c not in self.signature_from_cards and not c.endswith(EVOLVED)]
+        return [c for c in self.cards if c not in self.signature_from_cards and c not in self.b["banned_cards"] and not c.endswith(EVOLVED)]
 
     def placeable(self, layout, card, faces):
         """Where card may go: its form's place, a free slot under its cap or its own copy (an evolution), one amplifier."""
@@ -1222,22 +1249,28 @@ class BrawlModel(Model):
                 out.append(card)
         return out
 
-    def match_builds(self, policy, trials, seed, family_share=None, caps=None, force_family=None):
-        """Simulate the pick windows of a match (brawl_mode.json picks) for one player: random, greedy or family policy."""
+    def match_builds(self, policy, trials, seed, family_share=None, caps=None, force_family=None, kits=True):
+        """Simulate the pick windows of a match (brawl_mode.json picks) for one player: random, greedy or family policy.
+        kits: as the game deals (the first pick gives a family's deliveries and core card, the banned cards never come);
+        False is the bench the signature cards are priced on (three directional skills, the whole pool), so their unit does
+        not move with the deal until they are in the game."""
         family_share = self.build_rules["family_first_share"] if family_share is None else family_share
         saved = dict(self.build_rules["slot_caps"])
         if caps:
             self.build_rules["slot_caps"] = dict(caps)
         rng = random.Random(seed)
-        pool = self.ordinary_pool()
+        pool = self.ordinary_pool() + ([] if kits else [c for c in self.b["banned_cards"]])
+        if not kits:
+            pool = [c for c in self.cards if c in set(pool)]
         families = list(self.b["families"])
-        faces = ("directional", "directional", "directional")
         rounds = self.b["picks"]["per_round"]
         out = []
         for _ in range(trials):
             layout = {"q": [], "w": [], "e": [], "body": []}
             held = {}
             family = None
+            # The first pick is a family: its core card, and its three deliveries for the rest of the match.
+            faces = ("directional", "directional", "directional")
             stats = {"evolved": 0, "full_events": 0, "dropped": 0, "seen": set(), "by_round": []}
             for r, n_picks in enumerate(rounds):
                 for k in range(n_picks):
@@ -1245,7 +1278,7 @@ class BrawlModel(Model):
                         firsts = rng.sample(families, 3)
                         if force_family:
                             firsts = [force_family] + [f for f in firsts if f != force_family][:2]
-                        shown = [rng.choice(self.b["families"][f]) for f in firsts]
+                        shown = [self.b["kits"][f]["core"] if kits else rng.choice(self.b["families"][f]) for f in firsts]
                     else:
                         shown = self.deal(rng, pool, family, held, 3, family_share)
                     stats["seen"].update(shown)
@@ -1266,6 +1299,7 @@ class BrawlModel(Model):
                         if force_family:
                             card = shown[0]
                         family = self.family_of.get(card)
+                        faces = self.b["kits"][family]["faces"] if kits else faces
                     places = self.placeable(layout, card, faces)
                     if places:
                         place = min(places, key=lambda pl: (card not in layout[pl], len(layout[pl])))
@@ -1293,7 +1327,7 @@ class BrawlModel(Model):
                     layout[place].append(card)
                     held[card] = held.get(card, 0) + 1
                 stats["by_round"].append({k: list(v) for k, v in layout.items()})
-            out.append({"layout": layout, "stats": stats, "family": family})
+            out.append({"layout": layout, "stats": stats, "family": family, "faces": faces})
         self.build_rules["slot_caps"] = saved
         return out
 
@@ -1391,7 +1425,7 @@ class BrawlModel(Model):
                             + num(e.get("max_hp_ratio", 0)) * s["max_hp"])
                 elif e["op"] in ops and e["op"] == "skill_lifesteal":
                     out += num(e["ratio"]) * self.blank_row(slot, face, s)
-        return out
+        return out * self.sustain_scale()
 
     def hp_spent(self, layout, rot):
         """Own health a second the build pays in health costs (血本's craft cost)."""
@@ -1457,6 +1491,9 @@ class BrawlModel(Model):
                     base["throttle"] < self.A["starved_throttle"])
         if k == "layered":
             rate = sum(base["rates"][sl] * self.per_cast(self.resolve(layout[sl]), sl, "directional", s, ("shield",)) for sl in SLOTS)
+            if q.get("shield_full"):
+                # Its shields are given whole: the ring's cut on heals and shields (sustain_scale) does not touch them.
+                rate /= self.sustain_scale()
             kept = min(num(q["store_max_hp"]) * s["max_hp"], rate * base["ehp"] / max(1e-9, base["total"]))
             # Shields that never lapse: the ledger's kept share becomes all of it, and what a ball builds carries over.
             gain = kept + rate * base["ehp"] / max(1e-9, base["total"]) * (1 - self.A["value_shield_kept"])
@@ -1552,7 +1589,7 @@ class BrawlModel(Model):
         trials = trials or self.A["signature_trials"]
         # The builds a player who follows one family has at the signature rounds (the plan's intended player; a card
         # is worth less in a random build and more in the strongest one, see round_table).
-        builds = self.match_builds("family", trials, 17)
+        builds = self.match_builds("family", trials, 17, kits=False)
         return [run["stats"]["by_round"][r - 1] for run in builds for r in self.b["picks"]["signature_rounds"]]
 
     # ---------------------------------------------------------------- duel odds (roster)
@@ -1579,7 +1616,7 @@ class BrawlModel(Model):
     def roster_build(self, family, seed, trials=60):
         """An opponent's build: the median-output final layout of family-policy matches that start in its family."""
         builds = self.match_builds("family", trials, seed, force_family=family)
-        rows = sorted(((self.rotation(layout=run["layout"])["total"], i) for i, run in enumerate(builds)))
+        rows = sorted(((self.rotation(run["faces"], run["layout"])["total"], i) for i, run in enumerate(builds)))
         return {k: list(v) for k, v in builds[rows[len(rows) // 2][1]]["layout"].items()}
 
     def flaw_cost(self, row, rot):
@@ -1603,12 +1640,12 @@ class BrawlModel(Model):
             raise KeyError(k)
         return share * self.A["flaw_exploit_share"]
 
-    def opponent_rotation(self, row, reaction_of_target, target=None):
+    def opponent_rotation(self, row, reaction_of_target, target=None, distance=None):
         """An opponent's output against a target that reacts at reaction_of_target: its faces and build, its own aim kept
         at (1 - miss_rate), less what its flaw hands a target that plays around it (target None: another opponent, who
         exploits it at half the rate)."""
         layout = {k: list(v) for k, v in row["build"].items()}
-        rot = dict(self.rotation(tuple(row["faces"]), layout, reaction=reaction_of_target))
+        rot = dict(self.rotation(tuple(row["faces"]), layout, reaction=reaction_of_target, ideal=distance or row["ideal_cm"]))
         lost = self.flaw_cost(row, rot) * (1.0 if target == "player" else 0.5)
         rot["skill"] *= (1 - row["flaw"]["miss_rate"]) * (1 - lost)
         rot["basic"] *= 1 - lost
@@ -1616,29 +1653,46 @@ class BrawlModel(Model):
         rot["total"] = rot["skill"] + rot["basic"]
         return rot
 
+    def roster_samples(self, row):
+        """ASSUMPTIONS roster_samples final builds of matches that start in row's family (its seed): one build says how that
+        build does, not how the opponent does (the spread between two builds of one family is about 15 points of a ball)."""
+        cache = self.__dict__.setdefault("_roster_builds", {})
+        key = (row["family"], row["seed"])
+        if key not in cache:
+            runs = self.match_builds("family", self.A["roster_samples"], row["seed"], force_family=row["family"])
+            cache[key] = [{k: list(v) for k, v in run["layout"].items()} for run in runs]
+        return cache[key]
+
     def roster_table(self):
-        """Each roster opponent's ball and set odds against the reference player and against each other."""
+        """Each roster opponent's ball and set odds against the reference player and against each other, the mean over
+        paired sample builds of both sides."""
         roster = self.b["roster"]
         player = self.b["reference_player"]
         p_react = (player["reaction_mean_sec"], player["reaction_sd_sec"])
-        p_layout = {k: list(v) for k, v in player["build"].items()}
         rows = []
         for row in roster:
             o_react = (row["flaw"]["reaction_mean_sec"], row["flaw"]["reaction_sd_sec"])
-            me = self.rotation(tuple(player["faces"]), p_layout, reaction=o_react)
-            them = self.opponent_rotation(row, p_react, "player")
-            p_ball = self.ball_win(me, them)
+            # The ball is played at the distance the opponent keeps, for both sides.
+            pairs = [(self.rotation(player["faces"], mine, reaction=o_react, ideal=row["ideal_cm"]),
+                      self.opponent_rotation({**row, "build": theirs}, p_react, "player"))
+                     for mine, theirs in zip(self.roster_samples(player), self.roster_samples(row))]
+            p_ball = sum(self.ball_win(me, them) for me, them in pairs) / len(pairs)
             rows.append({"id": row["id"], "name": row["name"], "family": row["family"], "player_ball": p_ball,
                          "player_set": self.first_to(p_ball, self.b["match"]["set_wins"]),
-                         "their_dps": them["total"], "my_dps": me["total"]})
+                         "their_dps": sum(them["total"] for _, them in pairs) / len(pairs),
+                         "my_dps": sum(me["total"] for me, _ in pairs) / len(pairs)})
         cross = {}
         for a in roster:
             for b in roster:
                 if a["id"] >= b["id"]:
                     continue
-                ra = self.opponent_rotation(a, (b["flaw"]["reaction_mean_sec"], b["flaw"]["reaction_sd_sec"]))
-                rb = self.opponent_rotation(b, (a["flaw"]["reaction_mean_sec"], a["flaw"]["reaction_sd_sec"]))
-                cross[(a["id"], b["id"])] = self.first_to(self.ball_win(ra, rb), self.b["match"]["set_wins"])
+                # Two opponents meet halfway between the distances they keep.
+                at = (a["ideal_cm"] + b["ideal_cm"]) / 2
+                ball = [self.ball_win(
+                    self.opponent_rotation({**a, "build": x}, (b["flaw"]["reaction_mean_sec"], b["flaw"]["reaction_sd_sec"]), distance=at),
+                    self.opponent_rotation({**b, "build": y}, (a["flaw"]["reaction_mean_sec"], a["flaw"]["reaction_sd_sec"]), distance=at))
+                    for x, y in zip(self.roster_samples(a), self.roster_samples(b))]
+                cross[(a["id"], b["id"])] = sum(self.first_to(p, self.b["match"]["set_wins"]) for p in ball) / len(ball)
         totals = {row["id"]: [] for row in roster}
         for (a, b), p in cross.items():
             totals[a].append(p)
@@ -1700,7 +1754,7 @@ def check(model):
                         errors.append(f"brawl roster {row.get('name', 'reference player')}: {card} does not fit {place}")
                     layout[place].append(card)
     ordinary = set(model.ordinary_pool())
-    familied = set(model.family_of)
+    familied = set(model.family_of) - set(model.b["banned_cards"])
     if ordinary != familied:
         errors.append(f"brawl families: {len(ordinary - familied)} ordinary cards without a family, "
                       f"{len(familied - ordinary)} family entries outside the ordinary pool")

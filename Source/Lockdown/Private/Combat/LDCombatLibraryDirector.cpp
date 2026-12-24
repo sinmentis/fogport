@@ -329,8 +329,7 @@ bool ALDCombatDirector::AdvanceLibrary(int64 NowMs, FString& Error)
         const double Half=JumperActor->GetCapsuleComponent() ? JumperActor->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.;
         const FVector Foot=FMath::Lerp(Arc.From,Arc.To,Phase)+FVector(0,0,4.*LeapApexCm*Phase*(1.-Phase));
         ALDGameMode* Game = Core();
-        const FLDObjectiveView* Fence = Game ? Game->ArenaFenceFor(Arc.Body) : nullptr;
-        if (Fence && Fence->FenceTravel(FootOf(*JumperActor), Foot) != Foot)
+        if (Game && Game->BoundTravel(Arc.Body, FootOf(*JumperActor), Foot) != Foot)
         {
             // The ring opened after takeoff (or the body was swapped mid-arc). Drop from the last witnessed pose;
             // never teleport to an unvalidated landing on the opposite side of the fence.
@@ -1049,7 +1048,7 @@ bool ALDCombatDirector::ReelTether(ALDCharacter& Actor, const FLDCombatBodyRef& 
     { return false; }
     FVector To=From+Planar*FMath::Min(Reel,Cm);
     ALDGameMode* Game=Core();
-    if (const FLDObjectiveView* Fence=Game ? Game->ArenaFenceFor(Ref) : nullptr) { To=Fence->FenceTravel(From,To); }
+    if (Game) { To=Game->BoundTravel(Ref,From,To); }
     if (FVector::DistSquared2D(From,To)<1e-4) { return true; }
     Actor.SetActorLocation(Actor.GetActorLocation()+(To-From),false,nullptr,ETeleportType::TeleportPhysics);
     // Outside native motion: the life's motion stream continues from the new foot.
@@ -1065,9 +1064,9 @@ bool ALDCombatDirector::StartLeap(FLDBodyCombatState& Body, ALDCharacter& Actor,
     ALDGameMode* Game=Core();
     const FVector From=FootOf(Actor);
     FVector Landing=To;
-    if (const FLDObjectiveView* Fence=Game ? Game->ArenaFenceFor(Ref) : nullptr)
+    if (Game)
     {
-        const FVector Limited=Fence->FenceTravel(From,To);
+        const FVector Limited=Game->BoundTravel(Ref,From,To);
         if (Limited!=To)
         {
             // Only the moving body is bounded; a released area, projectile or locked hit keeps its normal target.
@@ -1075,7 +1074,7 @@ bool ALDCombatDirector::StartLeap(FLDBodyCombatState& Body, ALDCharacter& Actor,
             TOptional<FVector> Legal;
             if (Registry && !LDGroundLanding::Resolve(*Registry,From,Limited,FVector::Dist2D(From,Limited),
                 Actor.GetCapsuleComponent()->GetCollisionShape(),Legal,Error)) { return false; }
-            Landing=Legal.IsSet() && Fence->FenceTravel(From,*Legal)==*Legal ? *Legal : From;
+            Landing=Legal.IsSet() && Game->BoundTravel(Ref,From,*Legal)==*Legal ? *Legal : From;
         }
     }
     Leaps.RemoveAll([&Ref](const FLDCombatLeap& Row) { return Row.Body==Ref; });

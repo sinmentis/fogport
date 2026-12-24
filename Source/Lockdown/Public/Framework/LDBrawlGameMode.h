@@ -73,7 +73,7 @@ public:
 
 protected:
     // One ring's ball: Reset (both bodies stand protected at their entry points) until LiveAtMs, then Live until a
-    // knockout or the BallCap, then Finish for BRAWL.BallFinishSec (the ball is scored, nobody can act or be hurt, both
+    // knockout or a ring-out (the BallCap is a technical stop), then Finish for BRAWL.BallFinishSec (the ball is scored, nobody can act or be hurt, both
     // bodies stay where they are so the fall and the winner are seen); Done once its duel is decided.
     enum class EBall : uint8 { Idle, Placing, Reset, Live, Done, Finish };
     struct FRing
@@ -81,6 +81,13 @@ protected:
         EBall Ball = EBall::Idle;
         int64 LiveAtMs = 0;
         int64 BallStartMs = 0;
+        // When this live ball's rails drop; at once when the other two duels are done (0 outside a live ball).
+        int64 RailDropAtMs = 0;
+        // Telemetry: how long in this ball neither duelist had the other in reach of anything it can do, and the last sample.
+        int64 NoReachMs = 0;
+        int64 ReachAtMs = 0;
+        // Telemetry: when each side was last seen carried by a push or a pull (a ring-out just after one is pushed, not walked).
+        int64 PushedAtMs[2] = {-1000000, -1000000};
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;
@@ -115,6 +122,14 @@ protected:
     bool RetireRing(int32 Ring, const FLDGameplayWritePermit& Permit, FString& Error);
     bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
     bool ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    // The live boundary (cm from the ring's centre) of ring Ring at Now.
+    double BoundaryOf(int32 Ring, int64 Now) const;
+    // Every duel but ring Ring's is decided: the last one still played hurries (its rails drop at once).
+    bool IsLastDuel(int32 Ring) const;
+    // Judges the edge of a live ball: the side out of the ring (INDEX_NONE: neither), logged with how it left.
+    int32 JudgeRingOut(int32 Ring, int64 Now) const;
+    // The entry point side Side of ring Ring stands on this ball: the two swap ends every ball.
+    int32 EntrySideOf(int32 Ring, int32 Side) const;
     // Ends everything both duelists still have in the world (flights, zones, ties, queued repeats, marks and controls).
     bool EndRingEffects(int32 Ring, const FLDGameplayWritePermit& Permit, FString& Error);
     // Remaining life ratio (bp) of side Side of ring Ring; 0 without a living body.
@@ -151,6 +166,8 @@ protected:
     bool bAutoPicked = false;
     TArray<FRing> RingStates;
     UPROPERTY(Transient) TObjectPtr<class ALDBrawlBoard> Board;
+    // The seats' places on the 后街排行 before and after the match (0-based), once it is over.
+    TMap<FGuid, TPair<int32, int32>> LadderMoves;
     bool bCloseDue = false;
 
     void TryStartBrawl();

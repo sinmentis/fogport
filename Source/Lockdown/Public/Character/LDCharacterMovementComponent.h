@@ -347,6 +347,8 @@ private:
     bool bStationaryAuthorityInput=false;
     bool bNativeIntegrationActive=false;
     const FLDObjectiveView* MovementFence=nullptr;
+    // 淫人王: the brawl ring whose rails hold this body's own movement in during this step (null: none, or no brawl).
+    const class ALDBrawlArena* RingHold=nullptr;
     const FLDGameplayWritePermit* NativeWritePermit=nullptr;
     FLDCombatBodyRef NativeBody;
     FLDNetworkMoveDataContainer NetworkMoves;

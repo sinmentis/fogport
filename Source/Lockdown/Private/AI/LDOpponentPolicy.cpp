@@ -14,6 +14,7 @@
 #include "Development/LDBreakoutPresets.h"
 #include "Framework/LDPacingTypes.h"
 #include "Vision/LDVisionDirector.h"
+#include "World/LDBrawlArena.h"
 #include "World/LDFieldEscort.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -331,6 +332,8 @@ struct FActivationNeed
     // 淫人王 step 2, the duel brain: the E (the heavy 王牌) is held for an opening, and the dash is kept for answers.
     bool bDuelHold = false;
     bool bDuelKeepDash = false;
+    // Only this slot is asked for (a bluff).
+    TOptional<ELDOpponentSourceSlot> OnlySlot;
 };
 
 struct FContext
@@ -877,6 +880,29 @@ bool DuelAimsFlat(const FContext& C, const FLDOpponentUnit& Target)
         && FVector::Dist2D(Target.FootCm, Duel.RingCentreCm) <= LDOpponentPolicy::DuelMiddleCm;
 }
 
+// 淫人王: a skill's own movement never carries a duelist out of the ring once the rails are down (before that they hold it).
+// A ground point is pulled in to stay inside; false when a dash card would end past the edge.
+bool DuelStaysIn(const FContext& C, const FSourceShape& Shape, FLDOpponentBodyIntent& Body)
+{
+    const FLDOpponentDuel& Duel = C.Self.Duel;
+    if (!Duel.bOn || !Duel.bRailsDown || !(Duel.RingRadiusCm > 0)) { return true; }
+    const double Inside = FMath::Max(Duel.RingRadiusCm - 60., 0.);
+    if (Body.TargetMode == ELDDemoTargetMode::GroundPoint)
+    {
+        const FVector Out = Body.Point - Duel.RingCentreCm;
+        if (Out.Size2D() > Inside)
+        {
+            const FVector Way = Out.GetSafeNormal2D();
+            Body.Point = FVector(Duel.RingCentreCm.X + Way.X * Inside, Duel.RingCentreCm.Y + Way.Y * Inside, Body.Point.Z);
+        }
+        return true;
+    }
+    if (!Shape.bDash || Body.Direction.IsNearlyZero()) { return true; }
+    const double Reach = FMath::Min(Shape.RangeCm > 0 ? Shape.RangeCm : 300., 400.);
+    const FVector End = C.Self.FootCm + Body.Direction.GetSafeNormal2D() * (Shape.bDashAway ? -Reach : Reach);
+    return FVector::Dist2D(End, Duel.RingCentreCm) <= Inside;
+}
+
 // Lead aim: a directional flight goes toward where its target will be when the flight reaches it (the velocity its own
 // sightings of the target show, LDOpponentPolicy::SightedVelocity); every other shape, a still or newly seen target, at its foot.
 FVector AimAt(const FContext& C, const FSourceShape& Shape, const FLDOpponentUnit& Target)
@@ -1121,6 +1147,7 @@ TOptional<FLDOpponentBodyIntent> PickActivation(const FContext& C, const FActiva
             if (Source->MomentumCostP2 > C.Self.MomentumP2) { continue; }
             if (Tier != 0 && bHostKept && Slot == Host.GetValue()) { continue; }
             if (Need.bDuelKeepDash && Slot == ELDOpponentSourceSlot::Dash) { continue; }
+            if (Need.OnlySlot.IsSet() && Slot != Need.OnlySlot.GetValue()) { continue; }
             if (Need.bDuelHold && Tier != 0 && Slot == ELDOpponentSourceSlot::E) { continue; }
             // 技能不要钱: a low body stops paying health for Q/W/E.
             if (C.Frame.Public.HasDaily(ELDDailyModifier::FreeSkills) && Slot != ELDOpponentSourceSlot::Dash
@@ -1327,7 +1354,7 @@ TOptional<FLDOpponentBodyIntent> PickActivation(const FContext& C, const FActiva
             default:
                 break;
             }
-            if (bUse && C.CanAttempt(Key))
+            if (bUse && DuelStaysIn(C, Shape, Body) && C.CanAttempt(Key))
             {
                 // Phase 2F: the 打断底牌 stays in hand for the carrier's read while a rival carries the prize.
                 if (!Need.bChannel && C.Reserved.IsSet() && Slot == C.Reserved.GetValue() && !ReserveReleased(C, Need.Target))
@@ -3630,7 +3657,8 @@ bool DecideBuild(const FLDOpponentDecisionFrame& Frame, const FLDDemoContentSnap
     // Modular skill crafting: the Q/W/E skills are crafted. Every empty unlocked slot takes its best delivery, and once per
     // rest window or living field segment one slot may change to a delivery that carries clearly more of the owned build
     // cards or that suits the build's stat focus (SelectDelivery, DeliveryScore).
-    if (LDProgression::CommandGate(ELDBuildCommandKind::SetDelivery, Context) == ELDGrowthReason::None)
+    // 淫人王: a roster opponent's three skills are its family's, set at the start of the match (InstallBrawlStartBuilds).
+    if (!Self.Duel.bOn && LDProgression::CommandGate(ELDBuildCommandKind::SetDelivery, Context) == ELDGrowthReason::None)
     {
         // One change per window: each rest (1 + RestIndex), each field segment (10 + FieldSegment), each brawl pick window (40 +
         // round).
@@ -3660,7 +3688,9 @@ bool DecideBuild(const FLDOpponentDecisionFrame& Frame, const FLDDemoContentSnap
             }
         }
     }
-    // A slot of mainly support cards turns 非攻击 while another slot attacks, and back when that no longer holds.
+    // A slot of mainly support cards turns 非攻击 while another slot attacks, and back when that no longer holds. A brawl duelist
+    // keeps every skill attacking: nobody else deals the damage it would give up.
+    if (!Self.Duel.bOn)
     {
         uint8 Slot = 0;
         bool bNonAttack = false;
@@ -6105,6 +6135,12 @@ double DuelEdgeRoom(const FLDOpponentDuel& D, const FVector& Point)
     return D.RingRadiusCm > 0 ? D.RingRadiusCm - FVector::Dist2D(Point, D.RingCentreCm) : 1.e9;
 }
 
+// The ground a body keeps to the edge: DuelEdgeKeepCm, less in a ring too small for it.
+double DuelKeepCm(const FLDOpponentDuel& D)
+{
+    return D.RingRadiusCm > 0 ? FMath::Min(LDOpponentPolicy::DuelEdgeKeepCm, .5 * D.RingRadiusCm) : LDOpponentPolicy::DuelEdgeKeepCm;
+}
+
 // Point pulled in to at least MarginCm inside the ring.
 FVector DuelInside(const FLDOpponentDuel& D, const FVector& Point, double MarginCm)
 {
@@ -6134,8 +6170,39 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
         M.Foe = Foe->Handle;
         M.FoeLastAtMs = M.FoeDashAtMs = M.FoeStanceAtMs = -1;
         M.bApproachDashed = false;
+        M.FoeOpenSinceMs = M.PunishAtMs = M.FoeShovedAtMs = M.FoeCastEndsAtMs = -1;
+        M.bPunish = false;
+        M.FoeCast = 0;
     }
-    if (M.FoeLastAtMs >= 0 && C.Now > M.FoeLastAtMs)
+    if (C.State.DuelFeintsOf != Foe->ContenderId)
+    {
+        C.State.DuelFeintsOf = Foe->ContenderId;
+        C.State.DuelFeints.Reset();
+    }
+    // A pushed or pulled body moves as fast as a dash, and has spent none.
+    if (Foe->bShoved) { M.FoeShovedAtMs = C.Now; }
+    const bool bCarried = M.FoeShovedAtMs >= 0 && C.Now - M.FoeShovedAtMs <= 250;
+    // A windup gone well before its release, with nothing done to him, was cut short by the rival himself: a feint.
+    if (M.FoeCast != 0 && Foe->DuelCast != M.FoeCast)
+    {
+        if (C.Now < M.FoeCastEndsAtMs - 60 && !Foe->bDuelControlled && !bCarried) { ++C.State.DuelFeints.FindOrAdd(M.FoeCast); }
+        M.FoeCast = 0;
+    }
+    if (Foe->DuelCast != 0)
+    {
+        M.FoeCast = Foe->DuelCast;
+        M.FoeCastEndsAtMs = C.Now + Foe->DuelCastLeftMs;
+    }
+    // He stands open: one draw decides whether this body goes in, a moment after it sees it.
+    if (!Foe->bDuelOpen) { M.FoeOpenSinceMs = -1; M.bPunish = false; }
+    else if (M.FoeOpenSinceMs < 0)
+    {
+        M.FoeOpenSinceMs = C.Now;
+        M.PunishAtMs = C.Now + LDOpponentPolicy::DuelPunishDelayMs(C.Self.Duel);
+        const uint32 Roll = HashCombine(GetTypeHash(C.Now), GetTypeHash(C.Self.ContenderId) ^ 0x7a3u) % 10000;
+        M.bPunish = int64(Roll) < int64(C.Self.Duel.PunishBp);
+    }
+    if (M.FoeLastAtMs >= 0 && C.Now > M.FoeLastAtMs && !bCarried)
     {
         const double Speed = FVector::Dist2D(Foe->FootCm, M.FoeLastCm) * 1000. / double(C.Now - M.FoeLastAtMs);
         const double Walk = ToDouble(C.Catalog.Get().Parameters.MoveSpeedCmPerSec.Max);
@@ -6151,7 +6218,16 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
 TOptional<FLDOpponentBodyIntent> DuelWalk(const FContext& C, FVector Point, const TCHAR* Why)
 {
     if (C.Rooted() || !C.Capture || !C.CanWalk()) { return {}; }
-    Point = DuelInside(C.Self.Duel, Point, LDOpponentPolicy::DuelEdgeKeepCm);
+    const FLDOpponentDuel& Ring = C.Self.Duel;
+    Point = DuelInside(Ring, Point, DuelKeepCm(Ring));
+    if (Ring.RingRadiusCm > 0)
+    {
+        // A spot inside a pillar would be walked to as the near face of whatever stands in the way: it stopped there. The
+        // navigation keeps its 40 cm agent off the pillar; 10 more keep the spot off that border.
+        const FVector2D Clear = LDBrawlArena::ClearOfPillars(FVector2D(Point - Ring.RingCentreCm), LDBrawlArena::PillarRadiusCm + 50.,
+            FMath::Max(Ring.RingRadiusCm - DuelKeepCm(Ring), 0.));
+        Point = FVector(Ring.RingCentreCm.X + Clear.X, Ring.RingCentreCm.Y + Clear.Y, Point.Z);
+    }
     Point.Z = C.Self.FootCm.Z;
     const auto& Order = C.Frame.Order;
     const FLDOpponentRetryKey Key = FContext::PathKey(FName(Why));
@@ -6171,7 +6247,7 @@ TOptional<FLDOpponentBodyIntent> DuelWalk(const FContext& C, FVector Point, cons
 TOptional<FLDOpponentBodyIntent> DuelDash(const FContext& C, const FVector& Way, const FLDOpponentDuelThreat* Clear = nullptr)
 {
     const FLDOpponentSource* Dash = C.Self.Sources.FindByPredicate([](const FLDOpponentSource& S) { return S.Slot == ELDOpponentSourceSlot::Dash; });
-    if (!Dash || !Dash->bReady || C.Rooted() || Way.IsNearlyZero()) { return {}; }
+    if (!Dash || !Dash->bReady || C.Rooted() || Way.IsNearlyZero() || C.Now < C.Self.Duel.ActLockUntilMs) { return {}; }
     const double BodyCm = ToDouble(C.Catalog.Get().Parameters.CollisionRadiusCm);
     static constexpr double Turns[] = {0., 30., -30., 60., -60., 90., -90.};
     for (const double Turn : Turns)
@@ -6225,6 +6301,12 @@ FDuelAnswer DuelDefend(const FContext& C, bool bActionLive)
             Row->ReactAtMs = From + LDOpponentPolicy::DuelReactionMs(D, Threat.Handle, C.Self.ContenderId);
             const uint32 Roll = HashCombine(GetTypeHash(Threat.Handle), GetTypeHash(C.Self.ContenderId) ^ 0x6d1u) % 10000;
             Row->bIgnored = int64(Roll) < int64(D.MissBp);
+            // A skill it has seen cut short before gets less of a start out of it (its flight, once loose, is a new attack).
+            if (const int32* Feints = Threat.Ability != 0 ? C.State.DuelFeints.Find(Threat.Ability) : nullptr)
+            {
+                const uint32 Trust = HashCombine(GetTypeHash(Threat.Handle), GetTypeHash(C.Self.ContenderId) ^ 0x51bu) % 10000;
+                Row->bIgnored |= int64(Trust) >= int64(LDOpponentPolicy::DuelAnswerBp(*Feints));
+            }
         }
         Row->LastSeenMs = C.Now;
         if (Row->bIgnored || Row->bAnswered) { continue; }
@@ -6311,6 +6393,14 @@ bool DuelOpening(const FContext& C, const FLDOpponentUnit& Foe)
     const FLDOpponentDuel& D = C.Self.Duel;
     const FLDOpponentDuelMemory& M = C.State.Duel;
     if (Foe.bDuelControlled) { return true; }
+    // 钉哥 (赶边钉墙): the push line from its body through the rival's meets the edge (or its rail) within the push.
+    if (D.Family == ELDOpponentDuelFamily::Push && D.RingRadiusCm > 0)
+    {
+        const FVector Line = (Foe.FootCm - C.Self.FootCm).GetSafeNormal2D();
+        if (!Line.IsNearlyZero() && DuelEdgeRoom(D, Foe.FootCm + Line * LDOpponentPolicy::DuelPushLineCm) <= 0) { return true; }
+    }
+    // 老包 (落地封路再锁定): its ground skill has just gone down.
+    if (D.Family == ELDOpponentDuelFamily::Zone && M.GroundAtMs >= 0 && C.Now - M.GroundAtMs < LDOpponentPolicy::DuelZoneLockMs) { return true; }
     if (M.FoeDashAtMs >= 0 && C.Now - M.FoeDashAtMs < LDOpponentPolicy::DuelDashOpenMs) { return true; }
     if (M.FoeStanceAtMs >= 0 && !Foe.bDuelStance && C.Now - M.FoeStanceAtMs < LDOpponentPolicy::DuelParryOpenMs) { return true; }
     if (DuelEdgeRoom(D, Foe.FootCm) < LDOpponentPolicy::DuelEdgeBandCm) { return true; }
@@ -6391,6 +6481,22 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     FLDOpponentDuelMemory& M = C.State.Duel;
     const double Gap = C.Distance(Foe.FootCm);
     const bool bPress = M.FightSinceMs >= 0 && C.Now - M.FightSinceMs >= LDOpponentPolicy::DuelPressMs;
+    // The edge is coming in on it: inward first, whatever else is going on.
+    if (D.bRailsDown && DuelEdgeRoom(D, C.Self.FootCm) < LDOpponentPolicy::DuelEdgeUrgentCm)
+    {
+        if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, D.RingCentreCm, TEXT("duel_edge_in"))) { return Walk.GetValue(); }
+    }
+    // Its own miss leaves it nothing to do but get away from him.
+    if (C.Now < D.ActLockUntilMs)
+    {
+        FVector Away = (C.Self.FootCm - Foe.FootCm).GetSafeNormal2D();
+        if (Away.IsNearlyZero()) { Away = FVector::ForwardVector; }
+        if (Gap < 500.)
+        {
+            if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, C.Self.FootCm + Away * 200., TEXT("duel_recover"))) { return Walk.GetValue(); }
+        }
+        return Hold(C);
+    }
     // dry_spell (快手): with the bar unable to pay any skill it casts nothing at all for the flaw's time; it only punches.
     if (D.Flaw == ELDOpponentDuelFlaw::DrySpell)
     {
@@ -6412,14 +6518,14 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     // never comes still gets a fight).
     if (D.Flaw == ELDOpponentDuelFlaw::StaysHome)
     {
-        if (DuelEdgeRoom(D, M.HomeCm) < LDOpponentPolicy::DuelEdgeKeepCm) { M.HomeCm = D.RingCentreCm; }
+        if (DuelEdgeRoom(D, M.HomeCm) < DuelKeepCm(D)) { M.HomeCm = D.RingCentreCm; }
         if (FVector::Dist2D(Foe.FootCm, M.HomeCm) <= D.PreferCm) { M.HomeFarSinceMs = -1; }
         else if (M.HomeFarSinceMs < 0) { M.HomeFarSinceMs = C.Now; }
         else if (C.Now - M.HomeFarSinceMs >= LDOpponentPolicy::DuelHomePatienceMs)
         {
             FVector Away = (D.RingCentreCm - Foe.FootCm).GetSafeNormal2D();
             if (Away.IsNearlyZero()) { Away = (C.Self.FootCm - Foe.FootCm).GetSafeNormal2D(); }
-            M.HomeCm = DuelInside(D, Foe.FootCm + Away * D.PreferCm * .7, LDOpponentPolicy::DuelEdgeKeepCm);
+            M.HomeCm = DuelInside(D, Foe.FootCm + Away * D.PreferCm * .7, DuelKeepCm(D));
             M.HomeFarSinceMs = -1;
         }
     }
@@ -6430,10 +6536,52 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     Need.bChase = D.Flaw == ELDOpponentDuelFlaw::EdgeChase;
     Need.bDuelKeepDash = D.Flaw != ELDOpponentDuelFlaw::EdgeChase;
     Need.bDuelHold = D.Flaw != ELDOpponentDuelFlaw::DrySpell && !bPress && !DuelOpening(C, Foe);
+    const auto Threw = [&C, &M](const FLDOpponentBodyIntent& Cast)
+    {
+        if (Cast.Source == ELDOpponentSourceSlot::Dash) { return; }
+        M.CastAtMs = C.Now;
+        M.bFeint = false;
+        if (Cast.TargetMode == ELDDemoTargetMode::GroundPoint) { M.GroundAtMs = C.Now; }
+    };
+    // 等你放空: the rival missed and stands open. Everything it has goes in, the dash only to get there.
+    if (M.bPunish && C.Now >= M.PunishAtMs && Foe.bDuelOpen)
+    {
+        Need.bDuelHold = false;
+        if (TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Need)) { Threw(Cast.GetValue()); return Cast.GetValue(); }
+        const FLDOpponentSource* Dash = C.Self.Sources.FindByPredicate([](const FLDOpponentSource& S) { return S.Slot == ELDOpponentSourceSlot::Dash; });
+        if (Dash && ChaseDirection(C, Foe, double(Dash->RangeCm)))
+        {
+            if (TOptional<FLDOpponentBodyIntent> In = DuelDash(C, Foe.FootCm - C.Self.FootCm)) { return In.GetValue(); }
+        }
+        return AttackBody(C, Foe);
+    }
+    // 贴身连段 (莽子): a punch between two casts, never two casts in a row while the rival is in reach.
+    if (D.Family == ELDOpponentDuelFamily::Fists && Gap <= C.AttackRangeCm && M.CastAtMs >= 0
+        && C.Now - M.CastAtMs < LDOpponentPolicy::DuelWeaveMs && C.Self.BasicReadyAtMs <= C.Now) { return AttackBody(C, Foe); }
+    // 骗招: the E it would hold is shown now and then to draw the rival's dash or parry; a body without one to show uses W or Q.
+    if (D.bFeint && D.FeintBp > 0 && Need.bDuelHold && C.Self.MomentumP2 > D.FeintCostP2
+        && (M.FeintRollAtMs < 0 || C.Now - M.FeintRollAtMs >= LDOpponentPolicy::DuelFeintGapMs))
+    {
+        for (const ELDOpponentSourceSlot Slot : {ELDOpponentSourceSlot::E, ELDOpponentSourceSlot::W, ELDOpponentSourceSlot::Q})
+        {
+            FActivationNeed Bluff = Need;
+            Bluff.bDuelHold = false;
+            Bluff.OnlySlot = Slot;
+            const TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Bluff);
+            if (!Cast) { continue; }
+            M.FeintRollAtMs = C.Now;
+            const uint32 Roll = HashCombine(GetTypeHash(C.Now), GetTypeHash(C.Self.ContenderId) ^ 0x3c5u) % 10000;
+            if (int64(Roll) >= int64(D.FeintBp)) { break; }
+            Threw(Cast.GetValue());
+            M.GroundAtMs = -1;
+            M.bFeint = true;
+            return Cast.GetValue();
+        }
+    }
     double CloseInCm = 0;
     if (TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Need, &CloseInCm))
     {
-        if (Cast->Source != ELDOpponentSourceSlot::Dash) { M.CastAtMs = C.Now; }
+        Threw(Cast.GetValue());
         return Cast.GetValue();
     }
     // stays_home fights whoever comes onto its ground like any ranged body; for one who stays off it, it goes back and waits.
@@ -6446,7 +6594,7 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
         return Gap <= C.AttackRangeCm ? AttackBody(C, Foe) : Hold(C);
     }
     // Every body but edge_chase (莽子) steps back in from the edge before it goes on.
-    if (D.Flaw != ELDOpponentDuelFlaw::EdgeChase && DuelEdgeRoom(D, C.Self.FootCm) < LDOpponentPolicy::DuelEdgeKeepCm && Gap > C.AttackRangeCm)
+    if (D.Flaw != ELDOpponentDuelFlaw::EdgeChase && DuelEdgeRoom(D, C.Self.FootCm) < DuelKeepCm(D) && Gap > C.AttackRangeCm)
     {
         const FVector In = (D.RingCentreCm - C.Self.FootCm).GetSafeNormal2D();
         if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, C.Self.FootCm + In * 200., TEXT("duel_edge"))) { return Walk.GetValue(); }
@@ -6610,6 +6758,26 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
             State.bRecovering = State.bRecoverFarm = State.bEscapingBoss = false;
             State.RetreatPOI = NAME_None;
             const FDuelAnswer Answer = DuelDefend(C, bActionLive);
+            FLDOpponentDuelMemory& M = State.Duel;
+            const auto WakeBy = [&M](int64 AtMs) { M.WakeAtMs = M.WakeAtMs < 0 ? AtMs : FMath::Min(M.WakeAtMs, AtMs); };
+            if (M.bPunish && C.Now < M.PunishAtMs) { WakeBy(M.PunishAtMs); }
+            // The bluff under way is cut at DuelFeintShare of its windup, or as soon as the rival's parry goes up for it. A
+            // windup too short to read is thrown for real.
+            if (M.bFeint)
+            {
+                const int64 Length = Self.Duel.WindupUntilMs - Self.Duel.WindupFromMs;
+                if (Self.Duel.WindupUntilMs > C.Now && Length >= LDOpponentPolicy::DuelFeintWindupMs)
+                {
+                    const int64 CutAtMs = Self.Duel.WindupFromMs + int64(double(Length) * LDOpponentPolicy::DuelFeintShare);
+                    if (C.Now >= CutAtMs || Foe->bDuelStance)
+                    {
+                        Out.bDuelFeint = !Answer.bParry;
+                        M.bFeint = false;
+                    }
+                    else { WakeBy(CutAtMs); }
+                }
+                else if (C.Now - M.CastAtMs > 300) { M.bFeint = false; }
+            }
             Out.bDuelParry = Answer.bParry;
             Out.DuelAnswer = Answer.Answer;
             Out.DuelThreat = Answer.Threat;
@@ -6631,6 +6799,26 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
             ForgetTarget(State);
             Out.Body = Halt(C);
             return Finish(EMode::Engage, bBuilt ? EReason::ChooseOffer : EReason::EngageTarget);
+        }
+        // Nobody to fight in its ring yet or any more (protected, or behind a pillar): it waits inside, and
+        // never takes up the field's errands or steps away from a stronger rival, which would walk it out through a gap.
+        if (Self.Duel.RingRadiusCm > 0)
+        {
+            State.bRecovering = State.bRecoverFarm = State.bEscapingBoss = false;
+            State.RetreatPOI = NAME_None;
+            // A rival out of sight behind a pillar is looked for where he was last seen, then from the middle.
+            const FLDOpponentDuelMemory& M = State.Duel;
+            const bool bSeen = C.Enemies.ContainsByPredicate([&State](const FLDOpponentUnit* Enemy)
+                { return !State.DuelRival.IsValid() || Enemy->ContenderId == State.DuelRival; });
+            const FVector Look = M.FoeLastAtMs >= 0 && C.Now - M.FoeLastAtMs < 3000 ? M.FoeLastCm : Self.Duel.RingCentreCm;
+            const bool bEdge = DuelEdgeRoom(Self.Duel, Self.FootCm) < DuelKeepCm(Self.Duel);
+            Out.Body = Hold(C);
+            if (bEdge || (!bSeen && C.Distance(Look) > 100.))
+            {
+                if (TOptional<FLDOpponentBodyIntent> In = DuelWalk(C, bEdge ? Self.Duel.RingCentreCm : Look, TEXT("duel_wait_in"))) { Out.Body = In.GetValue(); }
+            }
+            if (bActionLive) { Out.Body = FLDOpponentBodyIntent(); Out.Body.Kind = EBody::Keep; }
+            return Finish(EMode::Engage, EReason::NoLegalTarget);
         }
     }
 
@@ -7152,6 +7340,13 @@ bool WarningCovers(const FLDOpponentWarning& Warning, const FVector& FootCm, FVe
     if (Away.IsNearlyZero()) { Away = Heading.IsNearlyZero() ? FVector::ForwardVector : FVector::CrossProduct(FVector::UpVector, Heading); }
     if (OutAway) { *OutAway = Away.GetSafeNormal2D(); }
     return bInside;
+}
+
+int32 DuelAnswerBp(int32 Feints) { return FMath::Max(10000 - 2500 * FMath::Max(Feints, 0), 4000); }
+
+int64 DuelPunishDelayMs(const FLDOpponentDuel& Duel)
+{
+    return FMath::Max<int64>(Duel.ReactionMeanMs / 2 - Duel.TickMs / 2, 60);
 }
 
 int64 DuelReactionMs(const FLDOpponentDuel& Duel, const FGuid& Threat, const FGuid& Self)

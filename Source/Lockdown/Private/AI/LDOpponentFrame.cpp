@@ -287,6 +287,7 @@ void ReadDuelThreats(const FLDWorldView& View, const FGuid& OwnContender, const 
         const double Reach = double(Cast.ReachCm);
         const double Width = double(Cast.WidthCm) + BodyCm;
         Threat.bHeavy = (Unit.CueFlags & LDObservation::CommitWindup) != 0;
+        Threat.Ability = Unit.ActionAbility;
         double Along = 0;
         switch (Mode)
         {
@@ -391,6 +392,13 @@ bool ReadObservedUnits(const FLDWorldView& View, uint32 MatchGeneration, const F
         // P4-B 脱战保护: a parked reconnecting contender can be neither targeted nor hurt.
         Mapped.bProtected |= (Unit.CueFlags & LDObservation::Reconnecting) != 0;
         Mapped.bDuelStance = (Unit.CueFlags & LDObservation::ReflectWindow) != 0;
+        Mapped.bDuelOpen = (Unit.CueFlags & LDObservation::DuelOpen) != 0;
+        Mapped.bShoved = (Unit.CueFlags & LDObservation::Shoved) != 0;
+        if (Unit.ActionCast.Delivery != 0 && Unit.ActionCueImpactDelayMs > Unit.ActionCueAgeMs)
+        {
+            Mapped.DuelCast = Unit.ActionAbility;
+            Mapped.DuelCastLeftMs = int64(Unit.ActionCueImpactDelayMs) - int64(Unit.ActionCueAgeMs);
+        }
         if (Unit.AuthorizedFieldMask & LDObservation::Health)
         {
             Mapped.HpP2 = Unit.Health.CurrentP2;

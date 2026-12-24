@@ -600,11 +600,18 @@ struct FLDBodyCombatState
     int64 FlopUntilMs=0, FlopMomentumP2=0, FlopStunMs=0;
     double FlopReachCm=0;
     // 淫人王 step 2 (LDCombatDuel.cpp, FLDBrawlCombat): the innate parry's window (open until DuelParryUntilMs, judged once it
-    // ends), its cooldown, the whiff and parry-whiff recovery (no basic or skill before DuelActLockUntilMs), the innate D's
-    // guard and when this body may be staggered again.
+    // ends), its cooldown, the parry's own action lock (while the window stands and after it caught nothing, until
+    // DuelActLockUntilMs), the innate D's guard and when this body may be staggered again.
     int64 DuelParryUntilMs=0, DuelParryReadyAtMs=0, DuelParryStartedAtMs=0;
     bool bDuelParryOpen=false;
     int64 DuelActLockUntilMs=0, DuelGuardUntilMs=0, DuelStaggerReadyAtMs=0;
+    // The recovery of the last damaging Q/W/E release (DUEL.Whiff): no basic, skill or dash until DuelRecoverUntilMs unless a hit
+    // of DuelRecoverExit ends it. Heavy (an E's): shown on the body and slowed (DuelRecoverSlowId). bDuelPunished: a rival's hit
+    // in this opening was already logged. A stagger holds the body's walk until DuelStaggerUntilMs.
+    int64 DuelRecoverUntilMs=0, DuelStaggerUntilMs=0;
+    FLDCombatSourceRef DuelRecoverExit;
+    FGuid DuelRecoverSlowId;
+    bool bDuelRecoverHeavy=false, bDuelPunished=false;
     // stance_burst: the row and host of the release whose stance stands until StanceBurstUntilMs; the first voided blow spends it.
     TOptional<FLDPassiveEffectRef> StanceBurst;
     FLDCombatSourceRef StanceBurstHost;
@@ -1544,6 +1551,11 @@ public:
     // 淫人王 step 2 (LDCombatDuel.cpp): everyone's innate parry, requested by a player (ServerDuelParry) or an opponent. False
     // with Reason when the ruleset has no parry or the body cannot parry now.
     bool StartDuelParry(const FLDCombatCaller& Caller, FString& Reason);
+    // Cuts the caller's own skill windup short on purpose (an opponent's bluff; a player's S does the same): the skill's cancel
+    // price is paid as for any other cancel. False when no own skill windup runs or the ruleset has no feint.
+    bool FeintDuel(const FLDCombatCaller& Caller, FString& Reason);
+    // The own skill windup running now (both 0 for none).
+    void ReadDuelWindup(const FGuid& Entity, int64& OutFromMs, int64& OutUntilMs) const;
     // The parry and dash-guard answers to another body's hit (TryFlop calls it first): bVoided when the hit is caught.
     bool TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs, bool& bVoided, FString& Error);
     // A stagger the landed hit makes (ApplyHit; DUEL.Stagger).
@@ -1552,6 +1564,12 @@ public:
     int64 DuelParryReadyAt(const FGuid& Entity) const;
     // Until when this body can start no basic or skill after a whiff or a parry that caught nothing (0: none).
     int64 DuelActLockUntil(const FGuid& Entity) const;
+    // Until when this body stands open after an E or a parry that caught nothing (0: it does not): what observers are shown.
+    static int64 DuelOpenUntil(const FLDBodyCombatState& Body, int64 NowMs);
+    // The longest reach among this body's learned Q/W/E and its basic (telemetry: is anybody able to do anything here).
+    double DuelReachCm(const FGuid& Entity) const;
+    // Whether a push, a pull or a knockback moves this body now (a ring-out's record tells it from walking out).
+    bool IsForcedPushed(const FLDCombatBodyRef& Ref, int64 NowMs) const;
     // The share of its momentum cost a locked miss pays (rounded up); the receipt text reads it (CB-04).
     static constexpr int64 LockMissMomentumShareBp=5000;
     // A reflected flight: at most this many reflections, each keeping ReflectKeepBp of the payload.
@@ -1693,6 +1711,8 @@ public:
     bool IsActionBlocked(const FLDBodyCombatState& Body, ELDCombatControlAction Action) const;
     // The same matrix at AtMs (a later moment of the controls already on the body).
     bool IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const;
+    // The controls alone, without a duel recovery's lock (a barrage's next shot and a repeat go on through their own release's).
+    bool IsControlledAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const;
     bool ReadMoveSpeed(const ALDCharacter& Body, float& OutCmPerSec) const;
     // Spec §8.3 ice inertia: the authoritative acceleration and braking scale of Body now (GROUND.IceAccelScale on an enemy's
     // ice, 1 elsewhere); the owner view carries the same value to the owning client's movement prediction.
@@ -1896,7 +1916,7 @@ public:
     // Any active root, stun, disarm, taunt, knockback, silence or slow (#147 "被减速或被控制", control_damage_amp).
     bool IsImpaired(const FLDBodyCombatState& Body, int64 NowMs) const;
     // A Q/W/D activation of this source kind blocked now: Cast for every kind, Skill (silence) for learned actives.
-    bool IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind) const;
+    bool IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind, bool bFollowUp=false) const;
     // Lifesteal terms of a source's held trigger effects for a hit triggering on-hit effects at ScaleBp.
     bool SnapshotOnHit(const FLDBodyCombatState& Source, int64 ScaleBp, FLDCombatHit& InOut, FString& Error) const;
     // #198 build safe window: Entity's latest combat action happened at NowMs (an accepted basic windup, a released
@@ -2904,10 +2924,25 @@ private:
         int32 Slot=INDEX_NONE;
         uint8 Mode=0;
         int64 ReleasedAtMs=0, JudgeAtMs=0;
+        // The recovery the release started, whether it only laid something, and a strike of another ledger of the same skill.
+        int64 RecoverMs=0;
+        bool bLaid=false, bStruck=false;
+        // The rival's distance at the release (-1: nobody).
+        double GapCm=-1.;
     };
     TArray<FDuelCastWatch> DuelCasts;
     void WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger, ELDCombatEntry Entry,
-        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs);
+        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid, double GapCm);
+    // The distance to the nearest other living contender (-1: none).
+    double DuelGapCm(const FLDBodyCombatState& Body, const ALDCharacter& Actor) const;
+    // The recovery a damaging Q/W/E release starts, its slow, and the strike that ends it (LDCombatDuel::RecoverMs).
+    void StartDuelRecovery(FLDBodyCombatState& Body, const FLDCombatSourceRef& Exit, ELDCombatEntry Entry, int64 PassMs, bool bLaid,
+        int64 NowMs);
+    void SlowDuelRecovery(FLDBodyCombatState& Body, int64 UntilMs, int64 NowMs);
+    void EndDuelRecoverySlow(FLDBodyCombatState& Body);
+    void NoteDuelStrike(FLDBodyCombatState& Caster, const FLDCombatHit& Hit, int64 NowMs);
+    // DUEL.Feint: what cancelling the own skill windup Cut costs (momentum and a short recast); Via names the cancel in the log.
+    void PayDuelFeint(FLDCombatEntityRecord& Record, FLDBodyCombatState& Body, const FLDCombatAction& Cut, int64 NowMs, const TCHAR* Via);
     // Judges the casts and parry windows due by NowMs (Advance).
     bool AdvanceDuel(int64 NowMs, FString& Error);
     TArray<FLDCombatZone> Zones;

@@ -5,6 +5,7 @@
 #include "Combat/LDCombatSourceRules.h"
 #include "Combat/LDTacticalRules.h"
 #include "Development/LDDemoRuleset.h"
+#include "Development/LDBreakoutPresets.h"
 #include "Development/LDProgressionRules.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Misc/FileHelper.h"
@@ -32,14 +33,15 @@ bool FLDBrawlDuelSwitchesTest::RunTest(const FString&)
     // The plan's numbers (BRAWL_MODEL.md §7 agrees).
     TestEqual(TEXT("Flight speed"), C.ProjectileSpeedCmPerSec, 1400.);
     TestEqual(TEXT("Ground delay"), C.GroundDelayMs, int64(500));
-    TestTrue(TEXT("Lock-on"), C.LockWindupMs == 300 && C.LockSlackCm == 60.);
+    TestTrue(TEXT("Lock-on"), C.LockWindupMs == 400 && C.LockSlackCm == 60.);
     // A lock-on's price is its craft rows' damage scale (build.skills, BRAWL_MODEL.md §3); a second cut would charge it twice.
     TestEqual(TEXT("A lock-on takes no second damage cut"), C.LockDamageBp, int64(10000));
     TestEqual(TEXT("Basic slack"), C.BasicSlackCm, 30.);
     TestEqual(TEXT("Dash guard"), C.DashGuardMs, int64(100));
-    TestTrue(TEXT("Parry"), C.ParryWindowMs == 400 && C.ParryCooldownMs == 12000 && C.ParryWhiffMs == 350 && C.ParrySlowBp == 3000
+    TestTrue(TEXT("Parry"), C.ParryWindowMs == 400 && C.ParryCooldownMs == 12000 && C.ParryWhiffMs == 850 && C.ParrySlowBp == 3000
         && C.ParrySlowMs == 600);
-    TestTrue(TEXT("Whiff"), C.WhiffQWMs == 250 && C.WhiffEMs == 400);
+    TestTrue(TEXT("Whiff"), C.WhiffQWMs == 250 && C.WhiffEMs == 750 && C.WhiffMoveBp == 5000);
+    TestTrue(TEXT("Feint"), C.bFeint && C.FeintRecastMs == 1000 && C.FeintMomentumP2 == 500);
     TestTrue(TEXT("Stagger"), C.StaggerMs == 150 && C.StaggerSlowBp == 3000 && C.StaggerSlowMs == 400 && C.StaggerGapMs == 1500);
     TestTrue(TEXT("Push"), C.AcePushCm == 320. && C.ThirdPushCm == 120. && C.PushFloorBp == 5000 && C.PushPerLostBp == 15000
         && C.PushCardCapBp == 15000);
@@ -175,8 +177,51 @@ bool FLDBrawlDuelRulesTest::RunTest(const FString&)
     TestEqual(TEXT("Cards grow a push at most 1.5 times its base"), LDCombatDuel::PushCm(On, 900., 320., 100, 100), 240.);
     TestEqual(TEXT("Off, a push is untouched"), LDCombatDuel::PushCm(FLDBrawlCombat(), 900., 320., 0, 100), 900.);
     TestEqual(TEXT("A Q whiff"), LDCombatDuel::WhiffMs(On, 0), int64(250));
-    TestEqual(TEXT("An E whiff"), LDCombatDuel::WhiffMs(On, 2), int64(400));
+    TestEqual(TEXT("An E whiff"), LDCombatDuel::WhiffMs(On, 2), int64(750));
     TestEqual(TEXT("No whiff off"), LDCombatDuel::WhiffMs(FLDBrawlCombat(), 2), int64(0));
+    // The recovery counts from the release: a Q or W's is short, an E's lasts until it passed the rival and its time more, and an
+    // E that only lays something down is as light as a Q.
+    TestEqual(TEXT("A Q recovers from its release"), LDCombatDuel::RecoverMs(On, 0, 400, false), int64(250));
+    TestEqual(TEXT("An E recovers after it passed"), LDCombatDuel::RecoverMs(On, 2, 250, false), int64(1000));
+    TestEqual(TEXT("A laid E is no whiff"), LDCombatDuel::RecoverMs(On, 2, 250, true), int64(250));
+    TestEqual(TEXT("No recovery off"), LDCombatDuel::RecoverMs(FLDBrawlCombat(), 2, 250, false), int64(0));
+    TestEqual(TEXT("A flight passes a rival at 250 cm after 350 cm"), LDCombatDuel::PassMs(250., 800., 1400.), int64(250));
+    TestEqual(TEXT("at most at its range"), LDCombatDuel::PassMs(780., 800., 1400.), int64(571));
+    TestEqual(TEXT("with nobody there too"), LDCombatDuel::PassMs(-1., 800., 1400.), int64(571));
+    TestEqual(TEXT("and at once without a flight"), LDCombatDuel::PassMs(250., 800., 0.), int64(0));
+    {
+        FLDDemoAbilityValues Values;
+        const auto Add = [&Values](ELDDemoEffectOp Op)
+        {
+            FLDDemoEffectDefinition Effect;
+            Effect.Opcode = decltype(Effect.Opcode)(Op);
+            Values.Effects.Add(Effect);
+        };
+        Add(ELDDemoEffectOp::Damage);
+        Add(ELDDemoEffectOp::Zone);
+        TestTrue(TEXT("A zone on the ground is laid"), LDCombatDuel::Lays(ELDDemoTargetMode::GroundPoint, Values));
+        TestFalse(TEXT("A flight that leaves one still strikes"), LDCombatDuel::Lays(ELDDemoTargetMode::DirectionProjectile, Values));
+        Add(ELDDemoEffectOp::GroundImpact);
+        TestFalse(TEXT("A landing that leaves one still strikes"), LDCombatDuel::Lays(ELDDemoTargetMode::GroundPoint, Values));
+    }
+    // Who stands open, and that observers are told.
+    {
+        FLDBodyCombatState Body;
+        Body.DuelRecoverUntilMs = 2000;
+        TestEqual(TEXT("A light recovery shows no opening"), ALDCombatDirector::DuelOpenUntil(Body, 1000), int64(0));
+        Body.bDuelRecoverHeavy = true;
+        TestEqual(TEXT("An E's does"), ALDCombatDirector::DuelOpenUntil(Body, 1000), int64(2000));
+        TestTrue(TEXT("on the body"), (ALDCombatDirector::ControlWindowFlags(Body, 1999) & LDObservation::DuelOpen) != 0);
+        TestTrue(TEXT("until it ends"), (ALDCombatDirector::ControlWindowFlags(Body, 2000) & LDObservation::DuelOpen) == 0);
+        FLDBodyCombatState Parry;
+        Parry.DuelActLockUntilMs = 1400;
+        Parry.DuelParryUntilMs = 1400;
+        Parry.bDuelParryOpen = true;
+        TestEqual(TEXT("A standing parry is no opening"), ALDCombatDirector::DuelOpenUntil(Parry, 1000), int64(0));
+        Parry.bDuelParryOpen = false;
+        Parry.DuelActLockUntilMs = 2250;
+        TestEqual(TEXT("A parry that caught nothing is"), ALDCombatDirector::DuelOpenUntil(Parry, 1400), int64(2250));
+    }
     TestEqual(TEXT("The brawl's own pushes travel at 1,500 cm/s"), LDCombatDuel::PushMs(300.), int64(200));
     // The release shapes.
     {
@@ -192,7 +237,7 @@ bool FLDBrawlDuelRulesTest::RunTest(const FString&)
         Lock.Target.Mode = ELDDemoTargetMode::Unit;
         Lock.WindupMs = 200;
         LDCombatDuel::ShapeRelease(On, Lock);
-        TestTrue(TEXT("A lock-on winds up 0.3 s at least and deals 80%"), Lock.WindupMs == 300 && Lock.PackageScaleBp == 8000);
+        TestTrue(TEXT("A lock-on winds up 0.4 s at least and deals 80%"), Lock.WindupMs == 400 && Lock.PackageScaleBp == 8000);
         FLDCombatActiveTerms Classic = Lock;
         LDCombatDuel::ShapeRelease(FLDBrawlCombat(), Classic);
         TestTrue(TEXT("Off, a release keeps its shape"), Classic.WindupMs == Lock.WindupMs && Classic.PackageScaleBp == Lock.PackageScaleBp);
@@ -204,12 +249,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlDuelBrainTest, "Lockdown.Rules.Brawl.Du
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlDuelBrainTest::RunTest(const FString&)
 {
-    // The roster's flaws and normal-difficulty reactions (BRAWL_MODEL.md §6, claude/brawl-model 1f751549).
+    // The roster's flaws and normal-difficulty reactions (BRAWL_MODEL.md §6).
     const TConstArrayView<FLDBrawlRosterEntry> Roster = LDBrawlRoster::Entries();
     if (!TestEqual(TEXT("Six roster opponents"), Roster.Num(), 6)) { return false; }
     const ELDOpponentDuelFlaw Flaws[] = {ELDOpponentDuelFlaw::EdgeChase, ELDOpponentDuelFlaw::PredictableRoute, ELDOpponentDuelFlaw::EarlyDash,
         ELDOpponentDuelFlaw::StaysHome, ELDOpponentDuelFlaw::FixedParry, ELDOpponentDuelFlaw::DrySpell};
-    const int32 Reactions[] = {300, 310, 350, 350, 350, 420};
+    const int32 Reactions[] = {270, 350, 330, 290, 350, 420};
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestEqual(FString::Printf(TEXT("%s's flaw"), Roster[Index].Name), uint8(LDOpponentPolicy::DuelFlawOf(Roster[Index].Flaw)), uint8(Flaws[Index]));
@@ -217,6 +262,36 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
             && Roster[Index].ReactionSdMs == 80 && Roster[Index].MissBp == 0);
     }
     TestEqual(TEXT("快手's dry spell lasts 3 s"), Roster[5].FlawMs, 3000);
+    // The starting habits of the second gameplay audit (item 7), and a kit of its own for each: no two share their three skills.
+    const int32 Punish[] = {4000, 6000, 5000, 5000, 9000, 7000}, Feint[] = {500, 1500, 2000, 1000, 0, 3500};
+    TSet<FString> Kits;
+    TArray<uint8> Payload;
+    FLDBrawlBuild Build;
+    FString BuildError;
+    TestTrue(TEXT("The families load"), FFileHelper::LoadFileToArray(Payload, *LDDemoRuleset::PayloadPath(ELDRuleset::Brawl))
+        && LDDemoRuleset::ParseBrawlBuild(Payload, Build, BuildError));
+    for (int32 Index = 0; Index < Roster.Num(); ++Index)
+    {
+        TestTrue(FString::Printf(TEXT("%s's habits"), Roster[Index].Name), Roster[Index].PunishBp == Punish[Index] && Roster[Index].FeintBp == Feint[Index]);
+        const FLDBrawlFamily* Family = Build.Family(FName(Roster[Index].FamilyId));
+        if (!TestTrue(FString::Printf(TEXT("%s has a family with three skills"), Roster[Index].Name), Family && Family->Skills.Num() == 3
+            && Family->Name == Roster[Index].Family)) { continue; }
+        // Its picks lean to its breakout goal's cards, so at least two of the three skills are the ones that goal builds on.
+        const FLDBreakoutPreset* Preset = LDBreakoutPresets::Find(FName(Roster[Index].BreakoutGoal));
+        FString Kit;
+        int32 Shared = 0;
+        for (int32 Slot = 0; Slot < 3; ++Slot)
+        {
+            Kit += Family->Skills[Slot].ToString();
+            Shared += Preset && Preset->Skills.IsValidIndex(Slot) && Family->Skills[Slot] == FName(Preset->Skills[Slot].Ability) ? 1 : 0;
+        }
+        TestTrue(FString::Printf(TEXT("%s shares two skills with its goal"), Roster[Index].Name), Shared >= 2);
+        Kits.Add(Kit);
+    }
+    TestTrue(TEXT("The kits differ"), Kits.Num() >= 5);
+    // A skill seen cut short is answered a quarter less for each time, never under 40%.
+    TestTrue(TEXT("Feints cost trust"), LDOpponentPolicy::DuelAnswerBp(0) == 10000 && LDOpponentPolicy::DuelAnswerBp(1) == 7500
+        && LDOpponentPolicy::DuelAnswerBp(2) == 5000 && LDOpponentPolicy::DuelAnswerBp(3) == 4000 && LDOpponentPolicy::DuelAnswerBp(9) == 4000);
     TestEqual(TEXT("An unknown flaw is none"), uint8(LDOpponentPolicy::DuelFlawOf(TEXT("nope"))), uint8(ELDOpponentDuelFlaw::None));
 
     // The reaction draw: stable per attack, a normal draw of the mean and spread less half the cadence.

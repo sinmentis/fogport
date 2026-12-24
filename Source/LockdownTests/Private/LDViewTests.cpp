@@ -85,6 +85,8 @@ bool FLDViewSchemaTest::RunTest(const FString& Parameters)
         TEXT("TurfReachedAtMs"),TEXT("StyleTitle"),TEXT("Build"),
         // 淫人王: the final place and the round robin record, public on the brawl board all match long.
         TEXT("BrawlPlace"),TEXT("BrawlWins"),TEXT("BrawlDraws"),TEXT("BrawlLosses"),TEXT("BrawlNetKOs"),
+        // The seat's move on the 后街排行 this match, shown to the room on the result page.
+        TEXT("BrawlLadderFrom"),TEXT("BrawlLadderTo"),
         TEXT("Combat"),TEXT("Growth")},
         TEXT("Result rows carry settled totals and frozen build, combat, and growth summaries"));
     ExpectStruct(FLDResultCombat::StaticStruct(),{TEXT("bAvailable"),TEXT("HitToPlayersP2"),
