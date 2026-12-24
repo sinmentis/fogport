@@ -11743,7 +11743,7 @@
         "unit": "momentum"
       },
       "MOMENTUM.Start": {
-        "p2": 5000,
+        "p2": 10000,
         "unit": "momentum"
       },
       "OBJECTIVE.AnnounceLeadSec": {
@@ -14681,6 +14681,7 @@
   "format": "lockdown-ruleset",
   "format_revision": 1,
   "overridden": [
+    "MOMENTUM.Start",
     "UNIT.MoveSpeedCmPerSec",
     "VISION.RadiusCm"
   ],
