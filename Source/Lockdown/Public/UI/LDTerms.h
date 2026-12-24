@@ -213,6 +213,11 @@ inline FString CannotGoThere(const FString& Name,const FString& Where){return FS
 // 每张装上的牌占一格容量；等级决定格数。
 inline constexpr TCHAR WorkshopFullReason[]=TEXT("构筑满了");
 inline FString WorkshopFullHint(int32 Capacity){return FString::Printf(TEXT("构筑满了 %d/%d"),Capacity,Capacity);}
+// 淫人王：每个位置有自己的张数上限，每个技能只能带一张放大牌。
+inline constexpr TCHAR SlotFullReason[]=TEXT("这个位置装满了");
+inline FString SlotFullHint(int32 Held,int32 Limit){return FString::Printf(TEXT("这个位置装满了 %d/%d"),Held,Limit);}
+inline constexpr TCHAR AmpFullReason[]=TEXT("这个技能已经有一张放大牌");
+inline constexpr TCHAR PlacesFullHint[]=TEXT("能装的位置都满了，拖到一张牌上可以换下它");
 inline FString WorkshopFullNoPlace(int32 Capacity){return FString::Printf(TEXT("构筑满了 %d/%d · 没有可替换的位置"),Capacity,Capacity);}
 inline constexpr TCHAR Close[]=TEXT("关闭");
 // 十种元素反应（APP_SPEC §4.4），按 ELDCombatReaction 编号（6、9、12 已退役，留空）。

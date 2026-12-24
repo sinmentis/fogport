@@ -136,9 +136,9 @@ E 锁定是方向的 79%，Q 锁定是方向的 136%，不是方案的统一 60%
 对手之间互打（各打其余五人的一场）：56% / 48% / 48% / 53% / 52% / 44%，都在方案 35–65% 里。快手的构筑最强，要 0.42 秒的反应才压到 54%。
 ## 7. 交给主线和战斗线程
 
-现在覆盖层能直接放的（`SourceData/Demo/Rulesets/brawl.json` 的 `parameters`，旧表已有的键）：
+已经进游戏的（`SourceData/Demo/Rulesets/brawl.json`；`CheckOfflineContracts.py` 逐项比对它和 `brawl_mode.json`，改一边不改另一边会失败）：
 
-| 键 | 旧值 | 淫人王 |
+| 键（`parameters`） | 旧值 | 淫人王 |
 | --- | ---: | ---: |
 | `COMBAT.ElementSkillRatio` | 0.5 | 0.25 |
 | `CARDS.DuplicateCopyShare` | 0.65 | 1 |
@@ -146,10 +146,25 @@ E 锁定是方向的 79%，Q 锁定是方向的 136%，不是方案的统一 60%
 | `MOMENTUM.BasicPerRefInterval` | 7.5 | 10.5 |
 | `MOMENTUM.SkillHit` | 5 | 7 |
 
-放不下、需要主线加字段的：
+| 键（`build`） | 值 | 引擎里在哪生效 |
+| --- | ---: | --- |
+| `BUILD.ReleaseGrowthCap` | 1.5 | 出手时 `ReleasePackageBp`；技能说明读同一个数 |
+| `BUILD.AmpsPerRelease` | 1 | 一次按键只算一张放大牌：技能自己的，其次本体的，最后先手铺垫的标记。没用上的记一笔层数和标记留着，不扣 |
+| `BUILD.FollowupShare` | 0.25 | 同一次按键再打到同一个人（散射、连珠炮后续发、再来一遍）。回程再打中同一个人也算；区域脉冲、附带伤害不折 |
+| `BUILD.HotHandCritShare` | 0.5 | 手感火热的必暴只加一半暴击伤害；本来就暴击的那一下照旧 |
+| `BUILD.CardDamageScale` | 0.8 | 编译时乘进构筑牌的 `damage` 行（不含按属性加的那份），`DemoRulesets.py` |
+| `BUILD.CardCostScale`、`BUILD.AmpCardCostScale` | 0.5 | 编译时乘进牌的劲耗和冷却代价，不含前摇；服务器扣费、界面报价和对手读同一个数 |
+| `BUILD.SustainScale` | 1 | 每次治疗和护盾，治疗溢出转成的护盾不折第二次；自然回血不算 |
+| `BUILD.SlotCapQ/W/E/Body` | 3 | `CheckInstall`、`ValidateBuild`；原因 `SlotFull` |
+| `BUILD.AmpsPerSkill` | 1 | 同上；原因 `AmpFull` |
+| `build.skills` | 第 3 节 | 编译时乘进十二个 `craft_*` 行 |
 
-- 规则（`rules` 里新键）：出手倍率封顶 1.5（现在是 C++ 常量 `ReleaseGrowthCapBp`）、一次出手只算一张放大牌、手感火热暴击份额 0.5、牌附加伤害 ×0.8、同一人身上额外发 25%、牌的劲耗和冷却代价 ×0.5（`build.card_cost_scale`，不含前摇）、格子 3/3/3/3、放大牌分类和本体放大牌名单（`build.amp_classes`、`build.body_amps`，按住了就放大算本体放大牌）。
-- 技能行覆盖：十二个 `craft_*` 行的伤害倍率和冷却/劲耗倍率（第 3 节）。现有格式只能改参数，改不了技能行。
+- `DUEL.LockDamage` 是 1，不是 0.8。第 3 节的锁定倍率（×0.95 / ×0.90 / ×0.75）是按命中率把四种施放配平后的结果，模型里没有另外的 0.8；两个都乘，锁定就比模型弱两成。锁定的代价还有前摇至少 0.3 秒。要在对局遥测里看锁定技能的伤害占比，偏高就回到第 3 节改倍率。
+- 按住了就放大只放大击退和控制，没有伤害，所以它占“一个技能一张”的名额，但不占“一次出手一张”的名额。
+- 模型把二阶的一对牌算一格；二阶还没进游戏，现在两张同名牌占两格。
+
+还没进游戏的：
+
 - 二阶：十二条效果表（`evolutions[].effects`，沿用现有效果格式），其中新效果 `return_rehit`、`reflect_projectiles`、`bag_reflect`、`pull_tick`，以及 `bag`、`contact_trap` 上新的 `count`。
 - 招牌牌：十二行（`signature[]`，`kind` 和 `params`），以及“三个专用格、第 2/4/6 回合三选一”。
 - 对手：六人的构筑和毛病参数（`roster[]`）。

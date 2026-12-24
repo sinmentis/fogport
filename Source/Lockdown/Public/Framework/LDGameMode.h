@@ -110,7 +110,7 @@ public:
     bool IsRestPhase(const FLDMatchContext& Context) const;
     // Build-command stage for the growth domain: Live in the field, Rest in the open rest steps (build/training and the
     // payout), RestLocked in every other rest step, Closed otherwise.
-    LDProgression::EMatchStage ReadBuildStage(const FLDMatchContext& Match) const;
+    virtual LDProgression::EMatchStage ReadBuildStage(const FLDMatchContext& Match) const;
     // Field progress T (ms) at the current authority instant; frozen outside the field, 0 before the first field.
     int64 GetFieldNowMs() const;
     bool IsFieldRunning() const;
@@ -524,6 +524,8 @@ friend struct FLDChaseAccess;
     TArray<FGuid> LobbyAISlots;
     // The frontend's "创建房间" asks for its default opponents (?LDOpponents=); they join the room once its Host is admitted.
     uint8 HostDefaultOpponents = 0;
+    // The opponents the room held before it travelled to the brawl arena (?LDRoomAI=), handed back with the room (BeginRoomTravel).
+    uint8 RoomOpponents = 0;
     FGuid PreviousLobbyResultId;
     TMap<FGuid, FGuid> PreviousLobbyAI;
     // ---- the results page (App Spec §7, Framework/LDGameModeSession.cpp) ----
@@ -597,10 +599,19 @@ public:
     // 淫人王 plan v2 hooks, read by the shared authority on the brawl arena only (classic: nothing happens).
     // RespawnsAndWorld: the mode's own world step (ALDBrawlGameMode: rounds, balls, resets).
     virtual bool AdvanceModeWorld(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // Transactions, after the growth commands: the mode's own build work (ALDBrawlGameMode: the picks nobody made in time).
+    virtual bool AdvanceModeTransactions(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // Whether a contender may act now (attack, cast, dash, parry). Closed, every such request is refused as NotStarted before
+    // it costs anything (its protection included), and the contender cannot be hurt.
+    virtual bool ModeActionsOpen(const FGuid& Contender) const { return true; }
+    // Effects: a contender's hit took AmountP2 from another contender (life and shield together).
+    virtual void NoteModeDamage(const FGuid& Source, const FGuid& Victim, int64 AmountP2, int64 VictimMaxHpP2) {}
     // Close: the mode's own result (ALDBrawlGameMode: the champion once the placement round is played).
     virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
     // DeathsAndRewards: a contender death the mode scores (after EndContenderLife committed it).
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) {}
+    // Close: what the mode's own rules add to the result before it locks (ALDBrawlGameMode: places and records).
+    virtual void FillModeResult(FLDResultView& View) const {}
     // The authority instant the mode needs a boundary at (MAX_int64: none).
     virtual int64 NextModeDueMs() const { return MAX_int64; }
     // Where a body the shared flow would draw a spawn for stands instead (false: the shared draw).

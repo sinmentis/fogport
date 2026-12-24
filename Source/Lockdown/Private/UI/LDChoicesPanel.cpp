@@ -93,8 +93,9 @@ bool ULDChoicesPanel::PickCard(const FGuid& Offer,int32 Index,bool bInstall,ELDD
     if(!FLDDefinitionWire::Encode(Id,Command.Option)){Tell(TEXT("没有提交：这张牌的标识无效。"));return false;}
     // Installed in the same commit on its suggested place when there is one and a slot is free; the library keeps it otherwise.
     FLDCardTarget Target;
-    PickedToBag=bInstall&&LatestContent&&LDHUD::WorkshopFull(Latest,LatestContent)?Id:NAME_None;
-    if(bInstall&&LatestContent&&!LDHUD::WorkshopFull(Latest,LatestContent)
+    const bool bNoRoom=LatestContent&&(LDHUD::WorkshopFull(Latest,LatestContent)||LDHUD::PlacesFull(Id,Latest,LatestContent));
+    PickedToBag=bInstall&&bNoRoom?Id:NAME_None;
+    if(bInstall&&LatestContent&&!bNoRoom
         &&LDProgression::DefaultCardTarget(*LatestContent,LDProgression::BuildFromView(*LatestContent,Latest),Id,Target))
     {
         Command.bInstallIfPossible=true;Command.CardTarget=Target.Kind;

@@ -843,6 +843,8 @@ void ULDNavigationComponent::SettleQueuedAggression(ALDGameMode& Mode, const FLD
     QueueOwedAggression.Reset();
     auto* PC=Controller();
     if (!PC) { return; }
+    // An attempt the mode refuses unseen (a brawl countdown) owes nothing.
+    if (!Mode.ModeActionsOpen(Owed.Body.Victim.EntityId)) { return; }
     // Removed or NotProtected both settle the debt; a stale life or closed match has nothing left to protect.
     const FLDProtectionReceipt Protection=Mode.EndProtectionForAggressiveIntent(*PC,Owed.Match,Owed.Body,Owed.Intent,Permit);
     if (Protection.Outcome==ELDProtectionOutcome::Rejected)
@@ -1114,7 +1116,7 @@ bool ULDNavigationComponent::ActivatePending(ALDGameMode& Mode, const FLDGamepla
         SettleStep(Failure);
         return true;
     }
-    if (Next.OwedAggression.IsSet())
+    if (Next.OwedAggression.IsSet() && Mode.ModeActionsOpen(Next.Body.Victim.EntityId))
     {
         // Same body and life as the validated newer request; Removed or NotProtected both settle the debt.
         const FLDProtectionReceipt Owed=Mode.EndProtectionForAggressiveIntent(*PC,Next.Match,Next.Body,
@@ -1174,6 +1176,12 @@ bool ULDNavigationComponent::ActivatePending(ALDGameMode& Mode, const FLDGamepla
     Admitted.Body=Next.Body;
     Admitted.bHumanLease=IsHumanOwner();
     Admitted.LastHeartbeat=Admitted.LastProgress=Mode.GetAuthorityNowSeconds();
+    if (Next.Request.IsAggressive() && !Mode.ModeActionsOpen(Next.Body.Victim.EntityId))
+    {
+        Reply(Next.Request,ELDOrderStatus::Rejected,ELDOrderFailure::NotStarted,true);
+        SettleStep(ELDOrderFailure::NotStarted);
+        return true;
+    }
     if (Next.Request.IsAggressive())
     {
         // An admitted aggressive intent ends protection before any target/path check; a later rejection keeps it ended.

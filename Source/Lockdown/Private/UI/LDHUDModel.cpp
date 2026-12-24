@@ -3831,7 +3831,10 @@ TArray<LDHUD::FCardDrop> LDHUD::ReplaceDrops(FName Key,const FLDProgressionView&
 {
     TArray<FCardDrop> Out;
     const FLDCardInstanceView* Self=FindCard(Progression,Key);
-    if(!Self||Self->IsInstalled()||!CardDefinitionOf(Content,Key)||!WorkshopFull(Progression,Content)){return Out;}
+    if(!Self||Self->IsInstalled()||!CardDefinitionOf(Content,Key)){return Out;}
+    // With room in the workshop only a ruleset's limit of one place asks for a replace, on the columns that take nothing now.
+    if(!WorkshopFull(Progression,Content)&&!(Content&&Content->Build.HasInstallLimits())){return Out;}
+    const TArray<FCardDrop> Open=CardDrops(Key,Progression,Content);
     // The same card with one slot free: every place it takes stands on the tile of each installed card in that column.
     FLDProgressionView Freed=Progression;
     for(const FLDCardInstanceView& Replaced:Progression.Cards)
@@ -3843,7 +3846,7 @@ TArray<LDHUD::FCardDrop> LDHUD::ReplaceDrops(FName Key,const FLDProgressionView&
         {
             for(const FCardDrop& Landing:CardDrops(Key,Freed,Content))
             {
-                if(Landing.Column!=Column){continue;}
+                if(Landing.Column!=Column||Open.ContainsByPredicate([Column](const FCardDrop& Each){return Each.Column==Column;})){continue;}
                 FCardDrop Drop=Landing;Drop.Host=CardKey(Replaced.DefinitionId,Replaced.Serial);Drop.Replacing=Drop.Host;
                 Out.Add(MoveTemp(Drop));
                 break;
@@ -3885,6 +3888,16 @@ bool LDHUD::WorkshopFull(const FLDProgressionView& Progression,const FLDDemoCont
     if(!Content||!Progression.bValid){return false;}
     return HudInstalledCards(Progression)>=Progression.CardCapacity;
 }
+bool LDHUD::PlacesFull(FName Definition,const FLDProgressionView& Progression,const FLDDemoContentDefinitions* Content)
+{
+    if(!Content||!Progression.bValid||!Content->Build.HasInstallLimits()){return false;}
+    // The default place is a full one only when no other place that takes the card has room (LDProgression::DefaultCardTarget).
+    const FLDGrowthBuild Build=LDProgression::BuildFromView(*Content,Progression);
+    FLDCardTarget Target;
+    if(!LDProgression::DefaultCardTarget(*Content,Build,Definition,Target)){return false;}
+    const LDProgression::EInstallFit Fit=LDProgression::CheckInstall(*Content,Build,Definition,Target).Fit;
+    return Fit==LDProgression::EInstallFit::SlotFull||Fit==LDProgression::EInstallFit::AmpFull;
+}
 FString LDHUD::InstallRefusal(FName Key,EStorageColumn Column,const FLDProgressionView& Progression,const FLDDemoContentDefinitions* Content)
 {
     const FLDDemoCardDefinition* Definition=CardDefinitionOf(Content,Key);
@@ -3905,8 +3918,10 @@ FString LDHUD::InstallRefusal(FName Key,EStorageColumn Column,const FLDProgressi
 }
 FString LDHUD::StoredPlaceText(FName Key,const FLDProgressionView& Progression,const FLDDemoContentDefinitions* Content)
 {
-    // Where it fits shows on the board; only a full build is worth a line.
-    if(!WorkshopFull(Progression,Content)||!CardDrops(Key,Progression,Content).IsEmpty()){return FString();}
+    // Where it fits shows on the board; only a full build (or, under a ruleset's limits, full places) is worth a line.
+    if(!CardDrops(Key,Progression,Content).IsEmpty()){return FString();}
+    if(!WorkshopFull(Progression,Content))
+    {return ReplaceDrops(Key,Progression,Content).IsEmpty()?FString():FString(LDTerms::PlacesFullHint);}
     return ReplaceDrops(Key,Progression,Content).IsEmpty()?LDTerms::WorkshopFullNoPlace(Progression.CardCapacity)
         :LDTerms::WorkshopFullHint(Progression.CardCapacity);
 }
@@ -3943,6 +3958,7 @@ LDHUD::FCraftNumbers HudCraftNumbers(const LDHUD::FCraftTerms& Terms,const LDHUD
             +HudRatioTerm(Effect.MaxHPRatioBp,bWholeMaxHP?Stats.MaxHPP2:Stats.BonusMaxHPP2)
             +HudRatioTerm(Effect.ArmorRatioBp,Stats.ResistP2)+HudRatioTerm(Effect.ResistRatioBp,Stats.ResistP2);
     };
+    const auto Sustained=[&Terms](int64 P2){return LDCombatSourceRules::GrowByBp(P2,Terms.SustainBp);};
     for(const FLDDemoEffectDefinition& Effect:Terms.Values.Effects)
     {
         const ELDDemoEffectOp Op=Effect.GetOp();
@@ -3953,8 +3969,8 @@ LDHUD::FCraftNumbers HudCraftNumbers(const LDHUD::FCraftTerms& Terms,const LDHUD
             Out.DamageP2+=Package(Effect,false,true);
             break;
         case ELDDemoEffectOp::ZoneDamage: Out.ZoneDamageP2=Package(Effect,false,true);break;
-        case ELDDemoEffectOp::Shield: Out.ShieldP2=Package(Effect,true,false);Out.ShieldMs=Effect.DurationMs;break;
-        case ELDDemoEffectOp::Heal: Out.HealP2=Package(Effect,true,false);break;
+        case ELDDemoEffectOp::Shield: Out.ShieldP2=Sustained(Package(Effect,true,false));Out.ShieldMs=Effect.DurationMs;break;
+        case ELDDemoEffectOp::Heal: Out.HealP2=Sustained(Package(Effect,true,false));break;
         case ELDDemoEffectOp::DispelSlow: Out.bDispelSlow=true;break;
         case ELDDemoEffectOp::Pull: Out.PullCm=HudCm(Effect.DistanceCm);Out.bPullCenter=Effect.bCenterOnly;break;
         case ELDDemoEffectOp::DashBack: Out.DashBackCm=HudCm(Effect.DistanceCm);break;
@@ -4135,7 +4151,7 @@ LDHUD::FCraftTerms LDHUD::CraftTerms(const FLDDemoContentDefinitions& Content,co
     TConstArrayView<ELDDemoElement> Elements,const LDMilestones::FStatPoints* Points)
 {
     FCraftTerms Out;
-    Out.Target=Delivery.Target;Out.WindupMs=Delivery.WindupMs;
+    Out.Target=Delivery.Target;Out.WindupMs=Delivery.WindupMs;Out.SustainBp=Content.Build.SustainBp;
     const uint8 Grown=FMath::Max<uint8>(Level,1);
     if(!LDSkillGrowth::GrowDelivery(Delivery,Content.Parameters,Grown,Out.Values))
     {
@@ -4167,7 +4183,8 @@ LDHUD::FCraftTerms LDHUD::CraftTerms(const FLDDemoContentDefinitions& Content,co
     if(Release)
     {
         // The authority's release-time growth on these terms (beside 血契, 梭哈 still spends the bar: they settle independently).
-        const LDCombatSourceRules::FLDReleaseGrowthInput At=*Release;
+        LDCombatSourceRules::FLDReleaseGrowthInput At=*Release;
+        At.CapBp=Content.Build.ReleaseGrowthCapBp;
         const LDCombatSourceRules::FLDReleaseGrowth Growth=LDCombatSourceRules::ReleaseGrowth(Terms.Values,At);
         Out.bPackageClamped=LDCombatSourceRules::ApplyReleaseGrowth(Terms,Growth);
         Out.AllInBp=Growth.AllInBp;Out.ChargeBp=Growth.ChargeBp;Out.AmpBp=Growth.AmpBp();
@@ -4696,6 +4713,16 @@ LDHUD::FDamageBreakdown LDHUD::SkillDamageBreakdown(const FLDDemoContentDefiniti
     }
     // Release growth (LDCombatSourceRules::ReleaseGrowth): all_in paying the whole momentum bar, charge, low_hp_amp at the
     // lowest health, tally due.
+    // 淫人王 build rules (FLDBrawlBuild::AmpsPerRelease): one amplifier a press, the skill's own first, then the body's, then a
+    // waiting mark. The breakdown shows the one this skill's press would use.
+    const bool bOneAmp=Content.Build.AmpsPerRelease>0;
+    const bool bOwnAmp=bOneAmp&&Cards.ContainsByPredicate([&Content](FName Card){return Content.Build.AmpCards.Contains(CardDefinition(Card));});
+    if(bOwnAmp){TallyCard=NAME_None;}
+    const bool bBodyAmp=bOneAmp&&!bOwnAmp&&(!TallyCard.IsNone()||Build.Cards.ContainsByPredicate([&Content](const FLDCardInstanceView& Owned)
+    {
+        const FLDDemoCardDefinition* Definition=Owned.Target.Kind==ELDCardTargetKind::Body?CardDefinitionOf(&Content,Owned.DefinitionId):nullptr;
+        return Definition&&Definition->Effects.ContainsByPredicate([](const FLDDemoEffectDefinition& Effect){return Effect.GetOp()==ELDDemoEffectOp::IdleCharge;});
+    }));
     LDCombatSourceRules::FLDReleaseGrowthInput Release;
     Release.bAllIn=true;Release.bCharge=true;Release.bTallyDue=!TallyCard.IsNone();
     const int64 MaxMomentumP2=Combat&&Combat->MaxMomentumP2>0?Combat->MaxMomentumP2:Ability->Values.MomentumCostP2;
@@ -4706,15 +4733,15 @@ LDHUD::FDamageBreakdown LDHUD::SkillDamageBreakdown(const FLDDemoContentDefiniti
     if(!Grown.bValid){return Out;}
     LDCombatSourceRules::FLDReleaseGrowthInput NoTally=Release;NoTally.bTallyDue=false;
     const FCraftTerms Untallied=CraftTerms(Content,*Ability,Stats.Level,Cards,false,Final.GetPtrOrNull(),&NoTally,Elements,&Points);
-    // The release steps add their gains, held at LDCombatSourceRules::ReleaseGrowthCapBp (LDCombatSourceRules::ReleasePackageBp):
+    // The release steps add their gains, held at the ruleset's growth cap (LDCombatSourceRules::ReleasePackageBp):
     // each row is the step from the running sum before it to the sum with its own gain, so the rows multiply to the server's x.
     {
         int64 SumBp=10000;
-        const auto Step=[&Factors,&SumBp](FName Card,int64 GainBp,const FString& Detail)
+        const auto Step=[&Factors,&SumBp,&Content](FName Card,int64 GainBp,const FString& Detail)
         {
             if(GainBp<=0){return;}
             const int64 Before=SumBp;
-            SumBp=FMath::Min<int64>(SumBp+GainBp,LDCombatSourceRules::ReleaseGrowthCapBp);
+            SumBp=FMath::Min<int64>(SumBp+GainBp,Content.Build.ReleaseGrowthCapBp);
             if(SumBp!=Before){Factors.Add({EBreakdownKind::Multiplier,Card,SumBp*10000/Before,Detail});}
         };
         Step(CardWith(ELDDemoEffectOp::AllIn),Grown.AllInBp-10000,FString::Printf(TEXT("劲满 %lld 时"),HudWholePoints(Release.PaidP2,false)));
@@ -4774,10 +4801,12 @@ LDHUD::FDamageBreakdown LDHUD::SkillDamageBreakdown(const FLDDemoContentDefiniti
                 }
                 break;
             case ELDDemoEffectOp::IdleCharge:
+                if(bOneAmp&&(bOwnAmp||!TallyCard.IsNone())){break;}
                 Bp=Effect.RatioBp*Effect.Count;
                 Detail=FString::Printf(TEXT("%s没出手"),*HudSeconds(Effect.IntervalMs*Effect.Count));
                 break;
             case ELDDemoEffectOp::SetupMark:
+                if(bOwnAmp||bBodyAmp){break;}
                 if(Host){Bp=Effect.RatioBp;Detail=FString::Printf(TEXT("目标带 %s 的标记时"),*SlotKey(Host->Slot));}
                 break;
             case ELDDemoEffectOp::Juggle:
@@ -5058,6 +5087,8 @@ FString LDHUD::CraftFitText(ECraftFit Fit)
     case ECraftFit::Exclusive: return TEXT("与已装牌冲突");
     case ECraftFit::Momentum: return TEXT("装上后劲耗超过劲条上限");
     case ECraftFit::Full: return TEXT("构筑满了");
+    case ECraftFit::SlotFull: return LDTerms::SlotFullReason;
+    case ECraftFit::AmpFull: return LDTerms::AmpFullReason;
     case ECraftFit::Refused: return TEXT("这里装不了");
     default: return FString();
     }
@@ -5070,6 +5101,8 @@ LDHUD::ECraftFit LDHUD::CraftFitOf(const LDProgression::FInstallCheck& Check)
     case LDProgression::EInstallFit::Delivery: return ECraftFit::Delivery;
     case LDProgression::EInstallFit::MissingTerms: return ECraftFit::Terms;
     case LDProgression::EInstallFit::Full: return ECraftFit::Full;
+    case LDProgression::EInstallFit::SlotFull: return ECraftFit::SlotFull;
+    case LDProgression::EInstallFit::AmpFull: return ECraftFit::AmpFull;
     default: return ECraftFit::Refused;
     }
 }
@@ -6705,6 +6738,7 @@ FString LDHUD::InstallFitReason(const LDProgression::FInstallCheck& Check,const 
         return Check.Broken.IsNone()?Lacks:FString::Printf(TEXT("%s（%s）"),*Lacks,*ContentName(&Content,Check.Broken.ToString()));
     }
     case LDProgression::EInstallFit::Full: return FString::Printf(TEXT("构筑满了 %d/%d"),Installed,Capacity);
+    case LDProgression::EInstallFit::SlotFull: return LDTerms::SlotFullHint(Check.Held,Check.Limit);
     default: break;
     }
     return CraftFitText(CraftFitOf(Check));
@@ -7836,6 +7870,7 @@ FString LDHUD::GrowthReasonText(ELDGrowthReason Reason)
     case ELDGrowthReason::PhaseClosed: return TEXT("现在不是成长时段");
     case ELDGrowthReason::BuildLocked: return TEXT("返回倒计时期间不能逛商店或洗点");
     case ELDGrowthReason::FieldBuild: return TEXT("休整、阵亡等待或终局可用");
+    case ELDGrowthReason::BrawlFight: return TEXT("开打了，下个选牌时间再改");
     case ELDGrowthReason::NothingToRespec: return TEXT("还没加过点，不用洗");
     case ELDGrowthReason::NotRestWindow: return TEXT("休整或终局才能逛商店、洗点");
     case ELDGrowthReason::NotOwned: return TEXT("你没有这张牌");
@@ -7843,6 +7878,8 @@ FString LDHUD::GrowthReasonText(ELDGrowthReason Reason)
     case ELDGrowthReason::NotInstalled: return TEXT("这张牌还没有装上");
     case ELDGrowthReason::InvalidTarget: return TEXT("这张牌不能装在这里");
     case ELDGrowthReason::WorkshopFull: return LDTerms::WorkshopFullReason;
+    case ELDGrowthReason::SlotFull: return LDTerms::SlotFullReason;
+    case ELDGrowthReason::AmpFull: return LDTerms::AmpFullReason;
     case ELDGrowthReason::NoCardOffer: return TEXT("这组牌已经失效");
     case ELDGrowthReason::NoReroll: return TEXT("没有重抽次数了");
     case ELDGrowthReason::NotInOffer: return TEXT("这张牌不在这组里");

@@ -468,6 +468,22 @@ ELDGrowthReason LDProgression::ValidateBuild(const FLDDemoContentDefinitions& Co
     {
         return ELDGrowthReason::DataInvalid;
     }
+    if (Content.Build.HasInstallLimits())
+    {
+        int32 Cards[FLDBrawlBuild::BodySlot + 1] = {}, Amps[FLDBrawlBuild::BodySlot + 1] = {};
+        for (const FLDCardInstance& Card : Build.Cards)
+        {
+            const FLDDemoAbilityDefinition* Host = Card.Target.Kind == ELDCardTargetKind::Skill ? ProgressionFindAbility(Content, Card.Target.Active) : nullptr;
+            const int32 Slot = Card.Target.Kind == ELDCardTargetKind::Body ? FLDBrawlBuild::BodySlot : Host ? CraftedSlot(*Host) : INDEX_NONE;
+            if (Slot < 0 || Slot > FLDBrawlBuild::BodySlot) { continue; }
+            const int32 Cap = Content.Build.SlotCaps[Slot];
+            Amps[Slot] += Slot != FLDBrawlBuild::BodySlot && Content.Build.AmpCards.Contains(Card.Id) ? 1 : 0;
+            if ((++Cards[Slot] > Cap && Cap > 0) || (Content.Build.AmpsPerSkill > 0 && Amps[Slot] > Content.Build.AmpsPerSkill))
+            {
+                return ELDGrowthReason::DataInvalid;
+            }
+        }
+    }
     // Every crafted skill stays legal.
     for (const FLDLearnedActive& Active : Build.Actives)
     {
@@ -492,6 +508,11 @@ LDProgression::EMatchStage LDProgression::StageForPublic(ELDMatchPhase Phase, co
     }
 }
 
+LDProgression::EMatchStage LDProgression::StageForBrawl(uint8 BoardStage)
+{
+    return BoardStage == 1 ? EMatchStage::BrawlPick : EMatchStage::BrawlFight;
+}
+
 ELDGrowthReason LDProgression::LearnGate(const FBuildContext& Context)
 {
     if (!LDGrowthWire::IsBuildLifePhase(Context.LifePhase))
@@ -499,6 +520,7 @@ ELDGrowthReason LDProgression::LearnGate(const FBuildContext& Context)
         return ELDGrowthReason::LifePhaseChanged;
     }
     if (Context.Stage == EMatchStage::Closed) { return ELDGrowthReason::PhaseClosed; }
+    if (Context.Stage == EMatchStage::BrawlFight) { return ELDGrowthReason::BrawlFight; }
     // Only the three timed fields restrict a living contender's planning commands.
     return Context.Stage == EMatchStage::Live && Context.LifePhase == ELDLifePhase::Alive ? ELDGrowthReason::FieldBuild
         : ELDGrowthReason::None;
@@ -536,6 +558,8 @@ ELDGrowthReason LDProgression::CommandGate(ELDBuildCommandKind Kind, const FBuil
     {
         return ELDGrowthReason::PhaseClosed;
     }
+    // The pick window is the only time a brawl's build changes: every ball is fought with what was picked before it.
+    if (Context.Stage == EMatchStage::BrawlFight) { return ELDGrowthReason::BrawlFight; }
     const bool bRest = IsRestWindow(Context);
     const bool bDead = Context.LifePhase == ELDLifePhase::Dead;
     switch (Kind)
@@ -960,6 +984,32 @@ uint32 LDProgression::BuildVocab(const FLDDemoContentDefinitions& Content, const
     return Vocab;
 }
 
+namespace
+{
+// The place of Target under FLDBrawlBuild::SlotCaps: its crafted slot, the body, or none (the dash counts only in the workshop).
+int32 ProgressionHostSlot(const FLDDemoContentDefinitions& Content, const FLDCardTarget& Target)
+{
+    if (Target.Kind == ELDCardTargetKind::Body) { return FLDBrawlBuild::BodySlot; }
+    const FLDDemoAbilityDefinition* Host = Target.Kind == ELDCardTargetKind::Skill ? ProgressionFindAbility(Content, Target.Active) : nullptr;
+    const int32 Slot = Host ? LDProgression::CraftedSlot(*Host) : INDEX_NONE;
+    return Slot >= 0 && Slot < FLDBrawlBuild::BodySlot ? Slot : INDEX_NONE;
+}
+
+// The cards the place of Target holds, and the amplifiers among them.
+void ProgressionHostLoad(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, const FLDCardTarget& Target, int32& OutCards,
+    int32& OutAmps)
+{
+    OutCards = OutAmps = 0;
+    for (const FLDCardInstance& Card : Build.Cards)
+    {
+        // A combo_cast body card names a skill, but it sits on the body.
+        if (Card.Target.Kind != Target.Kind || (Target.Kind == ELDCardTargetKind::Skill && Card.Target.Active != Target.Active)) { continue; }
+        ++OutCards;
+        OutAmps += Content.Build.AmpCards.Contains(Card.Id) ? 1 : 0;
+    }
+}
+}
+
 LDProgression::FInstallCheck LDProgression::CheckInstall(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build,
     FName Id, const FLDCardTarget& Target, uint16 Serial)
 {
@@ -1009,6 +1059,24 @@ LDProgression::FInstallCheck LDProgression::CheckInstall(const FLDDemoContentDef
             || !LDSkillCraft::Composes(Host->Target.Mode, Host->Values, Cards))
         {
             return Refuse(EInstallFit::Target, ELDGrowthReason::DataInvalid);
+        }
+    }
+    if (const int32 Slot = Content.Build.HasInstallLimits() ? ProgressionHostSlot(Content, Target) : INDEX_NONE; Slot != INDEX_NONE)
+    {
+        int32 Cards = 0, Amps = 0;
+        ProgressionHostLoad(Content, Trial, Target, Cards, Amps);
+        if (const int32 Cap = Content.Build.SlotCaps[Slot]; Cap > 0 && Cards >= Cap)
+        {
+            Out.Held = Cards;
+            Out.Limit = Cap;
+            return Refuse(EInstallFit::SlotFull, ELDGrowthReason::SlotFull);
+        }
+        if (const int32 Most = Content.Build.AmpsPerSkill;
+            Most > 0 && Target.Kind == ELDCardTargetKind::Skill && Amps >= Most && Content.Build.AmpCards.Contains(Id))
+        {
+            Out.Held = Amps;
+            Out.Limit = Most;
+            return Refuse(EInstallFit::AmpFull, ELDGrowthReason::AmpFull);
         }
     }
     if (InstalledCards(Content, Trial) >= CardCapacity(Content.Parameters, Trial.Level))
@@ -1081,6 +1149,7 @@ bool LDProgression::DefaultCardTarget(const FLDDemoContentDefinitions& Content, 
         // with the build cards already on it once; on a tie the skill holding fewer build cards (an open W or E is not left
         // empty while Q fills up), then Q/W/E order.
         int32 Best = -1, BestLoad = MAX_int32;
+        bool bBestRoom = false;
         for (const FLDLearnedActive& Active : Build.Actives)
         {
             const FLDDemoAbilityDefinition* Ability = ProgressionFindAbility(Content, Active.Id);
@@ -1104,10 +1173,19 @@ bool LDProgression::DefaultCardTarget(const FLDDemoContentDefinitions& Content, 
             if (LDSkillCraft::SitsOnBody(*Definition))
             {
                 const EInstallFit Fit = CheckInstall(Content, Build, Id, Candidate).Fit;
-                if (Fit != EInstallFit::Fits && Fit != EInstallFit::Full) { continue; }
+                if (Fit != EInstallFit::Fits && !IsRoomShort(Fit)) { continue; }
+            }
+            // Under a ruleset's limits a skill with room beats a full one, however well the full one suits.
+            const EInstallFit Room = Content.Build.HasInstallLimits() ? CheckInstall(Content, Build, Id, Candidate).Fit : EInstallFit::Fits;
+            const bool bRoom = Room != EInstallFit::SlotFull && Room != EInstallFit::AmpFull;
+            if (Best >= 0 && bRoom != bBestRoom)
+            {
+                if (!bRoom) { continue; }
+                Best = -1;
             }
             if (Shared > Best || (Shared == Best && Load < BestLoad))
             {
+                bBestRoom = bRoom;
                 Best = Shared;
                 BestLoad = Load;
                 Out.Active = Active.Id;
@@ -1161,7 +1239,7 @@ bool LDProgression::HasValidSkillHost(const FLDDemoContentDefinitions& Content, 
         Target.Element = Element;
         // The install rule (CheckInstall) without the capacity, which a replace frees.
         const EInstallFit Fit = CheckInstall(Content, Build, Id, Target).Fit;
-        if (Fit == EInstallFit::Fits || Fit == EInstallFit::Full)
+        if (Fit == EInstallFit::Fits || IsRoomShort(Fit))
         {
             return true;
         }
@@ -1175,7 +1253,7 @@ bool LDProgression::FitsBody(const FLDDemoContentDefinitions& Content, const FLD
     FLDCardTarget Target;
     Target.Kind = ELDCardTargetKind::Body;
     const EInstallFit Fit = CheckInstall(Content, Build, Id, Target).Fit;
-    return Fit == EInstallFit::Fits || Fit == EInstallFit::Full;
+    return Fit == EInstallFit::Fits || IsRoomShort(Fit);
 }
 
 bool LDProgression::IsMechanismBuild(const FLDDemoCardDefinition& Card)
@@ -1316,7 +1394,7 @@ ELDGrowthReason ProgressionOfferCandidates(const FLDDemoContentDefinitions& Cont
                 Target.Element = Card.ChooseElements.IsEmpty() ? ELDDemoElement::None : Card.ChooseElements[0];
                 // HasValidSkillHost's rule: a full workshop still takes it by a replace.
                 const LDProgression::EInstallFit Fit = LDProgression::CheckInstall(Content, Build, Id, Target).Fit;
-                if (Fit != LDProgression::EInstallFit::Fits && Fit != LDProgression::EInstallFit::Full) { continue; }
+                if (Fit != LDProgression::EInstallFit::Fits && !LDProgression::IsRoomShort(Fit)) { continue; }
                 bHosted = true;
                 Synergy = FMath::Max<int64>(Synergy,
                     FMath::CountBits((uint32(Card.RequiresMask) | Produces) & Host.Provided) + FMath::CountBits(Card.VocabMask & Host.Vocab));

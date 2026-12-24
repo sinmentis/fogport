@@ -106,6 +106,12 @@ bool ALDGameMode::AdmitRoomMember(ALDPlayerController* Controller, FString& Reas
             IsVFXTestMode() ? TEXT("测试关卡的三个真人位置已满。") : *RejectionText(ELDSessionReject::RoomFull));
         return false;
     }
+    if (!bFromRoomTravel && IsBrawlRoomSelected() && SeatedHumans() >= LDBrawlRoom::MaxHumans)
+    {
+        Reason = LDDemoEntry::MakeJoinRefusal(LDDemoEntry::JoinRefusal::RoomFull,
+            *FString::Printf(TEXT("淫人王一局 %d 人，真人已满。"), LDBrawlRoom::MaxHumans));
+        return false;
+    }
     if (!bFromRoomTravel && !LobbyHost.IsValid() && !Controller->IsLocalController())
     {
         Reason = LDDemoEntry::MakeJoinRefusal(LDDemoEntry::JoinRefusal::RoomNotReady, TEXT("房主还没进入房间，请稍后再加入。"));
@@ -162,7 +168,8 @@ bool ALDGameMode::CanAdmitBench(const TCHAR*& OutCode, FString& OutReason) const
     OutReason.Reset();
     if (IsDirectFieldMode() || IsPracticeRoomSelected() || bRoomTravelPending)
     {
-        OutReason = TEXT("大家正在测试场里，请等房主回到房间后再加入。");
+        OutReason = IsBrawlMode() || IsBrawlRoomSelected() ? TEXT("大家正在打淫人王，请等这一局打完回到房间后再加入。")
+            : TEXT("大家正在测试场里，请等房主回到房间后再加入。");
         return false;
     }
     const bool bAroundMatch = MatchPhase == ELDMatchPhase::Starting || MatchPhase == ELDMatchPhase::Rest
@@ -559,8 +566,8 @@ bool ALDGameMode::BeginRoomTravel(ELDRuleset Target, FString& Detail)
     UWorld* World = GetWorld();
     // Entering the brawl arena from the room, or going back to the room (Classic) with the ruleset the room played kept.
     const FString Destination = Target == ELDRuleset::Brawl
-        ? FString::Printf(TEXT("%s?LDBrawlHumans=%d"), LDDemoEntry::BrawlMap, Contenders.Num())
-        : FString::Printf(TEXT("%s?LDRoomRuleset=%u"), LDDemoEntry::WorldMap, uint32(GetRuleset()));
+        ? FString::Printf(TEXT("%s?LDBrawlHumans=%d?LDRoomAI=%d"), LDDemoEntry::BrawlMap, Contenders.Num(), LobbyAISlots.Num())
+        : FString::Printf(TEXT("%s?LDRoomRuleset=%u?LDRoomAI=%d"), LDDemoEntry::WorldMap, uint32(GetRuleset()), int32(RoomOpponents));
     bUseSeamlessTravel = true;
     bRoomTravelPending = true;
     if (!World->ServerTravel(Destination, true))
@@ -637,6 +644,8 @@ FLDLobbyView ALDGameMode::ReadLobby() const
     if (MatchPhase == ELDMatchPhase::Faulted) { View.StartBlocker = RejectionText(ELDSessionReject::AuthorityFault); }
     else if (MatchPhase != ELDMatchPhase::Lobby) { View.StartBlocker = RejectionText(ELDSessionReject::WrongPhase); }
     else if (!AllReady) { View.StartBlocker = RejectionText(ELDSessionReject::NotAllReady); }
+    else if (IsBrawlRoomSelected() && SeatedHumans() > LDBrawlRoom::MaxHumans)
+    { View.StartBlocker = FString::Printf(TEXT("淫人王一局 %d 人，真人超过了。"), LDBrawlRoom::MaxHumans); }
     View.CanStart = View.StartBlocker.IsEmpty() && LobbyHost.IsValid();
     if (MatchPhase == ELDMatchPhase::Results)
     {
@@ -923,6 +932,11 @@ FLDSessionReceipt ALDGameMode::ProcessSessionCommand(ALDPlayerController* Contro
             }
             if (!AllReady) { Receipt.Reason = ELDSessionReject::NotAllReady; }
             else if (!CheckDemoStartInputs(Receipt.Detail)) { Receipt.Reason = ELDSessionReject::MissingDemoDefinition; }
+            else if (IsBrawlRoomSelected() && SeatedHumans() > LDBrawlRoom::MaxHumans)
+            {
+                Receipt.Reason = ELDSessionReject::RoomFull;
+                Receipt.Detail = FString::Printf(TEXT("淫人王一局 %d 人，真人超过了。"), LDBrawlRoom::MaxHumans);
+            }
             else if (IsBrawlRoomSelected())
             {
                 // The brawl seats LDBrawlRoom::Seats: the arena fills the seats the humans leave with roster opponents.

@@ -310,6 +310,7 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         bRecordedDamage ? 0 : Hit.ADRatioBp,bRecordedDamage ? 0 : Hit.APRatioBp,bRecordedDamage ? 0 : Hit.MaxHPRatioBp);
     Evaluation.HitClass=Hit.HitClass;
     Evaluation.bCritical=!bRecordedDamage && bCritical;
+    Evaluation.CritShareBp=Hit.CritShareBp;
     Evaluation.SourceADP2=Hit.SourceADP2;
     Evaluation.SourceAPP2=Hit.SourceAPP2;
     if (Hit.MaxHPRatioBp!=0) { Evaluation.SourceMaxHPP2=Hit.SourceMaxHPP2; }
@@ -372,6 +373,17 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         if(!Content->FindMonsterByName(Body->MonsterId,Monster,Error)){return false;}
         Evaluation.DeliveryScaleBp=Evaluation.DeliveryScaleBp*(10000-Monster->Skill.PassiveBp)/10000;
     }
+    // 淫人王 build rules: a press's further strikes on a body it already struck (another fanned flight, a flight's way back, a
+    // barrage shot, a repeat) deal BUILD.FollowupShare. Pulses, riders, settles and other derived hits have their own numbers:
+    // they stay whole and open nothing.
+    const bool bPressStrike=!bRecordedDamage && Hit.CastLedger && Hit.CastLedger->Press.IsValid() && !Hit.bPeriodic
+        && Hit.SourceEntity!=Body->Victim.EntityId && (bNativeDirect || Hit.bBarrageShot)
+        && (Hit.BaseP2>0 || Hit.ADRatioBp>0 || Hit.APRatioBp>0 || Hit.MaxHPRatioBp>0);
+    if (const int64 ShareBp=Content->Get().Build.FollowupShareBp; bPressStrike && ShareBp<10000
+        && Hit.CastLedger->Press->Struck.Contains(Hit.Target))
+    {
+        Evaluation.DeliveryScaleBp=Evaluation.DeliveryScaleBp*ShareBp/10000;
+    }
     Evaluation.PackageScaleBp=bRecordedDamage ? 10000 : Hit.PackageScaleBp;
     const FLDDamageEvaluationResult Evaluated=LDTactical::EvaluateDamage(Evaluation,*Content);
     if (!Evaluated.IsSuccess())
@@ -384,6 +396,7 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         return false;
     }
     FLDDamageEvaluation Damage=Evaluated.Value.GetValue();
+    if (bPressStrike) { Hit.CastLedger->Press->Struck.AddUnique(Hit.Target); }
     // Y03: during the holder's stand every hostile hit deals at most one point.
     if (Hit.SourceEntity!=Body->Victim.EntityId && Body->LastStandUntilMs>NowMs && Damage.DamageP2>100)
     {
@@ -503,6 +516,11 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
     // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff).
     if (Damage.DamageP2>0 && Hit.CastLedger && Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId)
     { Hit.CastLedger->bDuelStruck=true; }
+    if (Body->Victim.Kind==ELDVictimKind::Contender && Hit.CreditOwner.IsValid() && Hit.CreditOwner!=Body->Victim.EntityId)
+    {
+        if (ALDGameMode* Rules=Core())
+        { Rules->NoteModeDamage(Hit.CreditOwner,Body->Victim.EntityId,Damage.HPLostP2+Damage.ShieldAbsorbedP2,Body->Resources.MaxHpP2); }
+    }
     // #198 build safe window: hostile positive damage marks its victim and the contender credited with it (burn ticks
     // and zone pulses included); a self-inflicted hit marks nobody.
     if (Damage.DamageP2>0 && Hit.SourceEntity!=Body->Victim.EntityId)
