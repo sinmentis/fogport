@@ -12,11 +12,11 @@ const FLDBrawlRosterEntry RosterEntries[] = {
     {TEXT("风筝"), TEXT("元素"), TEXT("element"), TEXT("放风筝的"), TEXT("breakout_reactor"),
         TEXT("early_dash"), 0, 330, 80, 0, 550, 5000, 2000},
     {TEXT("老包"), TEXT("摆件阵地"), TEXT("zone"), TEXT("守家的"), TEXT("breakout_foreman"),
-        TEXT("stays_home"), 0, 290, 80, 0, 450, 5000, 1000},
+        TEXT("stays_home"), 0, 330, 80, 0, 450, 5000, 1000},
     {TEXT("铁门"), TEXT("架招反打"), TEXT("counter"), TEXT("等你出手的"), TEXT("breakout_counter"),
         TEXT("fixed_parry"), 0, 350, 80, 0, 220, 9000, 0},
     {TEXT("快手"), TEXT("快手"), TEXT("tempo"), TEXT("连发的"), TEXT("breakout_brain_engine"),
-        TEXT("dry_spell"), 3000, 420, 80, 0, 250, 7000, 3500},
+        TEXT("dry_spell"), 3000, 340, 80, 0, 250, 7000, 3500},
 };
 
 TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>>& Assigned()
