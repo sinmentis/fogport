@@ -14937,6 +14937,7 @@
       "ms": 30000,
       "unit": "ms"
     },
+    "BRAWL.PlacementWins": 1,
     "BRAWL.RailDropSec": {
       "ms": 18000,
       "unit": "ms"

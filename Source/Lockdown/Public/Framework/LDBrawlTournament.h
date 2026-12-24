@@ -5,8 +5,8 @@
 
 // 淫人王 plan v2: the brawl's six-round table, pure and deterministic (no world, no clock). Rounds 0..4 are the round robin
 // (every seed meets every other once, three duels a round); round 5 pairs the standings 1v2 (the championship), 3v4, 5v6.
-// A duel is won by the first to DuelWins knockouts (FinalWins in the championship, the standings leader entering with
-// FinalLeaderHead). Standings: wins, then the head-to-head among the tied, then net knockouts, then the remaining life summed
+// A duel is won by the first to DuelWins knockouts (PlacementWins in 3v4 and 5v6, FinalWins in the championship, the
+// standings leader entering with FinalLeaderHead). Standings: wins, then the head-to-head among the tied, then net knockouts, then the remaining life summed
 // over every ball played, then seed order.
 struct LOCKDOWN_API FLDBrawlDuel
 {
