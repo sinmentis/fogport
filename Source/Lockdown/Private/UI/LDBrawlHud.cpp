@@ -370,7 +370,7 @@ namespace
         // The ball countdown is its own big figure (3, 2, 1) before 开打.
         if (M.bBallClock && !M.bBallLive && M.LiveInSec > 0.f && M.LiveInSec <= 3.f && !M.bDuelDone && M.Stage == LDBrawlHud::EStage::Fight)
         {
-            const int32 N = LDBrawlHud::CeilSeconds(M.LiveInSec);
+            const int32 N = FMath::Max(1, LDBrawlHud::CeilSeconds(M.LiveInSec));
             const float Within = float(N) - M.LiveInSec; // 0 at the tick, toward 1
             const float Fig = FMath::RoundToFloat(FMath::Lerp(150.f, 120.f, LDTween::Ease(LDTween::ECurve::EaseOut, Within * 3.f)) / 4.f) * 4.f;
             Text(P.WithOpacity(1.f - Within * .6f), L, FString::FromInt(N), FigureFont(Fig), FVector2D(Cx, Cy), LDBroadcast::White, FVector2D(.5, .5));
@@ -494,7 +494,7 @@ namespace
         if (M.Others.IsEmpty()) { return; }
         const int32 L = P.Layer + 20;
         // Under the duel bar: the bottom of the screen belongs to the classic HUD's own lines.
-        const float Cx = float(Size.X) * .5f, Y = 136.f;
+        const float Cx = float(Size.X) * .5f, Y = 156.f;
         TArray<FString> Parts;
         for (const LDBrawlHud::FDuel& Duel : M.Others)
         {
@@ -834,7 +834,7 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
                 // The knock's own sting covers the reset's first second: no tick on top of it.
                 const auto Fresh = [this, Now](EMoment Moment) { const double A = Age(Moment, Now); return A >= 0. && A < .6; };
                 const bool bQuiet = Fresh(EMoment::ScoreFor) || Fresh(EMoment::ScoreAgainst);
-                if (Tick <= 3 && Tick != LastTick) { LastTick = Tick; if (!bQuiet) { OutCues.Add(ELDAudioCue::CountdownTick); } }
+                if (Tick >= 1 && Tick <= 3 && Tick != LastTick) { LastTick = Tick; if (!bQuiet) { OutCues.Add(ELDAudioCue::CountdownTick); } }
             }
         }
         else if (Stage == EStage::Pick) { Start(EMoment::BallLive, Now, OutCues); }

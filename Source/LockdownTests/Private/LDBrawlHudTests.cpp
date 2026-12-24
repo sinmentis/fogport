@@ -92,6 +92,9 @@ bool FLDBrawlHudMomentsTest::RunTest(const FString&)
     TestTrue(TEXT("Three seconds out ticks"), Cues == TArray<ELDAudioCue>({ELDAudioCue::CountdownTick}));
     Observe(Fight, 3600, 3.6);
     TestTrue(TEXT("The same second ticks once"), Cues.IsEmpty());
+    Observe(Fight, 5000, 5.);
+    Observe(Fight, 5999, 5.999);
+    TestTrue(TEXT("The last millisecond before the bell is not a fourth tick"), Cues.IsEmpty());
     Fight.RingViews[0].Ball = 3;
     Fight.RingViews[0].BallStartMs = 6000;
     Observe(Fight, 6000, 6.);

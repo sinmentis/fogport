@@ -3701,8 +3701,9 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     }
     HudSetText(MatchTimerText,LDHUD::MatchTimer(Public,bClock,NowMs));
     HudSetShown(MatchTimerText,!MatchTimerText->GetText().IsEmpty(),ESlateVisibility::HitTestInvisible);
-    // The death panel stands aside for the winner moment like the three notice layers.
-    const bool bDeathPanel=Death.bVisible&&!WinnerMomentActive();
+    // The death panel stands aside for the winner moment like the three notice layers. 淫人王 has no timed return: a knocked
+    // body comes back with the next ball or round, which its own callout and countdown say (LDBrawlHud), so the panel stays out.
+    const bool bDeathPanel=Death.bVisible&&!WinnerMomentActive()&&LDRuleset::OfWorld(GetWorld())!=ELDRuleset::Brawl;
     HudPresent(DeathBanner,bDeathPanel,ESlateVisibility::SelfHitTestInvisible,LDMotion::EFrom::Below,44.f,.28);
     {
         // The wait's last three seconds beat.

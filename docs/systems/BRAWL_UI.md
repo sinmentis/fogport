@@ -26,8 +26,9 @@ All painted by `LDBrawlHud::Paint` on one full-screen `ULDPaintLayer` in `ULDUIR
 | Others | under the duel bar once mine is decided | "等另外两场" with their live scores |
 | Crown | full screen at the end | dimmed field, neon 淫人王, the champion's plate in bulb light, places row |
 
-In a brawl world the classic score bug (top left), the minimap and the classic held scoreboard stand aside (`LDHUD.cpp`),
-because the duel bar and the brawl table replace them. The 战况 link reads 战绩.
+In a brawl world the classic score bug (top left), the minimap, the classic held scoreboard and the death panel (its
+"N 秒后回场" has no meaning where a body returns with the next ball or round) stand aside (`LDHUD.cpp`), because the duel bar,
+the callouts and the brawl table replace them. The 战况 link reads 战绩.
 
 Lobby: when the host turns 淫人王 on, a neon 淫人王 sign lights on the room's right wall with
 "五场循环赛 · 第一对第二打冠军战 · 约 10 分钟", and the rule line under the room count swaps from the classic badge line to
@@ -70,7 +71,7 @@ a real match by the `-LDAudioEventLog` lines, which show each cue firing at its 
 
 Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
-- `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself, so the real arena can be captured with nobody at the keyboard.
+- `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
   with the reveal, a 2:1 duel, the table, the championship intro and duel, and the crown, looping; F is pressed every 15 s,
   caught and whiffed in turn. Only the client's read of
@@ -95,3 +96,13 @@ owned by the combat thread; nothing extra is painted for them on the HUD.
 ## Tests
 
 `LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudParry`, `.Music`.
+
+## Real-match check (2026-12-24)
+
+A real client (claude/brawl 3e1ffebb6) ran from the lobby with `-LDBrawlUIProbe`: the sign and rule line in the room, then four
+rounds in the arena with real knock-outs (the seat was idle, so it lost every duel): reveal, pick countdown with the foe's
+build, 3-2-1 and the bell, 被击倒, 这一场输了, 等另外两场 with live scores, the strip, the short settle. The fifth round never
+ended: two idle seats tie every ball at the cap and the board has no tie limit (reported to the main thread), so the
+championship and the crown were only seen through `-LDBrawlUIPreview`. The F slot was only seen in the preview: in the real run
+the DUEL.* switches were off, so the owner view had no parry.
+
