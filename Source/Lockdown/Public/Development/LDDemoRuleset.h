@@ -17,6 +17,8 @@ struct LOCKDOWN_API FLDBrawlRules
     int64 PickMs = 30000;
     int64 EntryMs = 3000;
     int64 BallResetMs = 4000;
+    // The first part of the reset: the scored ball's bodies stay where they are before both stand up again.
+    int64 BallFinishMs = 1500;
     // A ball ends by a knockout or a ring-out; the cap is only a technical stop (it logs an error).
     int64 BallCapMs = 60000;
     // A ball's edge: the rails drop RailDropMs after it goes live, then the ring shrinks evenly to ShrunkRadiusCm in ShrinkMs.

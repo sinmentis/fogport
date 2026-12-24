@@ -239,6 +239,7 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
                                 && Mode->ClaimFieldPacing(Permit,Error)
                                 && Mode->RetryFieldRewards(Permit,Error)))
                     && Mode->Growth->ProcessTransactions(Permit,Error)
+                    && Mode->AdvanceModeTransactions(Permit,Error)
                     && Mode->LockTimelineBuild(Permit,Error);
             },Error);
         if (!bWorldRan

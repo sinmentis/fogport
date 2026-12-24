@@ -306,7 +306,8 @@ bool GrowthTestRunWire(FAutomationTestBase& Test)
     const TPair<ELDGrowthReason, uint16> NewReasons[] = {{ELDGrowthReason::NotEnoughPoints, 56},
         {ELDGrowthReason::PhaseClosed, 58}, {ELDGrowthReason::NotOwned, 60},
         {ELDGrowthReason::AlreadyInstalled, 61}, {ELDGrowthReason::NotInstalled, 62},
-        {ELDGrowthReason::InvalidTarget, 64}, {ELDGrowthReason::WorkshopFull, 151}, {ELDGrowthReason::NoCardOffer, 190},
+        {ELDGrowthReason::InvalidTarget, 64}, {ELDGrowthReason::WorkshopFull, 151}, {ELDGrowthReason::SlotFull, 152}, {ELDGrowthReason::AmpFull, 153},
+        {ELDGrowthReason::NoCardOffer, 190},
         {ELDGrowthReason::NoReroll, 191}, {ELDGrowthReason::NotInOffer, 192}, {ELDGrowthReason::SlotLocked, 210},
         {ELDGrowthReason::SkillWindingUp, 211}, {ELDGrowthReason::CommandRetired, 212}};
     for (const TPair<ELDGrowthReason, uint16>& Row : NewReasons)
@@ -980,6 +981,11 @@ bool GrowthTestRunBuildRules(FAutomationTestBase& Test)
     const LDProgression::FBuildContext Closed = GrowthTestContext(EStage::Closed, ELDLifePhase::Alive);
     const LDProgression::FBuildContext Unspawned = GrowthTestContext(EStage::Live, ELDLifePhase::Unspawned);
     const LDProgression::FBuildContext Left = GrowthTestContext(EStage::Live, ELDLifePhase::Left);
+    // 淫人王: the pick window opens the whole build but the shop and the respec; every other stage of the brawl closes it.
+    const LDProgression::FBuildContext Pick = GrowthTestContext(LDProgression::StageForBrawl(1), ELDLifePhase::Alive);
+    const LDProgression::FBuildContext PickDead = GrowthTestContext(LDProgression::StageForBrawl(1), ELDLifePhase::Dead);
+    const LDProgression::FBuildContext Fight = GrowthTestContext(LDProgression::StageForBrawl(2), ELDLifePhase::Alive);
+    const LDProgression::FBuildContext Settle = GrowthTestContext(LDProgression::StageForBrawl(3), ELDLifePhase::Dead);
     struct FGateRow
     {
         const TCHAR* What;
@@ -988,6 +994,10 @@ bool GrowthTestRunBuildRules(FAutomationTestBase& Test)
         ELDGrowthReason Points;
     };
     const FGateRow Matrix[] = {
+        {TEXT("brawl pick window"), &Pick, ELDGrowthReason::None, ELDGrowthReason::None},
+        {TEXT("brawl pick window, dead"), &PickDead, ELDGrowthReason::None, ELDGrowthReason::None},
+        {TEXT("brawl fight"), &Fight, ELDGrowthReason::BrawlFight, ELDGrowthReason::BrawlFight},
+        {TEXT("brawl settle"), &Settle, ELDGrowthReason::BrawlFight, ELDGrowthReason::BrawlFight},
         {TEXT("rest build window, alive"), &RestAlive, ELDGrowthReason::None, ELDGrowthReason::None},
         {TEXT("rest return step, alive"), &RestLocked, ELDGrowthReason::None, ELDGrowthReason::None},
         {TEXT("rest return step, dead"), &RestLockedDead, ELDGrowthReason::None, ELDGrowthReason::None},
@@ -1021,6 +1031,10 @@ bool GrowthTestRunBuildRules(FAutomationTestBase& Test)
             LDProgression::CommandGate(Kind, RestLocked), ELDGrowthReason::BuildLocked);
         bGood &= GrowthTestReason(Test, FString::Printf(TEXT("Rest kind %d in the build window"), int32(Kind)),
             LDProgression::CommandGate(Kind, RestAlive), ELDGrowthReason::None);
+        bGood &= GrowthTestReason(Test, FString::Printf(TEXT("Rest kind %d in a brawl's pick window"), int32(Kind)),
+            LDProgression::CommandGate(Kind, Pick), ELDGrowthReason::NotRestWindow);
+        bGood &= GrowthTestReason(Test, FString::Printf(TEXT("Rest kind %d in a brawl's fight"), int32(Kind)),
+            LDProgression::CommandGate(Kind, Fight), ELDGrowthReason::BrawlFight);
     }
     // The fixed actives' commands are refused as retired wherever the build is open.
     for (const EKind Kind : {EKind::ActiveChoice, EKind::LearnBlueprint, EKind::ReplaceActive, EKind::ForgetActive, EKind::SkipActiveOffer,

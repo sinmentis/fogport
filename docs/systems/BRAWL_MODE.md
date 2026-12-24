@@ -15,7 +15,7 @@
 - 规则集 `ELDRuleset`（Classic / Practice / Brawl）跟着世界走：`L_Demo` 是 Classic，`/Game/测试关卡` 是 Practice，擂台是 Brawl。
 - 淫人王的数值是一层覆盖：`SourceData/Demo/Rulesets/brawl.json` 的 `parameters` 只能改旧表里已有的参数（同单位、值必须不同），`rules` 是淫人王自己的规则。`Scripts/DemoRulesets.py` 把它编成 `Content/Lockdown/Data/Demo/ruleset_brawl.json` 和原生哈希 `LDDemoRulesetContract.h`。旧的 `demo_content.json`、它的哈希和清单一个字节不变。
 - 数字锁：`Scripts/ClassicRulesetLock.json` 记着旧模式 parameters / formulas / policies / character / abilities / stats / cards / recipes / progression 的摘要，离线契约每次都核对。旧数值确需修改时用 `python -B Scripts/DemoRulesets.py --rebaseline-classic "原因"` 明确重定。
-- 代码上，旧模式走的分支不变：原来 `IsVFXTestMode()` 的通用判断换成 `IsDirectFieldMode()`（Classic 为假、Practice 为真，和原来完全一样），淫人王另走 `ALDBrawlGameMode` 的钩子（`AdvanceModeWorld`、`CloseModeIfDue`、`NoteModeDeath`、`ModeSpawnPoint`、`ModeIsolationGroup`）。
+- 代码上，旧模式走的分支不变：原来 `IsVFXTestMode()` 的通用判断换成 `IsDirectFieldMode()`（Classic 为假、Practice 为真，和原来完全一样），淫人王另走 `ALDBrawlGameMode` 的钩子（`AdvanceModeWorld`、`AdvanceModeTransactions`、`ModeActionsOpen`、`NoteModeDamage`、`CloseModeIfDue`、`FillModeResult`、`NoteModeDeath`、`ModeSpawnPoint`、`ModeIsolationGroup`）。
 
 ## 3. 第 1 步做了什么
 
@@ -23,9 +23,9 @@
 | --- | --- |
 | 回合 | 6 回合：1–5 循环赛（圆桌法，6 人 5 回合人人相遇一次），第 6 回合名次战 1v2、3v4、5v6 |
 | 一回合 | 选牌窗 → 三场同时开打 → 结算 3 秒 |
-| 选牌窗 | 第 1 回合 45 秒、之后 30 秒；真人手上没有待选牌（且已过 3 秒）时提前结束。第 1 回合 4 次选牌（开局那一张算第一张），之后每回合 2 次；上一场输的人第一组四选一并多 1 次重抽；第 2 回合起每人每回合 1 次重抽 |
+| 选牌窗 | 第 1 回合 45 秒、之后 30 秒；在线真人手上都没有待选牌（且已过 3 秒）时提前结束。构筑（选牌、重抽、跳过、装卸、换招式、卖牌、加点）只在这个窗口里能改，开打到结算一律拒绝（`BrawlFight`）；商店和洗点整局不开。窗口结束时谁还有没选的牌，按对手的选牌打分替他选好并装上（`AutoPickBrawl`，日志 `LD_BRAWL_AUTO_PICK`），然后才开打。第 1 回合 4 次选牌（开局那一张算第一张），之后每回合 2 次；上一场输的人第一组四选一并多 1 次重抽；第 2 回合起每人每回合 1 次重抽 |
 | 一场 | 先拿 2 次击倒（名次战第一场先拿 3 次，榜首带 1 次）。击倒 = 血打空 |
-| 一球 | 击倒后双方回到两端，满血满劲、冷却清零，保护 4 秒后再开，两人换边；出界也算击倒，见「台边」 |
+| 一球 | 只有球开着（`EBall::Live`）时才能普攻、放技能、冲刺、架招和受伤，其他时候请求按“还没开始”拒绝且不花费任何东西（`ModeActionsOpen`）。分出结果后先收尾 1.5 秒（`BRAWL.BallFinishSec`，`EBall::Finish`，战绩板 `Ball`=5）：双方留在原地，倒地和胜者动作能看完，飞行物、地面、牵连、标记全部清掉；然后双方回到两端，满血满劲、冷却清零。从击倒到下一球共 4 秒（`BRAWL.BallResetSec`，含收尾）；两人换边；出界也算击倒，见「台边」 |
 | 战绩 | 胜场 → 并列者之间的相互胜负 → 净击倒 → 每球结束时剩余生命之和 → 座位序 |
 | 成长 | 全员固定 8 级，Q/W/E 开局全开，8 级的点数按属性顺序平均分；击倒不给经验 |
 | 对手 | 名册第一版 6 人（`LDBrawlRoster`）：名字、打法族、固定的流派目标（`LDBreakoutPresets`），选牌按流派加分。现有战斗逻辑不改 |
@@ -84,8 +84,12 @@
 ## 5. 自己做的小决定（可改）
 
 - 35 秒比血和平局重开已经不会发生：球只以击倒、出界或离场结束。赛事表里的平局规则（`FLDBrawlTournament::TieLimit`）还在，但没有入口会用到它。
-- 有人中途离开：他这一球判负，之后每球都判负。
+- 有人中途离开，或断线超过 `LIFE.DisconnectSettleSec`：他这一球判负，之后每球都判负；断线的人重连后从下一球接着打。选牌窗和结算不等断线的人。
+- 站位被挡住：每秒记一条 `LD_BRAWL_PLACE_BLOCKED`；1 秒后改用入场点旁边最近的空位；10 秒还站不上就带原因停下对局，不会无声卡住。
+- 名次表在进入结算的那一刻就计入本回合（`FLDBrawlTournament::TallyRound`），冠军战打完的结算直接按最终名次排。
 - 选牌窗里身体就站在新擂台的入场点上（受保护）；开打时再整体重站一次，让刚装上的牌和冷却生效。
+- 离线模型定的构筑规则（一发封顶 1.5 倍、一次一张放大牌、Q/W/E/本体各 3 张、牌价减半等）写在 `brawl.json` 的 `build` 段，由服务器执行；每一项在哪生效见 [BRAWL_MODEL.md](BRAWL_MODEL.md) §7。装满时拒绝原因是 `SlotFull` / `AmpFull`，界面写“这个位置装满了 3/3”或“这个技能已经有一张放大牌”；选到放不下的牌先进背包，拖到一张已装的牌上换下它。
+- 从擂台回房间时，房间原来的电脑对手数一起带回来（`?LDRoomAI=`）。
 - 名册名字是占位，台词、性情和毛病是后面的内容工作。
 - 战绩板和对手标签走单独的复制 Actor，不改大厅和对局视图的结构。
 - 擂台里不刷营地和练功木桩；对手只打本轮对决的对手（读公开战绩板），沿用现有战斗逻辑。

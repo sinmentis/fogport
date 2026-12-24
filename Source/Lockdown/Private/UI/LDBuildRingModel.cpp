@@ -270,7 +270,7 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
                 Target.Kind=ELDCardTargetKind::Skill;Target.Active=Host.Active;
                 Target.Element=Choices.IsEmpty()||Choices.Contains(Each.Element)?Each.Element:Choices[0];
                 const LDProgression::EInstallFit Fit=LDProgression::CheckInstall(*Content,Build,Id,Target).Fit;
-                if(Fit!=LDProgression::EInstallFit::Fits&&Fit!=LDProgression::EInstallFit::Full){continue;}
+                if(Fit!=LDProgression::EInstallFit::Fits&&!LDProgression::IsRoomShort(Fit)){continue;}
                 Each.Host=Index;Out.Add(MoveTemp(Each));
             }
         }
@@ -423,11 +423,12 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
             {Option.TargetHost=Pinned;Option.bSuggestedFits=true;Option.bPinned=true;}
             // A full build installs nothing new: a click keeps the card in the bag (ULDChoicesPanel::PickCard), so the option
             // says so instead of naming a place.
-            Option.bToBag=View.Installed>=View.Capacity;
+            const bool bPlacesFull=View.Installed<View.Capacity&&LDHUD::PlacesFull(Id,*Progression,Content);
+            Option.bToBag=View.Installed>=View.Capacity||bPlacesFull;
             if(Face.Form!=ELDCardForm::Build)
             {
                 Option.bFits=Option.bSuggestedFits&&!Option.bToBag;
-                if(Option.bToBag){Option.Miss=LDTerms::WorkshopFullHint(View.Capacity);}
+                if(Option.bToBag){Option.Miss=bPlacesFull?FString(LDTerms::SlotFullReason):LDTerms::WorkshopFullHint(View.Capacity);}
                 Option.Radar=Option.bToBag?Refuse(Option.Miss):BodyRadar(Id,Face.Foot);
                 continue;
             }

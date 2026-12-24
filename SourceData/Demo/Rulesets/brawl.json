@@ -9,6 +9,26 @@
     "UNIT.MoveSpeedCmPerSec": {
       "unit": "cm/s",
       "value": 300
+    },
+    "COMBAT.ElementSkillRatio": {
+      "unit": "ratio",
+      "value": 0.25
+    },
+    "CARDS.DuplicateCopyShare": {
+      "unit": "ratio",
+      "value": 1
+    },
+    "MOMENTUM.CombatPerSec": {
+      "unit": "momentum/s",
+      "value": 7
+    },
+    "MOMENTUM.BasicPerRefInterval": {
+      "unit": "momentum",
+      "value": 10.5
+    },
+    "MOMENTUM.SkillHit": {
+      "unit": "momentum",
+      "value": 7
     }
   },
   "rules": {
@@ -35,6 +55,10 @@
     "BRAWL.BallResetSec": {
       "unit": "s",
       "value": 4
+    },
+    "BRAWL.BallFinishSec": {
+      "unit": "s",
+      "value": 1.5
     },
     "BRAWL.BallCapSec": {
       "unit": "s",
@@ -136,7 +160,7 @@
     },
     "DUEL.LockDamage": {
       "unit": "ratio",
-      "value": 0.8
+      "value": 1
     },
     "DUEL.BasicReach": {
       "unit": "switch",
@@ -341,6 +365,43 @@
       "card_pin_amp"
     ],
     "banned_cards": [],
-    "skills": {}
+    "skills": {
+      "craft_q_directional": {
+        "damage": 0.7
+      },
+      "craft_q_targeted": {
+        "damage": 0.95
+      },
+      "craft_w_directional": {
+        "damage": 0.75
+      },
+      "craft_w_targeted": {
+        "damage": 0.9
+      },
+      "craft_e_directional": {
+        "damage": 0.95
+      },
+      "craft_e_targeted": {
+        "damage": 0.75
+      },
+      "craft_q_ground": {
+        "cadence": 0.77
+      },
+      "craft_q_self": {
+        "cadence": 0.74
+      },
+      "craft_w_ground": {
+        "cadence": 0.8
+      },
+      "craft_w_self": {
+        "cadence": 0.77
+      },
+      "craft_e_ground": {
+        "cadence": 0.71
+      },
+      "craft_e_self": {
+        "cadence": 0.91
+      }
+    }
   }
 }

@@ -2215,6 +2215,13 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
         auto Low = Frame;
         Low.DuelThreats.Reset();
         Low.Self.HpP2 = Low.Self.MaxHpP2 / 5;
+        // Outside a live ball (pick window, countdown, after a knockout) nothing is sent: no attack, no parry, no walk to a camp.
+        auto Waiting = Frame;
+        Waiting.Self.Duel.bLive = false;
+        FLDOpponentPolicyState Waits;
+        const auto Idle = LDOpponentPolicy::Decide(Waiting, C, Waits);
+        bGood &= Test.TestTrue(TEXT("Between balls a duelist stands still"), !Idle.bDuelParry && Idle.Mode == EMode::Engage
+            && (Idle.Body.Kind == EBody::None || Idle.Body.Kind == EBody::Stop));
         FLDOpponentPolicyState Stays;
         bGood &= Test.TestTrue(TEXT("A low body in a duel fights on"), LDOpponentPolicy::Decide(Low, C, Stays).Mode == EMode::Engage);
         // An open rival is gone in on after half a reaction by a body that takes the moment, and left alone by one that never does.

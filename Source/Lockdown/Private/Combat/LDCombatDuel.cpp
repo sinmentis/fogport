@@ -139,6 +139,7 @@ bool ALDCombatDirector::StartDuelParry(const FLDCombatCaller& Caller, FString& R
     ALDCharacter* Actor=nullptr;
     FLDBodyCombatState* Body=FindEntityBody(Caller.EntityId,&Actor);
     if (!Body || !Actor || Body->bPendingDeath || Body->Victim.Kind!=ELDVictimKind::Contender) { Reason=TEXT("现在不能架招"); return false; }
+    if (!Mode->ModeActionsOpen(Caller.EntityId)) { Reason=TEXT("还没开始"); return false; }
     const int64 Now=Mode->GetAuthorityNowMs();
     if (Now<Body->DuelParryReadyAtMs) { Reason=TEXT("架招还没好"); return false; }
     if (IsActionBlocked(*Body,ELDCombatControlAction::Skill)) { Reason=TEXT("被控制时不能架招"); return false; }

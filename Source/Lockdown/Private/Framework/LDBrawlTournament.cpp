@@ -13,6 +13,7 @@ const TCHAR* LDBrawlBall::EndName(EEnd End)
     case EEnd::TieSeed: return TEXT("tie_seed");
     case EEnd::RingOut: return TEXT("ring_out");
     case EEnd::BothDown: return TEXT("both_down");
+    case EEnd::TieLead: return TEXT("tie_lead");
     default: return TEXT("none");
     }
 }
@@ -38,6 +39,7 @@ bool FLDBrawlTournament::Begin(const FLDBrawlRules& InRules, FString& Error)
     Rules = InRules;
     CurrentRound = 0;
     bPaired = false;
+    bTallied = false;
     RoundDuels.Reset();
     PlacementDuels.Reset();
     HeadToHead.Reset();
@@ -96,7 +98,7 @@ bool FLDBrawlTournament::PairRound(FString& Error)
             {
                 // The championship: first to FinalWins, the standings leader one knockout up.
                 Duel.Target = Rules.FinalWins;
-                Duel.KOs[0] = Rules.FinalLeaderHead;
+                Duel.KOs[0] = Duel.HeadStart = Rules.FinalLeaderHead;
             }
             else { Duel.Target = Rules.DuelWins; }
         }
@@ -113,7 +115,8 @@ int32 FLDBrawlTournament::DuelOf(int32 Seed) const
     return INDEX_NONE;
 }
 
-bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer)
+bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer,
+    const int64* DealtBp)
 {
     if (OutScorer) { *OutScorer = INDEX_NONE; }
     if (!bPaired || !RoundDuels.IsValidIndex(Ring) || RoundDuels[Ring].IsDone() || (Scorer != INDEX_NONE && Scorer != 0 && Scorer != 1))
@@ -126,11 +129,13 @@ bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[
     for (int32 Side = 0; Side < 2; ++Side)
     {
         Table[Duel.Side[Side]].LifeBp += FMath::Clamp(LifeBp[Side], 0, 10000);
-        Duel.DamageBp[Side] += 10000 - FMath::Clamp(LifeBp[1 - Side], 0, 10000);
+        Duel.DamageBp[Side] += DealtBp ? FMath::Max<int64>(DealtBp[Side], 0) : 10000 - FMath::Clamp(LifeBp[1 - Side], 0, 10000);
     }
     if (Scorer == INDEX_NONE && ++Duel.Ties >= TieLimit)
     {
-        if (Duel.DamageBp[0] != Duel.DamageBp[1]) { Scorer = Duel.DamageBp[0] > Duel.DamageBp[1] ? 0 : 1; }
+        const int32 Won = Duel.KOs[0] - Duel.HeadStart;
+        if (Won != Duel.KOs[1]) { Scorer = Won > Duel.KOs[1] ? 0 : 1; }
+        else if (Duel.DamageBp[0] != Duel.DamageBp[1]) { Scorer = Duel.DamageBp[0] > Duel.DamageBp[1] ? 0 : 1; }
         else
         {
             Duel.Winner = IsPlacementRound() ? 0 : FLDBrawlDuel::Draw;
@@ -155,13 +160,14 @@ bool FLDBrawlTournament::IsRoundDone() const
     return bPaired && !RoundDuels.IsEmpty() && !RoundDuels.ContainsByPredicate([](const FLDBrawlDuel& Duel) { return !Duel.IsDone(); });
 }
 
-bool FLDBrawlTournament::CloseRound(FString& Error)
+bool FLDBrawlTournament::TallyRound(FString& Error)
 {
     if (!IsRoundDone())
     {
         Error = TEXT("A round closes only when every duel is decided.");
         return false;
     }
+    if (bTallied) { Error.Reset(); return true; }
     LastLost.Reset();
     for (const FLDBrawlDuel& Duel : RoundDuels)
     {
@@ -170,6 +176,8 @@ bool FLDBrawlTournament::CloseRound(FString& Error)
             // A drawn round-robin duel is played by both and won by neither.
             ++Table[Duel.Side[0]].Played;
             ++Table[Duel.Side[1]].Played;
+            ++Table[Duel.Side[0]].Draws;
+            ++Table[Duel.Side[1]].Draws;
             continue;
         }
         const int32 Winner = Duel.Side[Duel.Winner];
@@ -185,8 +193,17 @@ bool FLDBrawlTournament::CloseRound(FString& Error)
         }
     }
     if (IsPlacementRound()) { PlacementDuels = RoundDuels; }
+    bTallied = true;
+    Error.Reset();
+    return true;
+}
+
+bool FLDBrawlTournament::CloseRound(FString& Error)
+{
+    if (!TallyRound(Error)) { return false; }
     ++CurrentRound;
     bPaired = false;
+    bTallied = false;
     RoundDuels.Reset();
     Error.Reset();
     return true;
@@ -222,7 +239,7 @@ TArray<int32> FLDBrawlTournament::Ranking() const
 TArray<int32> FLDBrawlTournament::FinalPlaces() const
 {
     TArray<int32> Out;
-    if (!IsOver() || PlacementDuels.Num() != Rules.Seats / 2) { return Out; }
+    if (PlacementDuels.IsEmpty() || PlacementDuels.Num() != Rules.Seats / 2) { return Out; }
     for (const FLDBrawlDuel& Duel : PlacementDuels)
     {
         Out.Add(Duel.Side[Duel.Winner]);

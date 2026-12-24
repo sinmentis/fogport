@@ -40,7 +40,8 @@ USTRUCT()
 struct FLDBrawlBoardRing
 {
     GENERATED_BODY()
-    // 0 Idle, 1 Placing, 2 Reset, 3 Live, 4 Done.
+    // 0 Idle, 1 Placing, 2 Reset, 3 Live, 4 Done, 5 Finish (scored, both bodies still where the ball ended; LiveAtMs is then the
+    // next ball's start, 0 when the duel is decided).
     UPROPERTY() uint8 Ball = 0;
     // Server ms the ball goes live (Reset), and the ms it went live (Live).
     UPROPERTY() int64 LiveAtMs = 0;
@@ -48,7 +49,8 @@ struct FLDBrawlBoardRing
     UPROPERTY() uint8 Balls = 0;
     // How the last ball ended: 0 none, 1 ko, 2 cap, 3 cap_tie (replayed), 4 left, 5 tie_damage (a second tie, given to the
     // side with more duel damage), 6 tie_draw (the duel drawn), 7 tie_seed (the championship to the higher standing), 8 ring_out,
-    // 9 both_down (both fell in the same step: a tie ball) (LDBrawlBall::EEnd); and the side that scored it (255: none).
+    // 9 both_down (both fell in the same step: a tie ball), 10 tie_lead (a second tie, given to the side with more
+    // knockouts) (LDBrawlBall::EEnd); and the side that scored it (255: none).
     UPROPERTY() uint8 LastEnd = 0;
     UPROPERTY() uint8 LastScorerSide = 255;
     // Server ms this live ball's rails drop (0 outside a live ball); the ring then shrinks over ShrinkMs to ShrunkRadiusCm.

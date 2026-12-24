@@ -2,10 +2,14 @@
 #include "AI/LDOpponentPolicy.h"
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDCombatDuel.h"
+#include "Combat/LDCombatSourceRules.h"
+#include "Combat/LDTacticalRules.h"
 #include "Development/LDDemoRuleset.h"
 #include "Development/LDBreakoutPresets.h"
+#include "Development/LDProgressionRules.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Misc/FileHelper.h"
+#include "LDTestApprovedFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -29,7 +33,9 @@ bool FLDBrawlDuelSwitchesTest::RunTest(const FString&)
     // The plan's numbers (BRAWL_MODEL.md §7 agrees).
     TestEqual(TEXT("Flight speed"), C.ProjectileSpeedCmPerSec, 1400.);
     TestEqual(TEXT("Ground delay"), C.GroundDelayMs, int64(500));
-    TestTrue(TEXT("Lock-on"), C.LockWindupMs == 400 && C.LockSlackCm == 60. && C.LockDamageBp == 8000);
+    TestTrue(TEXT("Lock-on"), C.LockWindupMs == 400 && C.LockSlackCm == 60.);
+    // A lock-on's price is its craft rows' damage scale (build.skills, BRAWL_MODEL.md §3); a second cut would charge it twice.
+    TestEqual(TEXT("A lock-on takes no second damage cut"), C.LockDamageBp, int64(10000));
     TestEqual(TEXT("Basic slack"), C.BasicSlackCm, 30.);
     TestEqual(TEXT("Dash guard"), C.DashGuardMs, int64(100));
     TestTrue(TEXT("Parry"), C.ParryWindowMs == 400 && C.ParryCooldownMs == 12000 && C.ParryWhiffMs == 850 && C.ParrySlowBp == 3000
@@ -67,6 +73,94 @@ bool FLDBrawlBuildRulesTest::RunTest(const FString&)
     TestTrue(TEXT("Three cards a slot"), B.SlotCaps[0] == 3 && B.SlotCaps[1] == 3 && B.SlotCaps[2] == 3 && B.SlotCaps[FLDBrawlBuild::BodySlot] == 3);
     TestTrue(TEXT("The amplifier lists"), B.IsAmp(TEXT("build_all_in")) && B.AmpCards.Contains(TEXT("card_encore"))
         && B.BodyAmps.Contains(TEXT("build_tally")) && !B.IsAmp(TEXT("build_wall")));
+    return true;
+}
+
+// The build rules acting: the growth cap, whose amplifier a press uses, the sweet spot's crit share and the install limits, each
+// beside the classic result of the same input.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlBuildRuntimeTest, "Lockdown.Rules.Brawl.BuildRuntime",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlBuildRuntimeTest::RunTest(const FString&)
+{
+    TSharedPtr<const FLDDemoContentSnapshot> Catalog;
+    if (!LDTestApprovedFixture::Read(*this, Catalog)) { return false; }
+    // Growth: two steps of +0.9 and +0.9.
+    LDCombatSourceRules::FLDReleaseGrowth Growth;
+    Growth.AllInBp = Growth.ChargeBp = 19000;
+    TestEqual(TEXT("Classic, the steps add to x2.8"), LDCombatSourceRules::ReleasePackageBp(10000, Growth), int64(28000));
+    Growth.CapBp = 15000;
+    bool bCut = false;
+    TestEqual(TEXT("The brawl holds them at x1.5"), LDCombatSourceRules::ReleasePackageBp(10000, Growth, &bCut), int64(15000));
+    TestTrue(TEXT("and says a bound cut them"), bCut);
+    LDCombatSourceRules::FLDReleaseGrowthInput In;
+    In.CapBp = 15000;
+    TestEqual(TEXT("The input's cap reaches the growth"), LDCombatSourceRules::ReleaseGrowth(FLDDemoAbilityValues(), In).CapBp, int64(15000));
+
+    // The skill's own amplifier.
+    FLDBrawlBuild Rules;
+    Rules.AmpCards = {TEXT("build_all_in"), TEXT("card_encore")};
+    Rules.BodyAmps = {TEXT("build_tally")};
+    FLDAttributeProjection Projection;
+    const auto Hold = [&Projection](FName Card, ELDCardTargetKind Kind, FName Active)
+    {
+        FLDInstalledCardTerm& Term = Projection.InstalledCards.AddDefaulted_GetRef();
+        Term.CardId = Card;
+        Term.TargetKind = Kind;
+        Term.Active = Active;
+    };
+    Hold(TEXT("build_tally"), ELDCardTargetKind::Body, NAME_None);
+    Hold(TEXT("build_wall"), ELDCardTargetKind::Skill, TEXT("craft_q_directional"));
+    Hold(TEXT("card_encore"), ELDCardTargetKind::Skill, TEXT("craft_w_directional"));
+    TestFalse(TEXT("A plain card is no amplifier"), LDCombatSourceRules::HoldsAmp(Rules, Projection, TEXT("craft_q_directional")));
+    TestTrue(TEXT("W holds its own"), LDCombatSourceRules::HoldsAmp(Rules, Projection, TEXT("craft_w_directional")));
+    TestFalse(TEXT("The innate dash holds none"), LDCombatSourceRules::HoldsAmp(Rules, Projection, NAME_None));
+
+    // The crit share.
+    FLDDamageEvaluationInput Hit;
+    Hit.Definition.Emplace(int64(10000), int64(0), int64(0), int64(0));
+    Hit.HitClass = ELDCombatHitClass::Ability;
+    Hit.bCritical = true;
+    Hit.TargetResistanceP2 = int64(0);
+    Hit.TargetHPP2 = int64(1000000);
+    Hit.TargetShieldP2 = int64(0);
+    Hit.bTargetProtected = false;
+    const int64 CritBp = Catalog->Get().Parameters.CritMultiplierBp;
+    const auto Deals = [&Hit, &Catalog]() -> int64
+    {
+        const FLDDamageEvaluationResult Result = LDTactical::EvaluateDamage(Hit, *Catalog);
+        return Result.IsSuccess() ? Result.Value.GetValue().DamageP2 : -1;
+    };
+    TestEqual(TEXT("A whole crit"), Deals(), CritBp);
+    Hit.CritShareBp = 5000;
+    TestEqual(TEXT("Half its bonus"), Deals(), 10000 + (CritBp - 10000) / 2);
+    Hit.CritShareBp = 10001;
+    TestEqual(TEXT("A share past the whole is refused"), Deals(), int64(-1));
+
+    // The install limits.
+    FLDDemoContentDefinitions Content = Catalog->Get();
+    FLDGrowthBuild Build = LDProgression::StartBuild(Content);
+    Build.Level = 8;
+    LDProgression::NormalizeBuild(Build);
+    FLDCardTarget OnBody;
+    OnBody.Kind = ELDCardTargetKind::Body;
+    for (uint16 Index = 0; Index < 4; ++Index)
+    {
+        uint16 Serial = 0;
+        TestTrue(TEXT("A card joins the library"), LDProgression::ReceiveCard(Content, Build, TEXT("card_hang_on"), uint16(Index + 2), Serial)
+            == ELDGrowthReason::None);
+        if (Index < 3) { Build.FindCard(Serial)->Target = OnBody; }
+    }
+    using LDProgression::EInstallFit;
+    TestTrue(TEXT("Classic, the fourth body card fits"), LDProgression::CheckInstall(Content, Build, TEXT("card_hang_on"), OnBody).Fit == EInstallFit::Fits);
+    Content.Build.SlotCaps[FLDBrawlBuild::BodySlot] = 3;
+    LDProgression::FInstallCheck Check = LDProgression::CheckInstall(Content, Build, TEXT("card_hang_on"), OnBody);
+    TestTrue(TEXT("At the cap it is refused with the count"), Check.Fit == EInstallFit::SlotFull && Check.Reason == ELDGrowthReason::SlotFull
+        && Check.Held == 3 && Check.Limit == 3 && LDProgression::IsRoomShort(Check.Fit));
+    TestTrue(TEXT("Moving one of the three counts it once"),
+        LDProgression::CheckInstall(Content, Build, TEXT("card_hang_on"), OnBody, Build.Cards[0].Serial).Fit == EInstallFit::Fits);
+    TestTrue(TEXT("A build at its cap is valid"), LDProgression::ValidateBuild(Content, Build) == ELDGrowthReason::None);
+    Build.Cards[3].Target = OnBody;
+    TestTrue(TEXT("One past it is not"), LDProgression::ValidateBuild(Content, Build) == ELDGrowthReason::DataInvalid);
     return true;
 }
 

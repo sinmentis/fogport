@@ -211,10 +211,13 @@ const TCHAR* LDGrowthWire::ReasonName(ELDGrowthReason Reason)
     case ELDGrowthReason::NotInstalled: return TEXT("NotInstalled");
     case ELDGrowthReason::InvalidTarget: return TEXT("InvalidTarget");
     case ELDGrowthReason::WorkshopFull: return TEXT("WorkshopFull");
+    case ELDGrowthReason::SlotFull: return TEXT("SlotFull");
+    case ELDGrowthReason::AmpFull: return TEXT("AmpFull");
     case ELDGrowthReason::BuildLocked: return TEXT("BuildLocked");
     case ELDGrowthReason::NothingToRespec: return TEXT("NothingToRespec");
     case ELDGrowthReason::NotRestWindow: return TEXT("NotRestWindow");
     case ELDGrowthReason::FieldBuild: return TEXT("FieldBuild");
+    case ELDGrowthReason::BrawlFight: return TEXT("BrawlFight");
     case ELDGrowthReason::DataNotReady: return TEXT("DataNotReady");
     case ELDGrowthReason::StaleContext: return TEXT("StaleContext");
     case ELDGrowthReason::NumericUnderflow: return TEXT("NumericUnderflow");

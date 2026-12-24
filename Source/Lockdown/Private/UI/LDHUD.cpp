@@ -1,5 +1,6 @@
 #include "UI/LDHUD.h"
 #include "Framework/LDRuleset.h"
+#include "Framework/LDBrawlBoard.h"
 #include "UI/LDAimDecals.h"
 #include "Misc/App.h"
 #include "UI/LDRecapChain.h"
@@ -2927,6 +2928,10 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
     bBuildPageOpenable=Playing||BuildStage==LDProgression::EMatchStage::VFXTestField;
     // 淫人王 paints its own top bar (LDBrawlHud): the classic score bug and the minimap stand aside there.
     const bool bBrawlWorld=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
+    if(const ALDBrawlBoard* Board=bBrawlWorld&&BuildStage!=LDProgression::EMatchStage::Closed?ALDBrawlBoard::Find(GetWorld()):nullptr)
+    {
+        BuildStage=LDProgression::StageForBrawl(Board->GetView().Stage);
+    }
     const bool bWorkshopOpen=bShow&&ChoicesPanel&&ChoicesPanel->IsTrayOpen();
     const bool bFightLinks=bShow&&!bWorkshopOpen&&!bDeathWait&&!bRestPhase;
     HudSetShown(MatchLinks,bFightLinks,ESlateVisibility::SelfHitTestInvisible);

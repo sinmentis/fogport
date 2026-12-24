@@ -768,7 +768,10 @@ void ALDOpponentController::Tick(float DeltaSeconds)
             UE_LOG(LogLDAI, Log, TEXT("LD_AI_FEINT t=%lld contender=%s refused=%s"), NowMs, *Binding.GetContender().ToString(), *Why);
         }
     }
-    if (Decision.DuelAnswer != 0 || Decision.bDuelParry)
+    const bool bSameWalk = Decision.DuelAnswer == 1 && !Decision.bDuelParry && LastDuelAnswer == 1 && LastDuelThreat == uint8(Decision.DuelThreat);
+    LastDuelAnswer = uint8(Decision.DuelAnswer);
+    LastDuelThreat = uint8(Decision.DuelThreat);
+    if ((Decision.DuelAnswer != 0 && !bSameWalk) || Decision.bDuelParry)
     {
         FString Refused = TEXT("-");
         if (Decision.bDuelParry && Reads.bCombat && Mode->Combat)
@@ -872,6 +875,11 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
     // #198: the public timeline; camp growth and the build stage read it like a human client does.
     Frame.Public.Timeline = Public.Timeline;
     Frame.Public.FieldNowMs = LDMatchTimeline::FieldNowFromView(Public.Timeline, NowMs);
+    if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld()))
+    {
+        Frame.Public.BrawlStage = Board->GetView().Stage;
+        Frame.Public.BrawlRound = Board->GetView().Round;
+    }
     // App Spec §5: before its tier opens an Upper camp stands as a Low camp and an Elite or Ancient camp as a Mid camp
     // (LDCamp::StandAs); the public field progress tells
     // which, as it tells a human reading the map.
@@ -1025,6 +1033,7 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
         const FLDBrawlCombat& Rules = Content->Get().Combat;
         FLDOpponentDuel& Duel = Me.Duel;
         Duel.bOn = true;
+        Duel.bLive = Mode.ModeActionsOpen(Me.ContenderId);
         Duel.Family = static_cast<ELDOpponentDuelFamily>(FMath::Clamp<int32>(int32(Entry - LDBrawlRoster::Entries().GetData()), 0,
             int32(ELDOpponentDuelFamily::Tempo)));
         Duel.Flaw = LDOpponentPolicy::DuelFlawOf(Entry->Flaw);

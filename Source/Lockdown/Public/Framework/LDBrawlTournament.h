@@ -18,10 +18,12 @@ struct LOCKDOWN_API FLDBrawlDuel
     // INDEX_NONE until decided; then 0 or 1, or Draw (a round-robin duel whose second tie ball found equal damage).
     static constexpr int32 Draw = 2;
     int32 Winner = INDEX_NONE;
-    // Balls that reached the cap with equal life, and the damage each side dealt over the duel: the sum, over every ball, of
-    // the life ratio the other side lost (basis points; a knockout counts its whole bar).
+    // Tie balls so far, and the damage each side really dealt over the duel (basis points of the other side's life bar, what its
+    // shield took included; a fall off the ring deals nothing).
     int32 Ties = 0;
     int64 DamageBp[2] = {0, 0};
+    // Knockouts side 0 entered with (the championship's FinalLeaderHead): no lead of its own at a tie.
+    int32 HeadStart = 0;
     bool IsDone() const { return Winner != INDEX_NONE; }
     bool IsDraw() const { return Winner == Draw; }
     int32 SideOf(int32 Seed) const { return Side[0] == Seed ? 0 : Side[1] == Seed ? 1 : INDEX_NONE; }
@@ -33,7 +35,7 @@ enum class ELDBrawlFall : uint8 { None, Blood, RingOut, Left };
 namespace LDBrawlBall
 {
     // How a ball ended, as the board carries it (FLDBrawlBoardRing::LastEnd); the values are replicated and logged.
-    enum class EEnd : uint8 { None, Ko, Cap, CapTie, Left, TieDamage, TieDraw, TieSeed, RingOut, BothDown };
+    enum class EEnd : uint8 { None, Ko, Cap, CapTie, Left, TieDamage, TieDraw, TieSeed, RingOut, BothDown, TieLead };
     LOCKDOWN_API const TCHAR* EndName(EEnd End);
     // The ball's end from the sides that went down in it (at least one did): one side down scores for the other, both down
     // is a tie ball (OutScorer INDEX_NONE).
@@ -44,6 +46,7 @@ struct LOCKDOWN_API FLDBrawlStanding
 {
     int32 Seed = INDEX_NONE;
     int32 Wins = 0;
+    int32 Draws = 0;
     int32 Played = 0;
     int32 KOsFor = 0;
     int32 KOsAgainst = 0;
@@ -74,18 +77,23 @@ public:
 
     // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out or led on life at the cap, or INDEX_NONE for a tie at
     // the cap. LifeBp[i] is side i's remaining life ratio at the end. The first tie of a duel is replayed; from its second
-    // tie (TieLimit) a tie goes to the side that dealt more damage over the duel; equal damage draws a round-robin duel and
-    // gives a placement duel to side 0 (the higher standing). OutScorer is the side the ball went to (INDEX_NONE: none).
-    // Returns whether the duel is now decided.
+    // tie (TieLimit) a tie goes to the side with more knockouts in the duel (the head start left out), then to the side that
+    // dealt more damage over it; both equal draws a round-robin duel and gives a placement duel to side 0 (the higher
+    // standing). OutScorer is the side the ball went to (INDEX_NONE: none). DealtBp[i] is the damage side i dealt in the ball
+    // (FLDBrawlDuel::DamageBp); null reads it as the life the other side lost. Returns whether the duel is now decided.
     static constexpr int32 TieLimit = 2;
-    bool ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer = nullptr);
+    bool ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer = nullptr,
+        const int64* DealtBp = nullptr);
     bool IsRoundDone() const;
-    // Closes a fully decided round into the standings and the head-to-head, and advances the round.
+    // Counts a fully decided round into the standings and the head-to-head, once. The round and its duels stay readable (the
+    // settle shows this round's results) until CloseRound.
+    bool TallyRound(FString& Error);
+    // Tallies the round when it is not yet, and advances to the next.
     bool CloseRound(FString& Error);
 
     // Ranking now (seed indices, best first).
     TArray<int32> Ranking() const;
-    // Final places after the placement round: duel k's winner is place 2k, its loser 2k + 1. Empty before.
+    // Final places once the placement round is tallied: duel k's winner is place 2k, its loser 2k + 1. Empty before.
     TArray<int32> FinalPlaces() const;
     const FLDBrawlStanding& StandingOf(int32 Seed) const { return Table[Seed]; }
     // Seed A beat seed B in their round-robin duel.
@@ -99,6 +107,7 @@ private:
     FLDBrawlRules Rules;
     int32 CurrentRound = 0;
     bool bPaired = false;
+    bool bTallied = false;
     TArray<FLDBrawlDuel> RoundDuels;
     TArray<FLDBrawlStanding> Table;
     TSet<TPair<int32, int32>> HeadToHead;

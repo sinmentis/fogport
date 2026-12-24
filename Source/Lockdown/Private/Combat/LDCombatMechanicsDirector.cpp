@@ -51,6 +51,9 @@ bool ALDCombatDirector::HealBody(FLDBodyCombatState& Body, int64 AmountP2, const
     if (OutApplied) { *OutApplied=0; }
     if (OutError) { OutError->Reset(); }
     if (Body.bPendingDeath || Body.Resources.HpP2<=0 || AmountP2<=0) { return false; }
+    // 淫人王 build rules: every heal takes BUILD.SustainScale (x1 in the classic match); the natural regeneration is not one.
+    if (const FLDDemoContentSnapshot* Rules=Catalog()) { AmountP2=LDCombatSourceRules::GrowByBp(AmountP2,Rules->Get().Build.SustainBp); }
+    TGuardValue<bool> Sustained(bSustainApplied,true);
     // Spec §8.1: a live rot cuts every new heal once, before it lands; a live received share (上头) then grows it.
     if (const ILDLifeAuthority* Mode=Authority())
     {
@@ -85,6 +88,9 @@ bool ALDCombatDirector::GrantShieldTo(FLDBodyCombatState& Body, int64 AmountP2, 
     const FGuid& SourceEntity, int64 NowMs, FString& Error, const FLDCombatSourceRef& GrantSource, int64 TotalCapP2)
 {
     if (Body.bPendingDeath) { return true; }
+    // 淫人王 build rules: every shield takes BUILD.SustainScale once (a heal's overflow already did in HealBody).
+    if (const FLDDemoContentSnapshot* Rules=Catalog(); Rules && !bSustainApplied)
+    { AmountP2=LDCombatSourceRules::GrowByBp(AmountP2,Rules->Get().Build.SustainBp); }
     // Spec §8.1, 馊掉 (Phase 2C): a live rot cuts the new shield by its shield cut before it joins the shield (a live received
     // share then grows it); the standing amount is untouched.
     AmountP2=Body.Branch.ReceivedP2(LDCombatElements::AfterRotShieldP2(AmountP2,Body.ElementMark,NowMs),NowMs);

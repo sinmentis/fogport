@@ -997,6 +997,8 @@ FLDCombatEntryView ALDCombatDirector::EntryView(const FLDCombatEntityRecord& Rec
     if (View.Unavailable==ELDCombatReject::None && Body->Action.IsSet() && Body->Action->Kind==ELDCombatActionKind::Ability
         && !DashCancelsOwnWindup(*Body,Entry,NowMs))
     { View.Unavailable=ELDCombatReject::Busy; }
+    if (const ALDGameMode* Mode=Core(); Mode && Body->Victim.Kind==ELDVictimKind::Contender && !Mode->ModeActionsOpen(Body->Victim.EntityId))
+    { View.Unavailable=ELDCombatReject::NotStarted; }
     return View;
 }
 

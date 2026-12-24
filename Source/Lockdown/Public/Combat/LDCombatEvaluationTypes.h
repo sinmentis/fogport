@@ -41,6 +41,8 @@ struct FLDDamageEvaluationInput
     TOptional<FLDDamageDefinitionValues> Definition;
     ELDCombatHitClass HitClass = ELDCombatHitClass::None;
     TOptional<bool> bCritical;
+    // The share of STAT.CritMultiplier's bonus a critical hit adds (手感火热 under BUILD.HotHandCritShare); 0..10000.
+    int64 CritShareBp = 10000;
     // A source attribute may be absent only when its resolved coefficient is zero.
     TOptional<int64> SourceADP2;
     TOptional<int64> SourceAPP2;

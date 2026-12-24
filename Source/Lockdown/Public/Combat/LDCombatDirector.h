@@ -62,8 +62,18 @@ struct FLDCombatDashContact;
 // K06 repeat (it never repeats again).
 struct FLDCombatHit;
 struct FLDReleaseCardSnapshot;
+// 淫人王 build rules: one press of a skill, shared by its release, its fanned flights, its barrage's follow-up shots and its
+// repeats (each has a cast ledger of its own). Kept in every ruleset; only the brawl's FLDBrawlBuild reads it.
+struct FLDCombatPress
+{
+    // The bodies it already struck: a further hit deals BUILD.FollowupShare.
+    TArray<FLDCombatBodyRef> Struck;
+    // An amplifier already acted on it (BUILD.AmpsPerRelease).
+    bool bAmpUsed=false;
+};
 struct FLDCombatCastLedger
 {
+    TSharedPtr<FLDCombatPress> Press;
     TSharedPtr<const FLDReleaseCardSnapshot> ReleaseCards;
     TArray<FLDCombatBodyRef> MomentumStruck;
     // The bodies this release already hard-controlled: one release controls each body once (bounces, pierces, pulses and
@@ -471,6 +481,8 @@ struct FLDCombatAction
     int64 BarrageBreakBp=0;
     // Spec §6.5: the chain a free repeat (K06, A08) continues; unset for a player's own action (it opens one).
     FGuid ChainId;
+    // The press a repeat or a follow-up shot belongs to; unset for the pressed action (its release opens one).
+    TSharedPtr<FLDCombatPress> Press;
     // Auto-empower: the owner's own action of its host, started on a bar holding EMPOWER.Threshold (a repeat never is).
     bool bEmpowered=false;
     ELDEmpowerProcessor EmpowerProcessor=ELDEmpowerProcessor::None;
@@ -996,6 +1008,10 @@ struct FLDCombatHit
     // TargetHPCapP2 on a body that is not a contender.
     int64 TargetMaxHPRatioBp=0, TargetHPRatioBp=0, TargetHPCapP2=0;
     bool bCritical=false;
+    // The share of the crit bonus a critical hit adds (手感火热 under BUILD.HotHandCritShare).
+    int64 CritShareBp=10000;
+    // 连珠炮: a follow-up shot of a barrage (a derived hit that still counts as one of its press's strikes).
+    bool bBarrageShot=false;
     // 淫人王 step 2: a heavy move's hit (FLDCombatActiveTerms::bHeavyCommit), which staggers under DUEL.Stagger.
     bool bDuelHeavy=false;
     // stat_scale crit on the release: each native direct hit samples a crit at this chance (bp).
@@ -1940,6 +1956,11 @@ public:
     bool ReadyAllForPhase(const FGuid& Contender, const FLDGameplayWritePermit& Permit, FString& Error);
     // Retires a contender's living body for a phase boundary: its own unsettled effects end with it.
     void RetireBodyForPhase(const FLDCombatBodyRef& Body);
+    // 淫人王: a ball ended. Everything Entity still has in the world ends without a hit (CancelEntityEffects, its ties, queued
+    // repeats and duel watches), and its body, when one stands, drops its action and every status. RespawnsAndWorld.
+    bool EndEntityEffects(const FGuid& Entity, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Publishes Entity's owner view again (a mode opened or closed its actions, ALDGameMode::ModeActionsOpen).
+    void RefreshOwnerView(const FGuid& Entity) { MarkViewChanged(Entity); }
     // ---- #198 rest isolation (Combat/LDCombatRest.cpp) ----
     // Whether SourceEntity and Target are in different isolation groups (or either is suspended); vision uses this,
     // IsIsolated adds the rule that rest lives never affect one another.
@@ -2643,7 +2664,7 @@ private:
         TArray<FLDDamageFactor>& Out, TArray<FLDCombatSetupMark>& OutTaken, FString& Error);
     // K06: queue the repeats of a release that compiled AutoRecasts; RunAutoRecasts releases the due ones (Actions).
     bool ScheduleAutoRecasts(FLDBodyCombatState& Body, const FLDCombatSourceRef& Source, const FLDCombatActiveTerms& Terms,
-        const FLDCombatAction& Action, int64 NowMs, FString& Error);
+        const FLDCombatAction& Action, const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error);
     bool RunAutoRecasts(int64 NowMs, FString& Error);
     // A committed card-relevant hit on Target from Source (LDCombatCards.cpp): skill-hit triggers (K01/K02/K04/K17, Y16, A03),
     // basic triggers (A01/A02), heals (Y17/Y10/K15), Y01's reflection, Y22's reset, Y25's aura and Y03's stand.
@@ -2700,8 +2721,8 @@ private:
     // ice_dash: what an innate dash started now from Body's own ice cuts from its cooldown (0 elsewhere).
     bool IceDashCutBp(const FLDBodyCombatState& Body, int64& OutBp, FString& Error) const;
     // 连珠炮: queues the follow-up shots of a release that compiled a barrage (ScheduleAutoRecasts) and opens its live aim.
-    bool ScheduleBarrage(FLDBodyCombatState& Body, const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action, int64 NowMs,
-        FString& Error);
+    bool ScheduleBarrage(FLDBodyCombatState& Body, const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action,
+        const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error);
     // 连珠炮 (Review1-A): a follow-up Shot of Body's barrage fired now aims where its caster last aimed for that barrage
     // (BarrageAim): a flight along the latest heading, a throw at the latest ground point (its carpet step kept along it).
     void AimBarrageShot(const FLDBodyCombatState& Body, const ALDCharacter& Actor, FLDCombatAction& Shot) const;
@@ -3020,6 +3041,8 @@ private:
     TMap<FGuid,FGuid> EffectChains;
     TMap<FGuid,FChainOwner> ChainOwners;
     FGuid CurrentChain;
+    // BUILD.SustainScale already cut the heal whose overflow becomes a shield (HealBody), so that shield takes no second cut.
+    bool bSustainApplied=false;
     // The chain the last successful ReleaseAbility belonged to, so a card step recorded after it (K06, A08) joins it.
     FGuid LastReleaseChain;
     // A contender's action (EffectId) opens a chain or continues Inherit while it is open; none for camp members and dummies.

@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | `DUEL.Projectile` | 方向弹飞行速度统一，牌的倍率保留 | 1400 cm/s |
 | `DUEL.GroundDelay` | 地面落点至少延迟 | 0.5 s |
-| `DUEL.Lock` | 锁定技能前摇至少 0.4 s（锁定大招 0.5 s），超出射程 60 cm 才落空，直接伤害 ×0.8 | |
+| `DUEL.Lock` | 锁定技能前摇至少 0.4 s（锁定大招 0.5 s），超出射程 60 cm 才落空，直接伤害 ×1（锁定的伤害代价在 `build.skills` 的行倍率里，见 BRAWL_MODEL.md §7） | |
 | `DUEL.BasicReach` | 普攻出手时目标超出射程 +30 cm 就挥空 | |
 | `DUEL.DashGuard` | 自带冲刺前 0.1 s 免伤 | |
 | `DUEL.Parry` | 人人都有的架招（F 键）：窗口 0.4 s 接一下，不吃伤害和控制，打人的减速 30% 0.6 s；冷却 12 s；开着时自己不能出手，正在抬手的招会取消（按假动作收费）；接住立刻能还手；什么都没接到则 0.85 s 不能出手、移速减半 | |
@@ -33,7 +33,7 @@
 - `LD_DUEL_PARRY outcome=open|caught|whiff`、`LD_DUEL_PARRY_REFUSED`、`LD_DUEL_GUARD`、`LD_DUEL_DASH`、`LD_DUEL_STAGGER`、`LD_DUEL_PUSH`。
 - `LD_DUEL_RECOVER t src active slot pass_ms laid until`：收招开始。`LD_DUEL_PUNISH t body by source basic left_ms`：E 放空或架空的收招里挨的第一下，罚中率从这里算。`LD_DUEL_FEINT t src slot via left_ms paid`：取消前摇（via 是 stop、dash、parry）。
 - 公开标记 `LDObservation::DuelOpen`（schema 53）：E 收招和架空收招期间，双方都看得见（红圈、前倾的姿势、头顶“空”）。
-- `LD_AI_DUEL t contender answer threat flaw parry_refused`：对手每次回答一招（1 走出、2 冲刺、3 架招、4 毛病里的提前冲刺、5 来不及）。
+- `LD_AI_DUEL t contender answer threat flaw parry_refused`：对手每次回答一招（1 走出、2 冲刺、3 架招、4 毛病里的提前冲刺、5 来不及）。同一招连续走开只记第一次。
 - 自己的 owner view（`FLDCombatOwnerView`，只在淫人王里有值，HUD 要显示）：`bDuelParry`（这个模式有架招）、`DuelParryReadyAtMs`（架招再次可用的权威时刻）、`DuelParryUntilMs`（窗口开着时到何时，关着为 0）、`DuelActLockUntilMs`（E 收招或架空后到何时不能出手，能走；命中会提前清零）。
 - 界面可用：架招开着时身体带公开的 `ReflectWindow` 标记；接住时放 `CardParry` 特效；服务器侧另有 `ALDCombatDirector::DuelParryReadyAt` / `DuelActLockUntil`（对手用）；架招键是 F（`LDCombatDuel::ParryKeyName`）。
 
