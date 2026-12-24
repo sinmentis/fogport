@@ -57,7 +57,7 @@ bool ReadRule(const TSharedPtr<FJsonObject>& Rules, const TCHAR* Key, const TCHA
 
 bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutContent, TSharedPtr<FJsonObject>& OutRules,
     TArray<FString>& OutOverridden, FString& OutClassicSha, FString& Error, TSharedPtr<FJsonObject>* OutCombat=nullptr,
-    TSharedPtr<FJsonObject>* OutBuild=nullptr)
+    TSharedPtr<FJsonObject>* OutBuild=nullptr, TArray<TSharedPtr<FJsonValue>>* OutFamilies=nullptr)
 {
     FCheck Check(Error);
     FValue Root;
@@ -98,6 +98,13 @@ bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutCo
         return false;
     }
     if (OutBuild) { *OutBuild = *Build; }
+    const TArray<TSharedPtr<FJsonValue>>* Families = nullptr;
+    if (!Check.Require((*Object)->TryGetArrayField(TEXT("families"), Families) && Families, TEXT("ruleset"),
+            TEXT("a ruleset carries its families")))
+    {
+        return false;
+    }
+    if (OutFamilies) { *OutFamilies = *Families; }
     OutOverridden.Reset();
     for (const TSharedPtr<FJsonValue>& Key : *Overridden) { OutOverridden.Add(Key->AsString()); }
     return true;
@@ -283,6 +290,36 @@ bool ProjectBrawlBuild(const TSharedPtr<FJsonObject>& Build, FLDBrawlBuild& Out,
     return true;
 }
 
+// The families (Scripts/DemoRulesets.py _project_families, which checks every id against the classic content).
+bool ProjectBrawlFamilies(const TArray<TSharedPtr<FJsonValue>>& Families, TArray<FLDBrawlFamily>& Out, FString& Error)
+{
+    FCheck Check(Error);
+    TArray<FLDBrawlFamily> Read;
+    for (const TSharedPtr<FJsonValue>& Value : Families)
+    {
+        const TSharedPtr<FJsonObject>* Row = nullptr;
+        FString Id, Name, Core;
+        TArray<FString> Skills, Cards;
+        if (!Check.Require(Value.IsValid() && Value->TryGetObject(Row) && Row && (*Row)->Values.Num() == 5
+                && (*Row)->TryGetStringField(TEXT("id"), Id) && !Id.IsEmpty() && (*Row)->TryGetStringField(TEXT("name"), Name)
+                && (*Row)->TryGetStringField(TEXT("core"), Core) && (*Row)->TryGetStringArrayField(TEXT("skills"), Skills)
+                && Skills.Num() == 3 && (*Row)->TryGetStringArrayField(TEXT("cards"), Cards) && Cards.Contains(Core),
+                TEXT("ruleset.families"), TEXT("a family carries id, name, core, three skills and its cards")))
+        {
+            return false;
+        }
+        FLDBrawlFamily& Family = Read.AddDefaulted_GetRef();
+        Family.Id = FName(*Id);
+        Family.Name = Name;
+        Family.Core = FName(*Core);
+        for (const FString& Skill : Skills) { Family.Skills.Add(FName(*Skill)); }
+        for (const FString& Card : Cards) { Family.Cards.Add(FName(*Card)); }
+    }
+    if (!Check.Require(Read.Num() >= 3, TEXT("ruleset.families"), TEXT("the first pick shows three families"))) { return false; }
+    Out = MoveTemp(Read);
+    return true;
+}
+
 bool ReadVerified(ELDRuleset Ruleset, TArray<uint8>& Out, FString& Error)
 {
     const FString Path = LDDemoRuleset::PayloadPath(Ruleset);
@@ -332,10 +369,18 @@ bool LDDemoRuleset::ParseBrawlBuild(const TArray<uint8>& Payload, FLDBrawlBuild&
     using namespace LDDemoRulesetDetail;
     FValue Content;
     TSharedPtr<FJsonObject> Rules, Combat, Build;
+    TArray<TSharedPtr<FJsonValue>> Families;
     TArray<FString> Overridden;
     FString ClassicSha;
-    return ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &Combat, &Build)
-        && ProjectBrawlBuild(Build, Out, Error);
+    FLDBrawlRules Parsed;
+    if (!ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &Combat, &Build, &Families)
+        || !ProjectBrawlRules(Rules, Parsed, Error) || !ProjectBrawlBuild(Build, Out, Error)
+        || !ProjectBrawlFamilies(Families, Out.Families, Error))
+    {
+        return false;
+    }
+    Out.FamilyBiasBp = Parsed.FamilyBiasBp;
+    return true;
 }
 
 bool LDDemoRuleset::ParseBrawlRules(const TArray<uint8>& Payload, FLDBrawlRules& Out, FString& Error)
@@ -377,6 +422,7 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     TArray<uint8> Payload;
     FValue Content;
     TSharedPtr<FJsonObject> Rules, CombatRules, BuildRules;
+    TArray<TSharedPtr<FJsonValue>> Families;
     TArray<FString> Overridden;
     FString ClassicSha;
     FLDBrawlRules Parsed;
@@ -384,12 +430,13 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     FLDBrawlBuild Build;
     FLDDemoContentDefinitions Definitions;
     if (!ReadVerified(Ruleset, Payload, Error)
-        || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &CombatRules, &BuildRules)
+        || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &CombatRules, &BuildRules, &Families)
         || !ProjectBrawlRules(Rules, Parsed, Error) || !ProjectBrawlCombat(CombatRules, Combat, Error)
-        || !ProjectBrawlBuild(BuildRules, Build, Error))
+        || !ProjectBrawlBuild(BuildRules, Build, Error) || !ProjectBrawlFamilies(Families, Build.Families, Error))
     {
         return false;
     }
+    Build.FamilyBiasBp = Parsed.FamilyBiasBp;
 #if LD_HAS_RULESET_CONTRACT
     if (ClassicSha != LD_DEMO_CONTENT_PAYLOAD_SHA256)
     {

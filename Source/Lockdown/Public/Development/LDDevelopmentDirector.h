@@ -142,8 +142,9 @@ public:
     bool AutoPickBrawl(TConstArrayView<FGuid> Seats, const FLDGameplayWritePermit& Permit, FString& Error);
     // 淫人王: installs every contender's start build (BRAWL.Level, the spread points) into Combat before the first pick, so a
     // seat that never picks a card fights with the same life and stats as one that does. A world permit; once per match.
-    // Skills[c] (Q/W/E delivery rows) replace c's default deliveries first; cards already on a slot move or go back.
-    bool InstallBrawlStartBuilds(const TMap<FGuid, TArray<FName>>& Skills, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Families[c] is a roster opponent's own family, taken first (LDProgression::StartBrawlFamily): what a player gets by the
+    // first pick, no more.
+    bool InstallBrawlStartBuilds(const TMap<FGuid, FName>& Families, const FLDGameplayWritePermit& Permit, FString& Error);
     // Transactions in rest RestIndex: every build holds at least RestIndex + 1 open skill slots (R0 Q, R1 W, R2 E), each
     // with its default delivery. A slot whose skill is winding up opens at the next boundary.
     bool OpenRestSlots(uint8 RestIndex, const FLDGameplayWritePermit& Permit, FString& Error);

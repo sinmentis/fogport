@@ -10,6 +10,8 @@ struct FLDBrawlRosterEntry
     const TCHAR* Name;
     // 打法族 shown on the board and in the pick window.
     const TCHAR* Family;
+    // The same family in brawl.json "families": the three skills and the core card it starts with.
+    const TCHAR* FamilyId;
     // The archetype (原型) of the plan's table.
     const TCHAR* Archetype;
     const TCHAR* BreakoutGoal;

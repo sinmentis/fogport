@@ -149,6 +149,8 @@ struct FLDProgressionState
     // CARDS.FreeRerolls at match start plus CARDS.RerollsPerRest at each mid-match rest, and the ones used.
     int32 CardRerollsGranted = 0;
     int32 CardRerollsUsed = 0;
+    // The 打法族 taken by the first pick of a brawl (FLDBrawlBuild::Families); None otherwise.
+    FName Family;
     // #198 G: every field reward received, oldest first.
     TArray<FLDFieldRewardView> FieldRewards;
     // Spec §3.13 the rest shop.
@@ -402,7 +404,20 @@ namespace LDProgression
     // a learned skill can carry (fewer when fewer can); ElementCard and RestMechanism one element or mechanism build card first,
     // then build cards; the ordinary draw when no build card can be carried; otherwise the ordinary draw at the source's size.
     LOCKDOWN_API ELDGrowthReason DrawCardOfferForSource(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build,
-        ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out);
+        ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out, FName Family = NAME_None);
+    // The first offer of a match: Opening, or BrawlFamily when the ruleset has families.
+    LOCKDOWN_API ELDCardOfferSource OpeningSource(const FLDDemoContentDefinitions& Content);
+    // Whether one more copy of Card completes a recipe (配方) of a learned skill that takes it, or of the body ("差这一张").
+    // A brawl offer weighs such a card double.
+    LOCKDOWN_API bool CompletesRecipe(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, FName Card);
+    // Takes a brawl family: its three deliveries, its core card (received as OfferOrdinal and installed on its default place)
+    // and the family itself on Progression. No gate: ApplyPickCard asks CommandGate first, the match start needs none.
+    LOCKDOWN_API ELDGrowthReason TakeBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+        const FLDBrawlFamily& Family, uint16 OfferOrdinal, FLDGrowthBuild& Out, FLDProgressionState& Progression, uint16& OutSerial,
+        bool& bOutInstalled);
+    // An opponent's family at the match start: TakeBrawlFamily, resolving its waiting BrawlFamily offer.
+    LOCKDOWN_API ELDGrowthReason StartBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+        const FLDProgressionState& Progression, FName Family, FLDGrowthBuild& Out, FLDProgressionState& OutProgression);
     // Private random material of one card offer ordinal and its Reroll-th reroll.
     LOCKDOWN_API uint64 CardOfferSeed(const FGuid& MatchSecret, const FGuid& Contender, uint16 Ordinal, uint32 Reroll);
     // Count more offers of Source join the queue; OutFirst..OutLast are their ordinals. CapacityExceeded past the uint16 range.

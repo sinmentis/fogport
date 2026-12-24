@@ -146,6 +146,9 @@ BUILD_CARDS = {"amp_cards": "build", "body_amps": "body", "banned_cards": None}
 # momentum cost together). They are applied to the ruleset's content, so every reader of the row sees the scaled one.
 SKILL_SCALES = ("damage", "cadence")
 SKILL_SCALE_BOUNDS = (Decimal("0.2"), Decimal("2"))
+# "families" (打法族): the first pick of a match takes one: its three deliveries (Q, W, E) and its core card. Later offers
+# draw their first card from its "cards" at BRAWL.FamilyBias. No card belongs to two families.
+FAMILY_KEYS = {"id", "name", "core", "skills", "cards"}
 
 
 def output_path(name):
@@ -255,6 +258,30 @@ def _project_build(name, build, author):
     return projected
 
 
+def _project_families(name, families, build, author):
+    source = f"{SOURCE}/{name}.json families"
+    require(type(families) is list and len(families) >= 3, "RulesetFamilies", source, "a list of at least three families")
+    cards = {card["id"] for card in author["cards"]}
+    rows = {row["id"] for row in author["abilities"]}
+    seen, owned = set(), set()
+    for family in families:
+        require(type(family) is dict and set(family) == FAMILY_KEYS and type(family["id"]) is str and family["id"] not in seen
+                and type(family["name"]) is str and family["name"].strip(), "RulesetFamilies", source,
+                "a family declares id, name, core, skills and cards, each id once")
+        path = f"{source}.{family['id']}"
+        seen.add(family["id"])
+        skills, members = family["skills"], family["cards"]
+        require(type(skills) is list and len(skills) == 3 and all(
+            type(row) is str and row in rows and row.startswith(f"craft_{slot}_") for slot, row in zip("qwe", skills)),
+            "RulesetFamilies", path, "skills are its Q, W and E craft rows")
+        require(type(members) is list and len(set(members)) == len(members) and set(members) <= cards and not set(members) & owned,
+                "RulesetFamilies", path, "cards are classic cards of this family alone")
+        owned |= set(members)
+        require(family["core"] in members and family["core"] not in build["banned_cards"], "RulesetFamilies", path,
+                "the core is one of its cards and is dealt")
+    return deepcopy(families)
+
+
 def _compile_author_document(root, author, inputs):
     """compile_author (DemoContent.py) over an in-memory author document: the same schema, ids and validation."""
     require(type(author) is dict and type(author.get("identity")) is dict
@@ -285,9 +312,10 @@ def compile_ruleset(name, root=ROOT):
     inputs = {relative: read_bytes(root, relative) for relative in AUTHOR_INPUT_PATHS}
     source = SOURCE / f"{name}.json"
     overlay = parse_json(read_bytes(root, source), source)
-    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules", "combat", "build"}
+    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules", "combat", "build",
+                                                         "families"}
             and overlay["ruleset"] == name, "RulesetShape", source,
-            "a ruleset declares ruleset, decision, parameters, rules, combat and build")
+            "a ruleset declares ruleset, decision, parameters, rules, combat, build and families")
     require(type(overlay["decision"]) is str and overlay["decision"].strip(), "RulesetShape", source,
             "a ruleset names its approved decision")
     author = parse_json(inputs[CONTENT_SOURCE], CONTENT_SOURCE)
@@ -303,6 +331,7 @@ def compile_ruleset(name, root=ROOT):
                 "an overlay entry that equals the classic value is noise")
         derived["parameters"][key] = deepcopy(row)
     build = _project_build(name, overlay["build"], author)
+    families = _project_families(name, overlay["families"], build, author)
     _apply_skill_scales(name, overlay["build"]["skills"], derived)
     _apply_card_scales(name, overlay["build"], derived)
     content = _compile_author_document(root, derived, inputs)
@@ -332,6 +361,7 @@ def compile_ruleset(name, root=ROOT):
         "rules": projected,
         "combat": fight,
         "build": build,
+        "families": families,
     })
     return encode(document), document
 

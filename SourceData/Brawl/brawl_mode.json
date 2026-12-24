@@ -36,7 +36,7 @@
  },
  "rules": {
   "release_growth_cap": 1.5,
-  "followup_same_target_share": 0.25,
+  "followup_same_target_share": 0.4,
   "setup_marks_max": 2,
   "key_window_sec": 1.5,
   "two_key_window_sec": 4.0,
@@ -64,7 +64,7 @@
    "targeted": {
     "q": 0.3,
     "w": 0.3,
-    "e": 0.3
+    "e": 0.5
    },
    "self": {
     "q": 0.127,
@@ -96,7 +96,8 @@
    "craft_w_ground": 0.8,
    "craft_w_self": 0.77,
    "craft_e_ground": 0.71,
-   "craft_e_self": 0.91
+   "craft_e_self": 0.91,
+   "craft_e_targeted": 0.75
   }
  },
  "build": {
@@ -187,7 +188,9 @@
    "build_fan_shot"
   ],
   "family_first_share": 0.5,
-  "card_cost_scale": 0.5
+  "card_cost_scale": 0.5,
+  "amp_card_cost_scale": 0,
+  "sustain_scale": 0.6
  },
  "picks": {
   "per_round": [
@@ -211,7 +214,7 @@
  },
  "contracts": {
   "one_key_share": 0.6,
-  "two_key_share": 1.0,
+  "two_key_share": 1.1,
   "delivery_parity": 0.15,
   "min_total_slots": 12,
   "max_slot_cap": 4,
@@ -299,7 +302,9 @@
   "direct_hit_share": 0.6,
   "chase_uptime": 0.3,
   "control_cap": 0.6,
-  "answer_cap": 0.6
+  "answer_cap": 0.6,
+  "ideal_spread_cm": 100,
+  "roster_samples": 32
  },
  "families": {
   "fists": [
@@ -1024,7 +1029,7 @@
    "gain_text": "冲刺把最新摆件搬到脚下，落地立刻触发一次",
    "backlash_text": "冲刺冷却变长",
    "params": {
-    "dash_cd_add": 3.0
+    "dash_cd_add": 5.0
    }
   },
   {
@@ -1057,11 +1062,12 @@
    "from": null,
    "kind": "layered",
    "place": "body",
-   "gain_text": "护盾不到期，攒下的带进下一球",
+   "gain_text": "护盾按原值给、不到期，攒下的带进下一球",
    "backlash_text": "护盾量打折",
    "params": {
     "store_max_hp": 0.5,
-    "shield_cut": 0.1
+    "shield_cut": 0.1,
+    "shield_full": 1
    }
   },
   {
@@ -1110,111 +1116,104 @@
    "name": "莽子",
    "family": "fists",
    "style": "莽的：一直贴身，冲刺用来追",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 200,
    "build": {
     "q": [
-     "card_long_reach",
-     "build_pump"
+     "build_no_loitering",
+     "build_no_loitering"
     ],
     "w": [
-     "build_vanish",
-     "card_encore"
+     "build_mine",
+     "build_mine"
     ],
     "e": [
-     "build_mine",
-     "build_snare"
+     "build_mend",
+     "build_swap"
     ],
     "body": [
-     "card_wide_swing",
-     "card_punch_heal",
-     "card_charge_up"
+     "card_hang_on",
+     "build_tally",
+     "build_tally",
+     "card_sticky_fists"
     ]
    },
    "flaw": {
     "kind": "edge_chase",
-    "share": 0.3,
-    "text": "追到圈边也不停，容易被反手推出界：你站在圈边时他输掉这一份输出",
-    "reaction_mean_sec": 0.3,
+    "share": 0.2,
+    "text": "追到圈边也不留退路，容易被反手推出界：你站在圈边时他输掉这一份输出",
+    "reaction_mean_sec": 0.27,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 150
   },
   {
    "id": "dingge",
    "name": "钉哥",
    "family": "push",
    "style": "钉人的：把你往栏杆和柱子上逼",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 201,
    "build": {
     "q": [
-     "build_ball_kick"
+     "build_heavy",
+     "build_tonnage",
+     "build_juggle",
+     "build_tonnage"
     ],
     "w": [
-     "build_soak",
-     "build_leech",
-     "build_wave"
+     "build_ball_kick",
+     "build_guard",
+     "build_ball_kick"
     ],
     "e": [
-     "build_pump",
-     "build_heavy",
-     "build_heavy",
-     "build_bowling",
-     "build_pump"
+     "build_drain",
+     "build_no_loitering"
     ],
     "body": [
-     "card_hulking_presence"
+     "card_hulking_presence",
+     "card_third_shove",
+     "card_bump_reset",
+     "card_third_shove",
+     "card_bump_reset"
     ]
    },
    "flaw": {
     "kind": "predictable_route",
     "share": 0.25,
     "text": "在圈中间没办法，急着换位，路线好猜：你守在中间时他的技能落空这一份",
-    "reaction_mean_sec": 0.31,
+    "reaction_mean_sec": 0.35,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 250
   },
   {
    "id": "fengzheng",
    "name": "风筝",
    "family": "element",
    "style": "放风筝的：保持距离消耗",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 202,
    "build": {
     "q": [
-     "build_ice",
-     "build_iron_head",
-     "build_iron_head",
-     "build_long_soak"
-    ],
-    "w": [
-     "build_charge",
-     "build_frost",
-     "build_rot"
-    ],
-    "e": [
      "build_blaze",
      "build_louder_blast",
      "build_blaze",
-     "build_leech"
+     "build_louder_blast"
+    ],
+    "w": [
+     "build_frost",
+     "build_burn_guard",
+     "build_spark",
+     "build_frost"
+    ],
+    "e": [
+     "card_next_up",
+     "card_combo_chain"
     ],
     "body": [
-     "card_third_breath",
+     "card_third_shove",
+     "card_live_wire",
+     "card_sticky_fists",
      "card_live_wire"
     ]
    },
@@ -1222,85 +1221,77 @@
     "kind": "early_dash",
     "share": 0.25,
     "text": "被逼到边上就慌，冲刺交得早：贴上去之后他少一次回答",
-    "reaction_mean_sec": 0.35,
+    "reaction_mean_sec": 0.33,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 550
   },
   {
    "id": "laobao",
    "name": "老包",
    "family": "zone",
    "style": "守家的：占一根柱子摆阵",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 203,
    "build": {
     "q": [
      "build_mine",
-     "card_crowd_hit",
-     "card_crowd_hit",
-     "build_mine"
+     "build_mine",
+     "build_unpack",
+     "build_gift",
+     "build_gift",
+     "build_unpack"
     ],
     "w": [
-     "build_tape",
-     "build_mend",
-     "build_gift"
+     "build_ball_kick",
+     "build_bulk"
     ],
     "e": [
-     "build_bulk",
-     "build_iron_head",
-     "build_bulk",
-     "build_pump",
-     "build_iron_head"
+     "build_wall",
+     "build_wall"
     ],
     "body": [
-     "card_hulking_presence"
+     "card_hulking_presence",
+     "card_third_breath"
     ]
    },
    "flaw": {
     "kind": "stays_home",
     "share": 0.3,
     "text": "不肯离开阵地，缩圈一来就乱：你不进阵时他的摆件白放",
-    "reaction_mean_sec": 0.35,
+    "reaction_mean_sec": 0.29,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 450
   },
   {
    "id": "tiemen",
    "name": "铁门",
    "family": "counter",
    "style": "等你出手的：少出手，等着接招",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 204,
    "build": {
     "q": [
-     "build_flop",
-     "build_escort",
+     "build_guard",
+     "card_combo_chain",
      "build_escort"
     ],
     "w": [
-     "build_burn_guard",
-     "card_held_breath",
-     "build_iron_head"
+     "build_iron_head",
+     "build_mine",
+     "build_mine",
+     "build_mend"
     ],
     "e": [
-     "build_heavy",
-     "build_shield_store",
-     "build_hit_back"
+     "build_leech",
+     "build_shield_strike",
+     "build_shake",
+     "build_shield_strike",
+     "build_leech"
     ],
     "body": [
-     "build_tally",
-     "card_spiky_hide",
-     "card_live_wire"
+     "card_heated_up"
     ]
    },
    "flaw": {
@@ -1310,40 +1301,37 @@
     "reaction_mean_sec": 0.35,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 220
   },
   {
    "id": "kuaishou",
    "name": "快手",
    "family": "tempo",
    "style": "连发的：不停放小技能压人",
-   "faces": [
-    "directional",
-    "directional",
-    "directional"
-   ],
    "seed": 205,
    "build": {
     "q": [
+     "build_rapid_fire",
      "build_recoil",
-     "build_bulldozer",
      "build_recoil",
-     "build_rapid_fire"
+     "build_pump"
     ],
     "w": [
-     "build_hit_back",
+     "card_combo_chain",
      "build_gravity",
-     "card_next_up"
+     "build_bolt"
     ],
     "e": [
-     "build_pump",
-     "card_encore",
-     "build_blaze"
+     "build_heavy",
+     "build_quick_brain",
+     "build_quick_brain",
+     "card_encore"
     ],
     "body": [
-     "card_third_shove",
-     "card_heated_up",
-     "card_third_shove"
+     "card_third_breath",
+     "card_bump_reset",
+     "card_bump_reset"
     ]
    },
    "flaw": {
@@ -1353,40 +1341,34 @@
     "reaction_mean_sec": 0.42,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
-   }
+   },
+   "ideal_cm": 250
   }
  ],
  "reference_player": {
   "note": "Shun in the plan's band: skill hit by the hit model at 0.30 s reaction; a family build of median output",
   "reaction_mean_sec": 0.3,
   "reaction_sd_sec": 0.08,
-  "faces": [
-   "directional",
-   "directional",
-   "directional"
-  ],
   "family": "burst",
   "seed": 101,
   "build": {
    "q": [
-    "build_hot_hand",
-    "build_skewer",
-    "build_hot_hand",
-    "build_skewer"
+    "build_boomerang",
+    "build_bulldozer",
+    "build_desperado"
    ],
    "w": [
-    "build_tab",
-    "build_hook",
-    "build_wall"
+    "card_practice",
+    "build_rot",
+    "build_quick_brain"
    ],
    "e": [
-    "build_leech",
-    "build_let_fly",
-    "build_blaze",
-    "build_blaze"
+    "build_iron_head",
+    "build_charge",
+    "build_iron_head",
+    "build_charge"
    ],
    "body": [
-    "card_head_down",
     "card_charge_up"
    ]
   }

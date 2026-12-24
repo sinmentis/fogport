@@ -1946,6 +1946,17 @@ struct LOCKDOWN_API FLDBrawlCombat
     }
 };
 
+// 打法族 (brawl.json "families"): the first pick of a brawl takes one, its three deliveries and its core card.
+struct LOCKDOWN_API FLDBrawlFamily
+{
+    FName Id;
+    FString Name;
+    FName Core;
+    // The Q, W and E delivery rows.
+    TArray<FName> Skills;
+    TArray<FName> Cards;
+};
+
 // 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7; brawl.json "build", Scripts/DemoRulesets.py BUILD): what one release may
 // grow to, what a build may hold and what its cards cost. The defaults are the classic rules, and only the brawl catalog
 // (LDDemoRuleset::Load) changes them. Ratios bp; a count of 0 is no limit. The section's per-row skill scales are not here:
@@ -1978,7 +1989,21 @@ struct LOCKDOWN_API FLDBrawlBuild
     // Never offered.
     TArray<FName> BannedCards;
 
+    // The families (empty in the classic match, whose offers never read them) and the share of brawl offers whose first card
+    // comes from the picker's own (BRAWL.FamilyBias).
+    TArray<FLDBrawlFamily> Families;
+    int64 FamilyBiasBp = 0;
+
     bool IsAmp(FName Card) const { return AmpCards.Contains(Card) || BodyAmps.Contains(Card); }
+    const FLDBrawlFamily* Family(FName Id) const
+    {
+        return Families.FindByPredicate([Id](const FLDBrawlFamily& Each) { return Each.Id == Id; });
+    }
+    // The family a BrawlFamily offer's option stands for.
+    const FLDBrawlFamily* FamilyOfCore(FName Card) const
+    {
+        return Families.FindByPredicate([Card](const FLDBrawlFamily& Each) { return Each.Core == Card; });
+    }
     // Whether a place can be full while the workshop still has room.
     bool HasInstallLimits() const
     { return AmpsPerSkill > 0 || SlotCaps[0] > 0 || SlotCaps[1] > 0 || SlotCaps[2] > 0 || SlotCaps[BodySlot] > 0; }

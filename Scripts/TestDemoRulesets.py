@@ -143,6 +143,16 @@ class RulesetOverlayTests(unittest.TestCase):
         self.refused(lambda d: d["build"]["amp_cards"].append("build_tally"))
         self.refused(lambda d: d["build"]["amp_cards"].append(d["build"]["amp_cards"][0]))
 
+    def test_families_own_their_cards_and_deal_their_core(self):
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        self.assertEqual(len(document["families"]), 8)
+        self.assertTrue(all(family["core"] not in document["build"]["banned_cards"] for family in document["families"]))
+        self.refused(lambda d: d.pop("families"))
+        self.refused(lambda d: d["families"][0].update({"core": "build_heavy"}))
+        self.refused(lambda d: d["families"][0]["cards"].append(d["families"][1]["cards"][0]))
+        self.refused(lambda d: d["families"][0]["skills"].reverse())
+        self.refused(lambda d: d["build"]["banned_cards"].append(d["families"][0]["core"]))
+
     def test_a_skill_scale_changes_only_its_row(self):
         self.overlay(lambda d: d["build"].update({"skills": {"craft_q_directional": {"damage": 0.7}, "craft_q_ground": {"cadence": 0.77}}}))
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)

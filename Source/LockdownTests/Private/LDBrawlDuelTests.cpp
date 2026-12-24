@@ -249,12 +249,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlDuelBrainTest, "Lockdown.Rules.Brawl.Du
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlDuelBrainTest::RunTest(const FString&)
 {
-    // The roster's flaws and normal-difficulty reactions (BRAWL_MODEL.md §6, claude/brawl-model 1f751549).
+    // The roster's flaws and normal-difficulty reactions (BRAWL_MODEL.md §6).
     const TConstArrayView<FLDBrawlRosterEntry> Roster = LDBrawlRoster::Entries();
     if (!TestEqual(TEXT("Six roster opponents"), Roster.Num(), 6)) { return false; }
     const ELDOpponentDuelFlaw Flaws[] = {ELDOpponentDuelFlaw::EdgeChase, ELDOpponentDuelFlaw::PredictableRoute, ELDOpponentDuelFlaw::EarlyDash,
         ELDOpponentDuelFlaw::StaysHome, ELDOpponentDuelFlaw::FixedParry, ELDOpponentDuelFlaw::DrySpell};
-    const int32 Reactions[] = {300, 310, 350, 350, 350, 420};
+    const int32 Reactions[] = {270, 350, 330, 290, 350, 420};
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestEqual(FString::Printf(TEXT("%s's flaw"), Roster[Index].Name), uint8(LDOpponentPolicy::DuelFlawOf(Roster[Index].Flaw)), uint8(Flaws[Index]));
@@ -265,13 +265,27 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
     // The starting habits of the second gameplay audit (item 7), and a kit of its own for each: no two share their three skills.
     const int32 Punish[] = {4000, 6000, 5000, 5000, 9000, 7000}, Feint[] = {500, 1500, 2000, 1000, 0, 3500};
     TSet<FString> Kits;
+    TArray<uint8> Payload;
+    FLDBrawlBuild Build;
+    FString BuildError;
+    TestTrue(TEXT("The families load"), FFileHelper::LoadFileToArray(Payload, *LDDemoRuleset::PayloadPath(ELDRuleset::Brawl))
+        && LDDemoRuleset::ParseBrawlBuild(Payload, Build, BuildError));
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestTrue(FString::Printf(TEXT("%s's habits"), Roster[Index].Name), Roster[Index].PunishBp == Punish[Index] && Roster[Index].FeintBp == Feint[Index]);
+        const FLDBrawlFamily* Family = Build.Family(FName(Roster[Index].FamilyId));
+        if (!TestTrue(FString::Printf(TEXT("%s has a family with three skills"), Roster[Index].Name), Family && Family->Skills.Num() == 3
+            && Family->Name == Roster[Index].Family)) { continue; }
+        // Its picks lean to its breakout goal's cards, so at least two of the three skills are the ones that goal builds on.
         const FLDBreakoutPreset* Preset = LDBreakoutPresets::Find(FName(Roster[Index].BreakoutGoal));
-        if (!TestTrue(FString::Printf(TEXT("%s has a kit of three skills"), Roster[Index].Name), Preset && Preset->Skills.Num() == 3)) { continue; }
         FString Kit;
-        for (const FLDBreakoutSkill& Skill : Preset->Skills) { Kit += Skill.Ability; }
+        int32 Shared = 0;
+        for (int32 Slot = 0; Slot < 3; ++Slot)
+        {
+            Kit += Family->Skills[Slot].ToString();
+            Shared += Preset && Preset->Skills.IsValidIndex(Slot) && Family->Skills[Slot] == FName(Preset->Skills[Slot].Ability) ? 1 : 0;
+        }
+        TestTrue(FString::Printf(TEXT("%s shares two skills with its goal"), Roster[Index].Name), Shared >= 2);
         Kits.Add(Kit);
     }
     TestTrue(TEXT("The kits differ"), Kits.Num() >= 5);

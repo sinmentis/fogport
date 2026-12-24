@@ -385,7 +385,7 @@ bool ALDDevelopmentDirector::BeginMatch(const FLDMatchContext& InMatch, const TA
         Record.Progression.CumulativeXP = StartXP;
         // Spec §6.4: the R0 opening card offer and the match's free rerolls.
         uint16 First = 0, Last = 0;
-        if (LDProgression::QueueCardOffers(Record.Progression, ELDCardOfferSource::Opening, 1, First, Last) != ELDGrowthReason::None)
+        if (LDProgression::QueueCardOffers(Record.Progression, LDProgression::OpeningSource(Definitions), 1, First, Last) != ELDGrowthReason::None)
         {
             Error = TEXT("The opening card offer could not be queued.");
             return false;
@@ -499,6 +499,7 @@ FLDProgressionView ALDDevelopmentDirector::ReadProgression(const FGuid& Contende
         Row.Options = Offer.Options;
     }
     View.CardRerolls = LDProgression::CardRerollsLeft(Progression);
+    View.BrawlFamily = Progression.Family;
     View.CatalogDigest = Definitions.Identity.Root;
     const FLDDemoShopParameters& ShopTerms = Definitions.Parameters.Shop;
     View.Shop.bStocked = Progression.Shop.bStocked;
@@ -1206,7 +1207,7 @@ bool ALDDevelopmentDirector::GrantRestOffers(const FLDGameplayWritePermit& Permi
     return true;
 }
 
-bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const TMap<FGuid, TArray<FName>>& Skills, const FLDGameplayWritePermit& Permit,
+bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const TMap<FGuid, FName>& Families, const FLDGameplayWritePermit& Permit,
     FString& Error)
 {
     ALDGameMode* GameMode = Mode();
@@ -1219,33 +1220,27 @@ bool ALDDevelopmentDirector::InstallBrawlStartBuilds(const TMap<FGuid, TArray<FN
     for (TPair<FGuid, FRecord>& Pair : Records)
     {
         FRecord& Record = Pair.Value;
-        if (const TArray<FName>* Rows = Skills.Find(Pair.Key))
+        if (const FName* Family = Families.Find(Pair.Key))
         {
-            FLDGrowthBuild Kit = Record.Build;
-            for (int32 Slot = 0; Slot < Rows->Num(); ++Slot)
+            FLDGrowthBuild Kit;
+            FLDProgressionState Progression;
+            const ELDGrowthReason Reason = Record.Build.Revision == MAX_uint64 || Record.Progression.Revision == MAX_uint64
+                ? ELDGrowthReason::ArithmeticOverflow
+                : LDProgression::StartBrawlFamily(Content->Get(), Record.Build, Record.Progression, *Family, Kit, Progression);
+            if (Reason != ELDGrowthReason::None)
             {
-                const int32 Held = Kit.ActiveInSlot(uint8(Slot));
-                if (Held != INDEX_NONE && Kit.Actives[Held].Id == (*Rows)[Slot]) { continue; }
-                FLDGrowthBuild Swapped;
-                FName Replaced;
-                TArray<uint16> Reclaimed;
-                const ELDGrowthReason Reason = LDProgression::SwapSlotDelivery(Content->Get(), Kit, uint8(Slot), (*Rows)[Slot], Swapped,
-                    Replaced, Reclaimed);
-                if (Reason != ELDGrowthReason::None)
-                {
-                    Error = FString::Printf(TEXT("The brawl skill %s of %s was refused: %s."), *(*Rows)[Slot].ToString(),
-                        *Pair.Key.ToString(), LDGrowthWire::ReasonName(Reason));
-                    return false;
-                }
-                Kit = MoveTemp(Swapped);
-            }
-            if (Record.Build.Revision == MAX_uint64 || LDProgression::ValidateBuild(Content->Get(), Kit) != ELDGrowthReason::None)
-            {
-                Error = FString::Printf(TEXT("The brawl skills of %s do not form a valid build."), *Pair.Key.ToString());
+                Error = FString::Printf(TEXT("The brawl family %s of %s was refused: %s."), *Family->ToString(), *Pair.Key.ToString(),
+                    LDGrowthWire::ReasonName(Reason));
                 return false;
             }
             Kit.Revision = Record.Build.Revision + 1;
+            Progression.Revision = Record.Progression.Revision + 1;
             Record.Build = MoveTemp(Kit);
+            Record.Progression = MoveTemp(Progression);
+            UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_KIT contender=%s family=%s skills=%s cards=%s"), *LDLog::Id(Pair.Key),
+                *Family->ToString(),
+                *FString::JoinBy(Record.Build.Actives, TEXT(","), [](const FLDLearnedActive& Each) { return Each.Id.ToString(); }),
+                *FString::JoinBy(Record.Build.Cards, TEXT(","), [](const FLDCardInstance& Each) { return Each.Id.ToString(); }));
         }
         if (Record.CombatInstalled.BuildRevision == Record.Build.Revision) { continue; }
         FLDCombatPrepareResult Prepared = GameMode->Combat->PrepareBuildChange(MakeCaller(Pair.Key), MakeProjectionInput(Record.Build),
@@ -2439,7 +2434,8 @@ FLDPrepareGrowthResult ALDDevelopmentDirector::DevPrepareReset(const FGuid& Cont
     Prepared.NewBuild.NextCardSerial = Record->Build.NextCardSerial;
     Prepared.NewProgression.LastCardOfferRevision = Record->Progression.LastCardOfferRevision;
     Prepared.NewProgression.CardOffersEarned = Record->Progression.CardOffersEarned;
-    if (LDProgression::QueueCardOffers(Prepared.NewProgression, ELDCardOfferSource::Opening, 1, Prepared.OfferFirst, Prepared.OfferLast)
+    if (LDProgression::QueueCardOffers(Prepared.NewProgression, LDProgression::OpeningSource(Content->Get()), 1, Prepared.OfferFirst,
+        Prepared.OfferLast)
         != ELDGrowthReason::None)
     {
         return DevelopmentPrepareFailure(ELDGrowthReason::CapacityExceeded, TEXT("The card offer ordinals are exhausted."));
