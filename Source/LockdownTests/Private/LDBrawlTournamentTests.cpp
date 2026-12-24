@@ -57,7 +57,10 @@ bool FLDBrawlTableTest::RunTest(const FString&)
             TestTrue(TEXT("Second KO decides"), Table.ScoreBall(Ring, Winner, Full, Error));
         }
         TestTrue(TEXT("Round done"), Table.IsRoundDone());
+        if (!TestTrue(TEXT("Counts"), Table.TallyRound(Error))) { return false; }
+        const TArray<int32> Shown = Table.Ranking();
         if (!TestTrue(TEXT("Closes"), Table.CloseRound(Error))) { return false; }
+        TestTrue(TEXT("The settle's ranking is the final one"), Table.Ranking() == Shown);
     }
     const TArray<int32> Ranked = Table.Ranking();
     TestEqual(TEXT("Seat 0 leads on 5 wins"), Ranked[0], 0);
@@ -72,11 +75,12 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     TestEqual(TEXT("Championship opponent"), Final.Side[1], 1);
     TestEqual(TEXT("Championship to three"), Final.Target, Rules.FinalWins);
     TestEqual(TEXT("Leader starts one up"), Final.KOs[0], Rules.FinalLeaderHead);
-    TestEqual(TEXT("Third v fourth"), Table.Duels()[1].Target, Rules.DuelWins);
+    TestEqual(TEXT("Third v fourth"), Table.Duels()[1].Target, Rules.PlacementWins);
+    TestEqual(TEXT("One knockout settles a lower placement duel"), Rules.PlacementWins, 1);
     // The second seed wins the championship 3-1.
     for (int32 Ball = 0; Ball < 3; ++Ball) { Table.ScoreBall(0, 1, Half, Error); }
     TestTrue(TEXT("Championship decided"), Table.Duels()[0].IsDone());
-    for (int32 Ring = 1; Ring < 3; ++Ring) { Table.ScoreBall(Ring, 0, Full, Error); Table.ScoreBall(Ring, 0, Full, Error); }
+    for (int32 Ring = 1; Ring < 3; ++Ring) { TestTrue(TEXT("Decided by its first knockout"), Table.ScoreBall(Ring, 0, Full, Error)); }
     TestTrue(TEXT("No places before the round counts"), Table.FinalPlaces().IsEmpty());
     if (!TestTrue(TEXT("The placement round counts"), Table.TallyRound(Error))) { return false; }
     TestEqual(TEXT("The settle already shows the champion"), Table.FinalPlaces().Num() > 0 ? Table.FinalPlaces()[0] : -1, 1);
@@ -188,8 +192,10 @@ bool FLDBrawlTieTest::RunTest(const FString&)
         }
         // The settle counts the round before it closes, and closing it does not count it again.
         TestTrue(TEXT("Round counts"), Table.TallyRound(Error) && Table.Round() == 0 && Table.StandingOf(A).Played == 1);
+        const TArray<int32> Shown = Table.Ranking();
         if (!TestTrue(TEXT("Round closes"), Table.CloseRound(Error))) { return false; }
         TestEqual(TEXT("On to the next"), Table.Round(), 1);
+        TestTrue(TEXT("A tied table ranks the same through the settle"), Table.Ranking() == Shown);
         TestEqual(TEXT("Both played"), Table.StandingOf(A).Played + Table.StandingOf(B).Played, 2);
         TestEqual(TEXT("Both drew"), Table.StandingOf(A).Draws + Table.StandingOf(B).Draws, 2);
         TestEqual(TEXT("Neither won"), Table.StandingOf(A).Wins + Table.StandingOf(B).Wins, 0);
@@ -221,6 +227,54 @@ bool FLDBrawlBallJudgeTest::RunTest(const FString&)
     TestTrue(TEXT("End codes"), uint8(EEnd::Ko) == 1 && uint8(EEnd::Cap) == 2 && uint8(EEnd::CapTie) == 3 && uint8(EEnd::Left) == 4
         && uint8(EEnd::TieSeed) == 7 && uint8(EEnd::RingOut) == 8 && uint8(EEnd::BothDown) == 9
         && uint8(EEnd::TieLead) == 10);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlWatchTest, "Lockdown.Rules.Brawl.Watch",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlWatchTest::RunTest(const FString&)
+{
+    using namespace LDBrawlWatch;
+    // The placement round: rings 1 and 2 fight, the finalists of ring 0 wait and watch.
+    TestEqual(TEXT("A finalist first watches the duel for third place"), Choose(0, INDEX_NONE, 0b110, 3), 1);
+    TestEqual(TEXT("It stays there while that duel is on"), Choose(0, 1, 0b110, 3), 1);
+    // In the round robin the duel of the next rival comes first, while it is on.
+    TestEqual(TEXT("The next rival's duel"), Choose(0, INDEX_NONE, 0b110, 3, 2), 2);
+    TestEqual(TEXT("not once it is over"), Choose(0, INDEX_NONE, 0b010, 3, 2), 1);
+    TestEqual(TEXT("nor over the duel already watched"), Choose(0, 1, 0b110, 3, 2), 1);
+    {
+        FLDBrawlRules Rules;
+        FLDBrawlTournament Table;
+        FString Error;
+        if (!TestTrue(TEXT("Paired"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        for (const TPair<int32, int32>& Pair : FLDBrawlTournament::RobinPairs(Rules.Seats, 1))
+        {
+            TestTrue(TEXT("The next round's pairing is known"), Table.NextRivalOf(Pair.Key) == Pair.Value && Table.NextRivalOf(Pair.Value) == Pair.Key);
+        }
+    }
+    TestEqual(TEXT("Then it watches the other one"), Choose(0, 1, 0b100, 3), 2);
+    TestEqual(TEXT("The loser of ring 1 watches ring 2"), Choose(1, INDEX_NONE, 0b100, 3), 2);
+    TestEqual(TEXT("Everyone moves on to the championship"), Choose(1, 2, 0b001, 3), 0);
+    TestEqual(TEXT("Nothing open keeps the last ring"), Choose(1, 0, 0, 3), 0);
+    TestEqual(TEXT("Nothing open and nothing watched yet: nothing"), Choose(1, INDEX_NONE, 0, 3), int32(INDEX_NONE));
+    TestEqual(TEXT("Next"), Step(1, 0b110, 3, true), 2);
+    TestEqual(TEXT("Next wraps past the closed ring"), Step(2, 0b110, 3, true), 1);
+    TestEqual(TEXT("Previous"), Step(1, 0b111, 3, false), 0);
+    TestEqual(TEXT("Previous wraps"), Step(0, 0b111, 3, false), 2);
+    TestEqual(TEXT("The only open ring stays"), Step(2, 0b100, 3, true), 2);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlLoadTest, "Lockdown.Rules.Brawl.LoadWait",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlLoadTest::RunTest(const FString&)
+{
+    using namespace LDBrawlLoad;
+    TestFalse(TEXT("Everyone loaded: the fight starts"), Holds(false, 0, 45000));
+    TestTrue(TEXT("Someone still loads: it waits"), Holds(true, 0, 45000));
+    TestTrue(TEXT("Up to the cap"), Holds(true, 45000, 45000 + MaxWaitMs - 1));
+    TestFalse(TEXT("Never past it"), Holds(true, 45000, 45000 + MaxWaitMs));
+    TestFalse(TEXT("The last one done ends it early"), Holds(false, 45000, 46000));
     return true;
 }
 

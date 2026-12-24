@@ -363,6 +363,8 @@ public:
     enum class ETerminate : uint8 { Terminated, NotBound, Failed };
     bool Begin(uint32 InMatchGeneration, FString& Error);
     bool Bind(ELDLifePhase InPhase, uint32 InLife, bool& bReset, FString& Error);
+    // A bodiless observer's next observation interval (it starts to follow another body): the client clears and starts over.
+    bool NextInterval(FString& Error);
     bool AllocateRevision(uint32& Out, FString& Error);
     bool Sample(const TArray<const FLDObservedTarget*>& Visible, TArray<FGuid>& Removed,
         TArray<FLDObservedUnitView>& Units, FString& Error, const FGuid& ObserverEntity = FGuid());
@@ -486,6 +488,25 @@ public:
 private:
     // Combat rule tests give an isolated world the registered sight of the approved geometry.
     friend struct FLDBuildPrimitivesAccess;
+    // P4-B 候补席: one bodiless late joiner following one public focus (ALDGameMode::ReadBenchFocus) through that focus's
+    // own observer: no ledger, sight or authorization of its own. Its relay frames carry its own generation (a new focus or a
+    // new focus generation starts one) and revision; the focus body is shown under a bench-local handle.
+    struct FBenchViewer
+    {
+        TWeakObjectPtr<ALDPlayerController> Controller;
+        TWeakObjectPtr<ALDWorldViewRelay> Relay;
+        FGuid Focus;
+        int64 SwitchedAtMs = 0;
+        uint32 FocusGeneration = 0;
+        uint32 Generation = 0;
+        uint32 Revision = 0;
+        FGuid SelfHandle;
+        uint32 SelfEpoch = 0;
+        uint32 SelfLife = 0;
+        uint32 SelfRevision = 0;
+        FLDObservedUnitView SelfShown;
+        bool bSelfShown = false;
+    };
     struct FObserver
     {
         FGuid ContenderId;
@@ -502,6 +523,10 @@ private:
         TSet<FName> WitnessedEmptyCamps;
         // 死亡保留视野: the last living foot and the death's grace (FLDDeathSight).
         FLDDeathSight DeathSight;
+        // A seated contender without a body that its mode lets watch another (ALDGameMode::ModeWatchFocus): its relay carries
+        // that one's frame, built as a bench spectator's, under this ledger's generation. Only Focus, FocusGeneration and the
+        // Self fields are used.
+        FBenchViewer Watch;
         // PERF-13 measurement only: the coverage bytes each sent frame carried, and what the change against the
         // previously sent bitmap would have taken instead.
         TArray<uint8> LastSentBits;
@@ -530,28 +555,14 @@ private:
     void NoteCoverageWire(FObserver& Observer);
     void ReportCoverageWire(const FObserver& Observer) const;
     TArray<FObserver> Observers;
-    // P4-B 候补席: one bodiless late joiner following one public focus (ALDGameMode::ReadBenchFocus) through that focus's
-    // own observer: no ledger, sight or authorization of its own. Its relay frames carry its own generation (a new focus or a
-    // new focus generation starts one) and revision; the focus body is shown under a bench-local handle.
-    struct FBenchViewer
-    {
-        TWeakObjectPtr<ALDPlayerController> Controller;
-        TWeakObjectPtr<ALDWorldViewRelay> Relay;
-        FGuid Focus;
-        int64 SwitchedAtMs = 0;
-        uint32 FocusGeneration = 0;
-        uint32 Generation = 0;
-        uint32 Revision = 0;
-        FGuid SelfHandle;
-        uint32 SelfEpoch = 0;
-        uint32 SelfLife = 0;
-        uint32 SelfRevision = 0;
-        FLDObservedUnitView SelfShown;
-        bool bSelfShown = false;
-    };
     TArray<FBenchViewer> BenchViewers;
     // Follows the core's bench (adds new spectators with their relay, drops gone ones) and sends each its followed frame.
     bool PublishBench(const TArray<FLDObservedTarget>& Targets, FString& Error);
+    // Sends each watching contender (FObserver::Watch) its followed frame.
+    bool PublishWatchers(const TArray<FLDObservedTarget>& Targets, FString& Error);
+    // Viewer's frame of the observer it follows: that one's latest legal frame and its body as anyone who sees it sees it.
+    bool FollowView(FBenchViewer& Viewer, const FObserver& Followed, const TArray<FLDObservedTarget>& Targets, uint32 Generation,
+        uint32 Revision, FLDWorldView& Out, FString& Error);
     FLDMatchContext ActiveMatch;
     FLDSightGeometry Sight;
     TSharedPtr<const FLDDemoContentSnapshot> Content;

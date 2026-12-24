@@ -1059,6 +1059,14 @@ bool FLDDemoVisionHandlesTest::RunTest(const FString& Parameters)
         && !Ledger.IsBound(Reborn.Body));
     TestFalse(TEXT("A dead observer has no living source"), Ledger.Sample({&Reborn}, Removed, Units, Error));
     TestTrue(TEXT("Respawn rotates again"), Ledger.Bind(ELDLifePhase::Alive, 2, bReset, Error) && bReset && Ledger.Generation() == 4);
+    {
+        FLDObserverLedger Watcher;
+        TestTrue(TEXT("A watcher begins"), Watcher.Begin(7, Error) && Watcher.Bind(ELDLifePhase::Alive, 1, bReset, Error));
+        TestFalse(TEXT("A living observer follows nobody"), Watcher.NextInterval(Error));
+        TestTrue(TEXT("Without a body it starts an interval for each body it follows"), Watcher.Bind(ELDLifePhase::Dead, 1, bReset, Error)
+            && Watcher.NextInterval(Error) && Watcher.Generation() == 4 && Watcher.NextInterval(Error) && Watcher.Generation() == 5);
+        TestTrue(TEXT("Its next life starts another"), Watcher.Bind(ELDLifePhase::Alive, 2, bReset, Error) && bReset && Watcher.Generation() == 6);
+    }
     TArray<FLDObservedTarget> Crowd;
     Crowd.SetNum(LDObservation::MaxUnits + 1);
     TArray<const FLDObservedTarget*> All;

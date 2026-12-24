@@ -5,8 +5,8 @@
 
 // 淫人王 plan v2: the brawl's six-round table, pure and deterministic (no world, no clock). Rounds 0..4 are the round robin
 // (every seed meets every other once, three duels a round); round 5 pairs the standings 1v2 (the championship), 3v4, 5v6.
-// A duel is won by the first to DuelWins knockouts (FinalWins in the championship, the standings leader entering with
-// FinalLeaderHead). Standings: wins, then the head-to-head among the tied, then net knockouts, then the remaining life summed
+// A duel is won by the first to DuelWins knockouts (PlacementWins in 3v4 and 5v6, FinalWins in the championship, the
+// standings leader entering with FinalLeaderHead). Standings: wins, then the head-to-head among the tied, then net knockouts, then the remaining life summed
 // over every ball played, then seed order.
 struct LOCKDOWN_API FLDBrawlDuel
 {
@@ -42,6 +42,25 @@ namespace LDBrawlBall
     LOCKDOWN_API EEnd Judge(const ELDBrawlFall (&Fallen)[2], int32& OutScorer);
 }
 
+namespace LDBrawlLoad
+{
+    // The pick window holds the fight back while a present human's effects still load, at most this long, once per player:
+    // a machine that never reports cannot hold the match.
+    inline constexpr int64 MaxWaitMs = 20000;
+    // SinceMs is when the wait began (0: it has not).
+    constexpr bool Holds(bool bMissing, int64 SinceMs, int64 NowMs) { return bMissing && (SinceMs == 0 || NowMs - SinceMs < MaxWaitMs); }
+}
+
+namespace LDBrawlWatch
+{
+    // Open has bit r set while ring r has a duel to watch. The ring a seat without a duel of its own now watches: Current while
+    // it is open, else Wanted (the ring of the rival it meets next; INDEX_NONE without one) while that is open, else the first
+    // open one after Own; Current (INDEX_NONE before the first) when none is open.
+    LOCKDOWN_API int32 Choose(int32 Own, int32 Current, uint8 Open, int32 Rings, int32 Wanted = INDEX_NONE);
+    // The next (or previous) open ring after Current; Current when there is no other.
+    LOCKDOWN_API int32 Step(int32 Current, uint8 Open, int32 Rings, bool bNext);
+}
+
 struct LOCKDOWN_API FLDBrawlStanding
 {
     int32 Seed = INDEX_NONE;
@@ -74,6 +93,8 @@ public:
     const TArray<FLDBrawlDuel>& Duels() const { return RoundDuels; }
     // The duel (ring) a seed plays this round; INDEX_NONE before PairRound or after the tournament.
     int32 DuelOf(int32 Seed) const;
+    // The seed this one meets next round; INDEX_NONE when the standings still decide it (the placement round) or nothing follows.
+    int32 NextRivalOf(int32 Seed) const;
 
     // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out or led on life at the cap, or INDEX_NONE for a tie at
     // the cap. LifeBp[i] is side i's remaining life ratio at the end. The first tie of a duel is replayed; from its second

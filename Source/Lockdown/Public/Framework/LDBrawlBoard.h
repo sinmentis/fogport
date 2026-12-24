@@ -40,7 +40,7 @@ USTRUCT()
 struct FLDBrawlBoardRing
 {
     GENERATED_BODY()
-    // 0 Idle, 1 Placing, 2 Reset, 3 Live, 4 Done, 5 Finish (scored, both bodies still where the ball ended; LiveAtMs is then the
+    // 0 Idle (in the Fight stage: the championship, which waits for the other placement duels), 1 Placing, 2 Reset, 3 Live, 4 Done, 5 Finish (scored, both bodies still where the ball ended; LiveAtMs is then the
     // next ball's start, 0 when the duel is decided).
     UPROPERTY() uint8 Ball = 0;
     // Server ms the ball goes live (Reset), and the ms it went live (Live).
@@ -66,6 +66,9 @@ struct FLDBrawlBoardView
     // 0-based round; Rounds - 1 is the placement round (its first duel the championship).
     UPROPERTY() uint8 Round = 0;
     UPROPERTY() uint8 Rounds = 6;
+    // The pick window is over but a player's machine still loads its effects: the fight starts when it is done, or after
+    // LDBrawlLoad::MaxWaitMs (StageEndsMs is 0 meanwhile).
+    UPROPERTY() bool bWaitingForLoad = false;
     // Server ms the stage ends (pick window, settle), 0 when open-ended; ServerNowMs is the authority clock at publication.
     UPROPERTY() int64 StageEndsMs = 0;
     UPROPERTY() int64 ServerNowMs = 0;

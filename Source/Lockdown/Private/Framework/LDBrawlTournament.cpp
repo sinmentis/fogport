@@ -30,7 +30,7 @@ LDBrawlBall::EEnd LDBrawlBall::Judge(const ELDBrawlFall (&Fallen)[2], int32& Out
 
 bool FLDBrawlTournament::Begin(const FLDBrawlRules& InRules, FString& Error)
 {
-    if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.FinalWins < 1
+    if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.PlacementWins < 1 || InRules.FinalWins < 1
         || InRules.FinalLeaderHead < 0 || InRules.FinalLeaderHead >= InRules.FinalWins)
     {
         Error = TEXT("The brawl table needs an even seat count up to six and positive duel targets.");
@@ -100,7 +100,7 @@ bool FLDBrawlTournament::PairRound(FString& Error)
                 Duel.Target = Rules.FinalWins;
                 Duel.KOs[0] = Duel.HeadStart = Rules.FinalLeaderHead;
             }
-            else { Duel.Target = Rules.DuelWins; }
+            else { Duel.Target = Rules.PlacementWins; }
         }
     }
     bPaired = true;
@@ -112,6 +112,17 @@ int32 FLDBrawlTournament::DuelOf(int32 Seed) const
 {
     if (!bPaired) { return INDEX_NONE; }
     for (int32 Ring = 0; Ring < RoundDuels.Num(); ++Ring) { if (RoundDuels[Ring].SideOf(Seed) != INDEX_NONE) { return Ring; } }
+    return INDEX_NONE;
+}
+
+int32 FLDBrawlTournament::NextRivalOf(int32 Seed) const
+{
+    if (CurrentRound + 1 >= Rules.RobinRounds()) { return INDEX_NONE; }
+    for (const TPair<int32, int32>& Pair : RobinPairs(Rules.Seats, CurrentRound + 1))
+    {
+        if (Pair.Key == Seed) { return Pair.Value; }
+        if (Pair.Value == Seed) { return Pair.Key; }
+    }
     return INDEX_NONE;
 }
 
@@ -246,4 +257,22 @@ TArray<int32> FLDBrawlTournament::FinalPlaces() const
         Out.Add(Duel.Side[1 - Duel.Winner]);
     }
     return Out;
+}
+
+int32 LDBrawlWatch::Step(int32 Current, uint8 Open, int32 Rings, bool bNext)
+{
+    for (int32 Away = 1; Away < Rings; ++Away)
+    {
+        const int32 Ring = ((Current + (bNext ? Away : -Away)) % Rings + Rings) % Rings;
+        if (Open & (1u << Ring)) { return Ring; }
+    }
+    return Current;
+}
+
+int32 LDBrawlWatch::Choose(int32 Own, int32 Current, uint8 Open, int32 Rings, int32 Wanted)
+{
+    if (Current != INDEX_NONE && (Open & (1u << Current))) { return Current; }
+    if (Wanted != INDEX_NONE && Wanted != Own && (Open & (1u << Wanted))) { return Wanted; }
+    const int32 Next = Step(Own, Open, Rings, true);
+    return Next == Own ? Current : Next;
 }

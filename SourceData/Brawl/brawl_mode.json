@@ -1259,7 +1259,7 @@
     "kind": "stays_home",
     "share": 0.3,
     "text": "不肯离开阵地，缩圈一来就乱：你不进阵时他的摆件白放",
-    "reaction_mean_sec": 0.33,
+    "reaction_mean_sec": 0.29,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
