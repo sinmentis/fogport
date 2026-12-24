@@ -1,4 +1,5 @@
 #include "UI/LDUIRoot.h"
+#include "Character/LDBrawlPortraits.h"
 #include "Core/LDLog.h"
 #include "Framework/LDCaptureTypes.h"
 #include "Framework/LDBuildBlueprintComponent.h"
@@ -1841,6 +1842,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     }
 #endif
     In.SeatOf=[State](const FGuid& Id){return State?LDHUD::SeatOf(State->DemoLobby,Id):int32(INDEX_NONE);};
+    In.BustOf=[Portraits=ULDBrawlPortraits::Get(GetWorld())](int32 Seat)->UTexture2D*{return Portraits?Portraits->Shot(Seat):nullptr;};
     In.LifeOf=[&PC,&Seen,Self](const FGuid& Id)->float
     {
         if(Id==Self){const FLDCombatOwnerView& Own=PC.CombatView;return Own.bHasBody&&Own.MaxHPP2>0?float(FMath::Clamp(double(Own.HPP2)/double(Own.MaxHPP2),0.,1.)):-1.f;}

@@ -1,4 +1,5 @@
 #include "UI/LDBrawlHud.h"
+#include "Character/LDBrawlPortraits.h"
 #include "Framework/LDBrawlBoard.h"
 #include "UI/LDBroadcastPaint.h"
 #include "UI/LDBroadcastStyle.h"
@@ -90,7 +91,7 @@ namespace
         const float Plate = H - 12.f;
         const FBox2D PlateBox = bLeft ? FBox2D(Box.Min + FVector2D(10., 6.), Box.Min + FVector2D(10. + Plate, 6. + Plate))
             : FBox2D(FVector2D(Box.Max.X - 10. - Plate, Box.Min.Y + 6.), FVector2D(Box.Max.X - 10., Box.Min.Y + 6. + Plate));
-        SeatPlate(P, Layer + 1, PlateBox, Side.Seat);
+        SeatPlate(P, Layer + 1, PlateBox, Side.Seat, Side.Bust.Get());
         const double TextX = bLeft ? PlateBox.Max.X + 14. : PlateBox.Min.X - 14.;
         const FVector2D Align(bLeft ? 0. : 1., 0.);
         float NamePx = 26.f;
@@ -245,11 +246,28 @@ namespace
         Rule(Q, L + 1, FVector2D(Band.Min.X, Band.Max.Y), FVector2D(Band.Max.X, Band.Max.Y), Edge, 2.f);
         // The two plates meet: mine slides from the left, his from the right, and the VS is stamped between them.
         const float Meet = LDTween::Progress(Age - .08, LDMotionTokens::Flip, LDTween::ECurve::Back);
-        const float Plate = 128.f;
+        // Both fighters stand half-length on the band and over its edge; without their pictures, their plates do.
+        const bool bBusts = M.Me.Bust.IsValid() && M.Foe.Bust.IsValid();
+        const float BustH = 310.f, Plate = bBusts ? BustH * LDBrawlPortraits::Wide / LDBrawlPortraits::Tall : 128.f;
         const double LeftX = FMath::Lerp(-Plate * 2., double(Cx - 96. - Plate), double(Meet));
         const double RightX = FMath::Lerp(double(Size.X) + Plate, double(Cx + 96.), double(Meet));
-        SeatPlate(Q, L + 2, FBox2D(FVector2D(LeftX, Cy - Plate * .5), FVector2D(LeftX + Plate, Cy + Plate * .5)), M.Me.Seat);
-        SeatPlate(Q, L + 2, FBox2D(FVector2D(RightX, Cy - Plate * .5), FVector2D(RightX + Plate, Cy + Plate * .5)), M.Foe.Seat);
+        if (bBusts)
+        {
+            const auto Stand = [&](const LDBrawlHud::FSide& Side, double X)
+            {
+                const FBox2D Back(FVector2D(X, Band.Min.Y + 2.), FVector2D(X + Plate, Band.Max.Y - 2.));
+                if (Side.Seat >= 0) { FillSlab(Q, L + 1, Back, LDBroadcast::SeatInk(uint8(Side.Seat)).CopyWithNewOpacity(.38f)); }
+                const FBox2D Bust(FVector2D(X, Band.Max.Y - 1. - BustH), FVector2D(X + Plate, Band.Max.Y - 1.));
+                Q.PicturePolygon(L + 2, {Bust.Min, FVector2D(Bust.Max.X, Bust.Min.Y), Bust.Max, FVector2D(Bust.Min.X, Bust.Max.Y)}, Bust, Side.Bust.Get());
+            };
+            Stand(M.Me, LeftX);
+            Stand(M.Foe, RightX);
+        }
+        else
+        {
+            SeatPlate(Q, L + 2, FBox2D(FVector2D(LeftX, Cy - Plate * .5), FVector2D(LeftX + Plate, Cy + Plate * .5)), M.Me.Seat, M.Me.Bust.Get());
+            SeatPlate(Q, L + 2, FBox2D(FVector2D(RightX, Cy - Plate * .5), FVector2D(RightX + Plate, Cy + Plate * .5)), M.Foe.Seat, M.Foe.Bust.Get());
+        }
         const float Words = LDTween::Progress(Age - .2, LDMotionTokens::Enter, LDTween::ECurve::EaseOut);
         const FContext W = Q.WithOpacity(Words);
         const double Lift = (1. - Words) * 14.;
@@ -504,7 +522,7 @@ namespace
             }
             Text(R, L + 3, FString::FromInt((Roll > .5f ? Row.Rank : Row.WasRank) + 1), FigureFont(30.f), FVector2D(Line.Min.X + 30., Line.GetCenter().Y),
                 bTop ? LDBrawlStyle::Neon : LDBroadcast::White, FVector2D(.5, .5));
-            SeatPlate(R, L + 3, FBox2D(FVector2D(Line.Min.X + 58., Line.Min.Y + 4.), FVector2D(Line.Min.X + 98., Line.Max.Y - 4.)), Row.Seat);
+            SeatPlate(R, L + 3, FBox2D(FVector2D(Line.Min.X + 58., Line.Min.Y + 4.), FVector2D(Line.Min.X + 98., Line.Max.Y - 4.)), Row.Seat, Row.Bust.Get());
             float NamePx = 22.f;
             const FString RowName = Fitted(Row.Name, 22.f, 150.f, NamePx);
             const FBox2D NameBox = Text(R, L + 3, RowName, Heavy(NamePx), FVector2D(Line.Min.X + 114., Line.GetCenter().Y),
@@ -614,8 +632,8 @@ namespace
         constexpr double Plate = 92.;
         const FBox2D Mine(FVector2D(Left, Mid - Plate * .5), FVector2D(Left + Plate, Mid + Plate * .5));
         const FBox2D His(FVector2D(Right - Plate, Mid - Plate * .5), FVector2D(Right, Mid + Plate * .5));
-        SeatPlate(P, L + 2, Mine, M.Me.Seat);
-        SeatPlate(P, L + 2, His, M.Foe.Seat);
+        SeatPlate(P, L + 2, Mine, M.Me.Seat, M.Me.Bust.Get());
+        SeatPlate(P, L + 2, His, M.Foe.Seat, M.Foe.Bust.Get());
         const float Room = float(Cx - 70. - Mine.Max.X - 18.);
         float MyPx = 34.f, HisPx = 34.f;
         const FString MyName = Fitted(M.Me.Name, 34.f, Room, MyPx), HisName = Fitted(M.Foe.Name, 34.f, Room, HisPx);
@@ -663,7 +681,7 @@ namespace
         FillSlab(S, L + 4, Slab, LDBroadcast::Ink.CopyWithNewOpacity(.92f));
         Rule(S, L + 5, FVector2D(Slab.Min.X, Slab.Max.Y), Slab.Max, LDBrawlStyle::Neon, 3.f);
         const FVector2D PlateAt(Slab.Min.X + 36., Slab.GetCenter().Y - Plate * .5);
-        SeatPlate(S, L + 5, FBox2D(PlateAt, PlateAt + FVector2D(Plate, Plate)), M.Champion.Seat);
+        SeatPlate(S, L + 5, FBox2D(PlateAt, PlateAt + FVector2D(Plate, Plate)), M.Champion.Seat, M.Champion.Bust.Get());
         Text(S, L + 5, M.Champion.Name, Heavy(60.f), FVector2D(PlateAt.X + Plate + 28., Slab.GetCenter().Y - 12.), M.bSelfChampion ? LDBroadcast::Orange : LDBroadcast::White, FVector2D(0., .5));
         Text(S, L + 5, Under, Plain(20.f), FVector2D(PlateAt.X + Plate + 28., Slab.GetCenter().Y + 34.), LDBroadcast::Grey, FVector2D(0., .5));
         if (A - 1.0 < LDMotionTokens::Ring * 1.5) { LDFx::Burst(P, L + 6, Slab, LDBrawlStyle::Bulb, (A - 1.0) / 1.5, 1.4f); }
@@ -697,7 +715,7 @@ namespace
             if (Row.bSelf || I == 0) { Block(R, L + 2, FBox2D(Line.Min, FVector2D(Line.Min.X + 4., Line.Max.Y)), Row.bSelf ? LDBroadcast::Orange : LDBrawlStyle::Neon); }
             const double Mid = Line.GetCenter().Y;
             Text(R, L + 3, FString::FromInt(I + 1), FigureFont(38.f), FVector2D(Line.Min.X + 34., Mid), I == 0 ? LDBrawlStyle::Neon : LDBroadcast::White, FVector2D(.5, .5));
-            SeatPlate(R, L + 3, FBox2D(FVector2D(Line.Min.X + 64., Mid - 25.), FVector2D(Line.Min.X + 114., Mid + 25.)), Row.Seat);
+            SeatPlate(R, L + 3, FBox2D(FVector2D(Line.Min.X + 64., Mid - 25.), FVector2D(Line.Min.X + 114., Mid + 25.)), Row.Seat, Row.Bust.Get());
             float Px = 24.f;
             Text(R, L + 3, Fitted(Row.Name, 24.f, FMath::Max(60.f, float(MarksX - Line.Min.X) - 142.f), Px), Heavy(Px), FVector2D(Line.Min.X + 130., Mid - 12.), Row.bSelf ? LDBroadcast::Orange : LDBroadcast::White, FVector2D(0., .5));
             const FString Won = LDBrawlHud::Record(Row);
@@ -907,6 +925,7 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
         Side.Name = Row.Name;
         Side.Family = Row.Family;
         Side.Seat = In.SeatOf ? In.SeatOf(Row.Contender) : INDEX_NONE;
+        Side.Bust = In.BustOf ? In.BustOf(Side.Seat) : nullptr;
         Side.Wins = Row.Wins;
         Side.Losses = FMath::CountBits(uint32(Row.LostMask));
         Side.Draws = FMath::Max(0, int32(Row.Played) - Side.Wins - Side.Losses);
@@ -1376,7 +1395,7 @@ void LDBrawlHud::PaintEntry(const LDUIPaint::FContext& P, const FEntryView& View
             // My own side reads on the left.
             const FSide& Side = Duel->Side[Duel->Side[1].bSelf ? 1 - Hand : Hand];
             const FContext S = C.WithOpacity(FMath::Clamp(In, 0.f, 1.f));
-            SeatPlate(S, L + 3, At, Side.Seat);
+            SeatPlate(S, L + 3, At, Side.Seat, Side.Bust.Get());
             const double TextX = PlateX + Out * (Plate * .5 + 26.);
             const FVector2D Align(Hand == 0 ? 1. : 0., .5);
             float NamePx = 46.f;
