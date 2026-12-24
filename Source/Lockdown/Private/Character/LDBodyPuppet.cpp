@@ -36,6 +36,17 @@ ALDBodyPuppet* ALDBodyPuppet::SpawnFall(const ULDHumanoidVisualComponent& Source
     return Puppet;
 }
 
+ALDBodyPuppet* ALDBodyPuppet::SpawnModel(UWorld& World, uint8 Seat, const FTransform& At)
+{
+    if (World.bIsTearingDown || !World.IsGameWorld() || World.GetNetMode() == NM_DedicatedServer) { return nullptr; }
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Params.ObjectFlags |= RF_Transient;
+    ALDBodyPuppet* Puppet = World.SpawnActor<ALDBodyPuppet>(ALDBodyPuppet::StaticClass(), At, Params);
+    if (Puppet) { Puppet->Body->ApplyPalette(Seat); }
+    return Puppet;
+}
+
 ALDBodyPuppet* ALDBodyPuppet::SpawnThrown(UWorld& World, uint8 Seat, const FVector& Floor, float Yaw, const FVector& Away)
 {
     if (World.bIsTearingDown || !World.IsGameWorld() || World.GetNetMode() == NM_DedicatedServer || Floor.ContainsNaN() || Away.ContainsNaN()) { return nullptr; }
