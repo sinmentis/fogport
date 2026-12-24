@@ -101,6 +101,11 @@ protected:
     bool bCloseDue = false;
 
     void TryStartBrawl();
+#if !UE_BUILD_SHIPPING
+    // DEV telemetry (-LDBrawlHostAI, RunDemoOpponentCheck.ps1 -Brawl): the host leaves its seat for the bench before the
+    // start, so the six roster opponents play every seat. False with Error when the host has no seat to give up.
+    bool BenchHostForTelemetry(FString& Error);
+#endif
     // Puts every living contender's body into its ring's isolation group.
     bool SyncRingGroups(const FLDGameplayWritePermit& Permit, FString& Error);
     // Ring and side of each seated contender for the round being played: Ring = pair index, side 0/1 within the pair.

@@ -568,6 +568,13 @@ bool ALDCampDirector::SpawnInitialCamps(const FLDGameplayWritePermit& Permit, FS
         Error = TEXT("Camps already spawned for this match.");
         return false;
     }
+    // 淫人王 plan v2: the brawl arena stands no camp and no dummy; its roster exists only for the scene bookkeeping.
+    if (AuthorityMode() && AuthorityMode()->IsBrawlMode())
+    {
+        NextInitialCamp = State.NumCamps();
+        Error.Reset();
+        return true;
+    }
     NextInitialCamp = 0;
     InitialBatchFrame = GFrameCounter;
     // Phase 2D: the first field segment's plan decides which camps stand at all.
@@ -1558,7 +1565,7 @@ bool ALDCampDirector::TryReset(int32 Camp, int32 Slot, const FLDGameplayWritePer
 bool ALDCampDirector::AdvanceCamps(const FLDGameplayWritePermit& Permit, FString& Error)
 {
     if (!CheckPermit(Permit, ELDCommitPhase::RespawnsAndWorld, Error)) { return false; }
-    if (bFinalCleared) { Error.Reset(); return true; }
+    if (bFinalCleared || (AuthorityMode() && AuthorityMode()->IsBrawlMode())) { Error.Reset(); return true; }
     ALDGameMode* Mode = AuthorityMode();
     if (!LeaveBossIfDue(Permit, Error)) { return false; }
 #if WITH_DEV_AUTOMATION_TESTS

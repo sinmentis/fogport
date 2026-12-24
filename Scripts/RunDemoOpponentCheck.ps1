@@ -15,6 +15,11 @@ param([string]$EngineRoot, [string]$PackageRoot, [ValidateRange(300,2400)][int]$
     # no log holds an error or an authority fault, and every AI chose, learned and gained XP. Game warnings are listed,
     # not failed. It judges no level, kill count, winner or balance number.
     [switch]$BotMatch,
+    # 淫人王 telemetry (DEV): -MatchCount tournaments on the brawl arena, one headless Host process each at a fixed 60
+    # steps/s. The Host leaves its seat for the bench (-LDBrawlHostAI), so the six roster opponents play every seat, and
+    # the process ends after the result (-LDBrawlExitOnResult). SummarizeBrawlTelemetry.py turns the LD_BRAWL_* lines of
+    # every log into BrawlSummary.json. It judges only that each tournament reached its result without an error.
+    [switch]$Brawl,
     # Telemetry only: the Host advances a fixed 1/60 s step as fast as the machine allows (-UseFixedTimeStep -FPS=60, as
     # RunBuildEvaluation.ps1 does) instead of following the wall clock. -TimeoutSeconds stays wall-clock time per match.
     [switch]$Accelerated,
@@ -35,6 +40,13 @@ Assert-LDDemoInputs
 # Seconds-fast offline contracts first: no engine starts on a ledger, objective or grammar regression.
 & python -B (Join-Path $PSScriptRoot 'CheckOfflineContracts.py')
 if ($LASTEXITCODE -ne 0) { throw 'CheckOfflineContracts.py failed; fix the offline contracts before starting any match.' }
+if ($Brawl) {
+    if ($BotMatch -or $UIOnly -or $NetEmulation -or $DevContentReload -or $PSBoundParameters.ContainsKey('AICount')) {
+        throw '-Brawl plays the six roster opponents at a fixed step; it does not combine with -BotMatch, -UIOnly, -NetEmulation, -DevContentReload or -AICount.'
+    }
+    $Telemetry = $true
+    $Accelerated = $true
+}
 if ($BotMatch) {
     if ($UIOnly -or $NetEmulation -or $DevContentReload) { throw '-BotMatch is the accelerated telemetry run with a verdict; it does not combine with -UIOnly, -NetEmulation or -DevContentReload.' }
     $Telemetry = $true
@@ -47,7 +59,8 @@ if (-not $Telemetry -and $PSBoundParameters.ContainsKey('MatchCount')) { throw '
 if ($Accelerated -and -not $Telemetry) { throw '-Accelerated applies only to -Telemetry; the full-room check runs on real connections in real time.' }
 if ($UIOnly -and $Telemetry) { throw '-UIOnly is the interface part of the full-room check; it does not combine with -Telemetry.' }
 if ($DevContentReload -and (-not $Telemetry -or $PackageRoot)) { throw '-DevContentReload applies only to -Telemetry on the editor build; a package must be cooked again.' }
-$scenario = if ($BotMatch) { 'DemoOpponent-BotMatch' }
+$scenario = if ($Brawl) { 'DemoOpponent-Telemetry-Brawl' }
+    elseif ($BotMatch) { 'DemoOpponent-BotMatch' }
     elseif ($Telemetry) { 'DemoOpponent-Telemetry' + $(if ($Accelerated) { '-Accelerated' } else { '' }) }
     elseif ($UIOnly) { 'DemoOpponent-UI' } else { 'DemoOpponent-FullRoom' }
 $output = New-LDArtifactDirectory ($scenario + $(if ($PackageRoot) { '-Packaged' } else { '' }) +
@@ -205,7 +218,45 @@ function Invoke-OpponentTelemetry {
     Write-Host "DEV-only opponent telemetry recorded $MatchCount match(es) of one idle Host and $AICount AI. It describes these matches; it is not an AI acceptance check or a balance verdict. Evidence: $output"
 }
 
+function Invoke-BrawlTelemetry {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    for ($match = 1; $match -le $MatchCount; $match++) {
+        $role = 'Brawl{0:D2}' -f $match
+        Start-LDDemoRole -Harness $harness -Role $role -Url '/Game/Lockdown/Brawl/Maps/L_BrawlArena?listen?LDBrawlHumans=1?Name=DemoBrawlHost' -Arguments {
+            param($user, $log)
+            $arguments = '-unattended -nop4 -nosound -multihome=127.0.0.1 -nullrhi -port={0} -UseFixedTimeStep -FPS=60 -UserDir="{1}" -LDBrawlHostAI -LDBrawlExitOnResult -abslog="{2}"' -f $port,$user,$log
+            if ($LogCmds) { $arguments += " -LogCmds=""$LogCmds""" }
+            if ($ExtraArguments) { $arguments += " $($ExtraArguments.Trim())" }
+            if ($Trace) { $arguments += ' -trace=cpu,frame,bookmark,counters -statnamedevents -tracefile="{0}"' -f (Join-Path $output "$role.utrace") }
+            $arguments
+        }
+        $process = $processes[$processes.Count - 1]
+        $log = Join-Path $output "$role.log"
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        $fault = $null
+        while (-not $process.HasExited) {
+            if ([DateTime]::UtcNow -ge $deadline) { $fault = "timed out after $TimeoutSeconds s"; break }
+            if ((Test-Path -LiteralPath $log) -and ($hit = Select-String -LiteralPath $log -Pattern 'LD_DEMO_AUTHORITY_FAULT|Fatal error' | Select-Object -First 1)) { $fault = $hit.Line; break }
+            Start-Sleep -Milliseconds 500
+            $process.Refresh()
+        }
+        if ($fault) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            [void]$process.WaitForExit(30000)
+            throw "Brawl telemetry tournament $match failed: $fault. Evidence: $output"
+        }
+        if (-not (Select-String -LiteralPath $log -Pattern 'LD_BRAWL_RESULT ' -SimpleMatch -Quiet)) {
+            throw "Brawl telemetry tournament $match exited (code $($process.ExitCode)) without LD_BRAWL_RESULT. Evidence: $output"
+        }
+    }
+    $errors = @(Get-LDDemoLogErrors -Harness $harness -Pattern 'Fatal error|Assertion failed|Log(?!Python:)\w+: (Error|Fatal):|LD_DEMO_AUTHORITY_FAULT')
+    if ($errors.Count) { throw "Brawl telemetry logged an error: $($errors[0].Line). Evidence: $output" }
+    Invoke-LDTool -Tool 'python' -ToolArguments @('-B', (Join-Path $PSScriptRoot 'SummarizeBrawlTelemetry.py'), $output) -LogPath (Join-Path $output 'BrawlSummary.txt')
+    Write-Host "DEV-only brawl telemetry recorded $MatchCount tournament(s) of the six roster opponents (the Host on the bench) at a fixed 60 steps/s, unrendered, in $([int]$watch.Elapsed.TotalSeconds) s of wall time. It describes these tournaments; it is not a balance verdict. Evidence: $output"
+}
+
 try {
+    if ($Brawl) { Invoke-BrawlTelemetry; return }
     if ($Telemetry) { Invoke-OpponentTelemetry; return }
     if ($UIOnly) { Invoke-OpponentUI; return }
     Start-OpponentRole 'Host' '/Game/Lockdown/Generated/Maps/L_Demo?listen?Name=DemoOpponentHost'

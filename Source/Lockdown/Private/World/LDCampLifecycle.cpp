@@ -1,4 +1,5 @@
 #include "World/LDCampLifecycle.h"
+#include "Framework/LDDemoEntry.h"
 #include "Development/LDCampGrowth.h"
 #include "Development/LDDemoContentIds.h"
 #include "Framework/LDMatchTimeline.h"
@@ -230,8 +231,11 @@ bool BuildRoster(const FLDDemoContentDefinitions& Content, const FLDDemoWorldGeo
 bool BuildTestFieldRoster(const FLDDemoContentDefinitions& Content, const FLDDemoWorldGeometry& World,
     FLDCampRoster& Out, FString& Error)
 {
+    // 淫人王 plan v2: the brawl arena keeps the scene-layout bookkeeping of a test field but never stands its dummies (its
+    // RespawnsAndWorld runs only the brawl flow); the roster answers to ring 0's first seat.
+    const bool bBrawl = World.MapId == LDDemoEntry::BrawlWorldId;
     const FLDDemoWorldAnchor* Origin = World.Anchors.FindByPredicate(
-        [](const FLDDemoWorldAnchor& Row) { return Row.Id == TestFieldOriginAnchor; });
+        [bBrawl](const FLDDemoWorldAnchor& Row) { return Row.Id == (bBrawl ? TEXT("brawl_0_0") : TestFieldOriginAnchor); });
     FVector OriginCm;
     if (!Origin || Origin->SurfaceId.IsEmpty() || !Origin->PositionCm.ToVector(OriginCm, Error))
     {
