@@ -23,7 +23,8 @@ All painted by `LDBrawlHud::Paint` on one full-screen `ULDPaintLayer` in `ULDUIR
 | Foe build | under the duel bar, pick window only | the foe's cards and actives (`LDResultBuild::Make`) |
 | Standings strip | left | compact rank, name, record; "战绩 Tab 展开" |
 | Table | centre, on Tab or for the whole settle stage | rank, seat, family, one mark per round (beat, lost, a dash for a draw), 胜 / 平 / 负 / 净击倒, my row in orange, 王 neon for the leader; under it how my duel was ruled, "N 秒后进下一回合" and the skip |
-| Others | under the duel bar once mine is decided | "等另外两场" with their live scores |
+| Others | under the duel bar once mine is decided or waits | "还有 n 场在打" with their live scores, ← → while another ring can be watched |
+| Championship card | bottom, while the own championship waits | both finalists, records, who beat whom, the head start, the opponent's build |
 | Crown | full screen at the end | the lit ring and the dancing champion, neon 淫人王, their plate; then the results page at the right: places, records, net knockouts |
 
 In a brawl world the classic score bug (top left), the minimap, the classic held scoreboard and the death panel (its
@@ -33,6 +34,32 @@ the callouts and the brawl table replace them. The 战况 link reads 战绩.
 Lobby: when the host turns 淫人王 on, a neon 淫人王 sign lights on the room's right wall with
 "五场循环赛 · 第一对第二打冠军战 · 约 10 分钟", and the rule line under the room count swaps from the classic badge line to
 "六人循环斗牛 · 先拿 2 次击倒赢一场". Turned off, the room is exactly the classic one.
+
+## Watching
+
+A seat whose duel is decided, or whose championship waits, watches a ring still fighting (`ALDPlayerController::IsWatching`,
+`BenchFocus`). `LDBrawlHud::BuildWatched` makes that duel a model of its own: the duel bar shows its two sides with both life bars,
+its callouts name who took the ball (never 你 / 他), and every score there sounds alike. Left and right arrows ask for the next ring
+(`CycleBrawlWatch`). `ULDBrawlStage::FrameWatched` frames both fighters as for their own players.
+
+`bWaitingForLoad`: the bar reads 等待加载 with no countdown and the pick page is closed.
+
+The closed match's board pairs nobody, so `ULDUIRoot` keeps the placement round's scores as last seen (`FInputs::Placed`) for the
+results page.
+
+## Pick page and entry curtain
+
+- `ULDBrawlPick` stands in for the build page through the pick window: both builds in words, up to four large cards with where
+  each one goes, reroll / skip / open the build page. A refused pick gives the cards back after a second.
+- `ULDBrawlEntry` hangs a curtain with the round's three pairings over the travel into the arena and lifts it once they are known
+  (`LD_BRAWL_ENTRY`).
+
+## Opponents' outfits
+
+`LDBrawlLooks` (Character/LDBrawlLooks.h) gives each roster family pieces to wear over the shared body and a slightly different
+build, so the six differ by outline: gloves, hard hat and hammer, kite, frame pack, steel door, visor and scarf. Engine shapes in
+the house surface, no collision, no gameplay size; `ULDHumanoidVisualComponent::DressBrawl` hangs them, keyed on the board's
+family label. The classic mode never calls it.
 
 ## Moments
 
