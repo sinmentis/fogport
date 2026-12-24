@@ -38,8 +38,6 @@ struct LOCKDOWN_API FLDBrawlRules
     int32 PickRerolls = 1;
     int32 LoserExtraRerolls = 1;
     int64 FamilyBiasBp = 5000;
-    double ArenaRadiusCm = 700.;
-    double EntryRadiusCm = 550.;
 
     // Round-robin rounds (every seat meets every other once) plus the placement round.
     int32 RobinRounds() const { return Seats - 1; }

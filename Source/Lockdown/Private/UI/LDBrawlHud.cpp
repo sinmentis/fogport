@@ -314,6 +314,11 @@ namespace
         Text(P, L + 2, M.ActLockIn > 0.f ? FString(TEXT("硬直")) : FString(TEXT("F 架招")), Plain(13.f), KeyBox.GetCenter(),
             bReady ? LDBroadcast::Ink : LDBroadcast::White, FVector2D(.5, .5));
         if (M.bParryOpen) { Frame(P, L + 4, Face.ExpandBy(2.), LDBroadcast::White, 3.f); }
+        const double Refused = Moments.ParryRefusedAge(Now);
+        if (!M.bParryOpen && Refused >= 0. && Refused < .35)
+        {
+            Frame(P.WithOpacity(1.f - LDTween::Progress(Refused, .35, LDTween::ECurve::EaseIn)), L + 4, Face.ExpandBy(2.), LDBroadcast::LiveRed, 3.f);
+        }
         const double ReadyAge = Moments.ParryReadyAge(Now);
         if (ReadyAge >= 0. && ReadyAge < LDMotionTokens::Ring) { LDFx::Burst(P, L + 4, Face, LDBroadcast::Orange, ReadyAge, 1.2f); }
         const double Caught = Moments.ParryCaughtAge(Now), Whiff = Moments.ParryWhiffAge(Now);
@@ -745,6 +750,7 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
     if (In.bParry)
     {
         M.bParry = true;
+        M.ParryRefusals = In.ParryRefusals;
         if (In.bClock)
         {
             M.ParryReadyIn = In.ParryReadyAtMs > In.NowMs ? Seconds(In.ParryReadyAtMs - In.NowMs) : 0.f;
@@ -979,9 +985,11 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
             if (bParryWasOpen && !M.bParryOpen) { ParryClosedAt = Now; }
             if (ParryClosedAt >= 0. && M.ActLockIn > 0.f) { ParryClosedAt = -1.; ParryWhiffAt = Now; OutCues.Add(ELDAudioCue::LockoutOn); }
             else if (ParryClosedAt >= 0. && Now - ParryClosedAt >= .15) { ParryClosedAt = -1.; ParryCaughtAt = Now; }
+            if (M.ParryRefusals != ParryRefusalsSeen) { ParryRefusedAt = Now; }
             if (ParryWasIn > 0.f && M.ParryReadyIn <= 0.f) { ParryReadyAt = Now; OutCues.Add(ELDAudioCue::UISlotReady); }
         }
         if (M.ParryReadyIn > ParryWasIn + .5f) { ParryTotal = FMath::Max(1.f, M.ParryReadyIn); }
+        ParryRefusalsSeen = M.ParryRefusals;
         bParryWasOpen = M.bParryOpen;
         ParryWasIn = M.ParryReadyIn;
     }

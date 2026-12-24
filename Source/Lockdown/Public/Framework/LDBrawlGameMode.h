@@ -155,6 +155,9 @@ protected:
     TMap<FGuid, int32> Watching;
     void PushArenaStates();
     void PublishBoard();
+    // Everything the public board shows that can change during a match, as numbers: the board is built again when they move.
+    TArray<int64> BoardFacts() const;
+    TArray<int64> PublishedFacts;
     FString SeatName(int32 Seed) const;
 
     FLDBrawlTournament Table;

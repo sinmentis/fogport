@@ -120,14 +120,6 @@
       "unit": "ratio",
       "value": 0.5
     },
-    "BRAWL.ArenaRadius": {
-      "unit": "cm",
-      "value": 700
-    },
-    "BRAWL.EntryRadius": {
-      "unit": "cm",
-      "value": 550
-    },
     "BRAWL.RailDropSec": {
       "unit": "s",
       "value": 18

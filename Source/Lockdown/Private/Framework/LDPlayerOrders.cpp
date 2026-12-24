@@ -859,9 +859,21 @@ void ALDPlayerController::ServerDuelParry_Implementation(uint32 Generation)
     FLDCombatCaller Caller;
     FString Reason;
     if (!Mode || !Mode->Combat || !Mode->Combat->ResolveControllerCaller(*this,Caller,Reason) || Generation!=Caller.Match.Generation)
-    { return; }
+    {
+        ClientDuelParryRefused(TEXT("对局已变化"));
+        return;
+    }
     if (!Mode->Combat->StartDuelParry(Caller,Reason))
-    { UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PARRY_REFUSED src=%s reason=%s"),*LDLog::Id(Caller.EntityId),*Reason); }
+    {
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PARRY_REFUSED src=%s reason=%s"),*LDLog::Id(Caller.EntityId),*Reason);
+        ClientDuelParryRefused(Reason);
+    }
+}
+
+void ALDPlayerController::ClientDuelParryRefused_Implementation(const FString& Reason)
+{
+    ++ParryRefusals;
+    PostIntentNotice(Reason);
 }
 
 void ALDPlayerController::SyncBarrageAim()

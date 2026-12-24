@@ -30,7 +30,7 @@
 
 - `LD_DUEL_CAST t src active slot face outcome took_ms whiff_ms`：每次学会的 Q/W/E 伤害技能出手后判一次，`outcome` 是 hit、parried、dashed、missed、walked。命中率就从这里算。
 - `LD_DUEL_SWING outcome=walked|landed`：普攻出手时的距离复查。
-- `LD_DUEL_PARRY outcome=open|caught|whiff`、`LD_DUEL_PARRY_REFUSED`、`LD_DUEL_GUARD`、`LD_DUEL_DASH`、`LD_DUEL_STAGGER`、`LD_DUEL_PUSH`。
+- `LD_DUEL_PARRY outcome=open|caught|whiff`、`LD_DUEL_PARRY_REFUSED`（原因同时发给按键的玩家：提示一行，F 槽闪一下红框）、`LD_DUEL_GUARD`、`LD_DUEL_DASH`、`LD_DUEL_STAGGER`、`LD_DUEL_PUSH`。
 - `LD_DUEL_RECOVER t src active slot pass_ms laid until`：收招开始。`LD_DUEL_PUNISH t body by source basic left_ms`：E 放空或架空的收招里挨的第一下，罚中率从这里算。`LD_DUEL_FEINT t src slot via left_ms paid`：取消前摇（via 是 stop、dash、parry）。
 - 公开标记 `LDObservation::DuelOpen`（schema 53）：E 收招和架空收招期间，双方都看得见（红圈、前倾的姿势、头顶“空”）。
 - `LD_AI_DUEL t contender answer threat flaw parry_refused`：对手每次回答一招（1 走出、2 冲刺、3 架招、4 毛病里的提前冲刺、5 来不及）。同一招连续走开只记第一次。
