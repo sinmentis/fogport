@@ -24,9 +24,9 @@ namespace LDBrawlPortraitsDetail
     const FVector StudioCm(0., 0., 30000.);
     constexpr double CameraCm = 320.;
     constexpr float FarCm = 600.f;
-    // The body settles into its pose and its textures come in sharp.
-    constexpr float StandSeconds = .7f;
-    constexpr int32 StandFrames = 8;
+    // The bodies settle into their poses and their textures come in sharp; then one picture at a time.
+    constexpr float StandSeconds = 3.f, BetweenSeconds = .25f;
+    constexpr int32 StandFrames = 12;
 
     // How each family stands for its picture.
     const TCHAR* StanceOf(const FString& Family)
@@ -56,10 +56,10 @@ bool LDBrawlPortraits::Compose(TConstArrayView<FLinearColor> Shot, int32 OutWide
     const auto IsBody = [FarCm](const FLinearColor& C) { return C.A > 0.f && C.A < FarCm; };
     // The body's bright parts (nine tenths of the way up) set the exposure.
     TArray<float> Light;
-    for (int32 I = 0; I < Shot.Num(); I += 13) { if (IsBody(Shot[I])) { Light.Add(FMath::Max3(Shot[I].R, Shot[I].G, Shot[I].B)); } }
+    for (int32 I = 0, Step = FMath::Max(1, Shot.Num() / 60000); I < Shot.Num(); I += Step) { if (IsBody(Shot[I])) { Light.Add(FMath::Max3(Shot[I].R, Shot[I].G, Shot[I].B)); } }
     if (Light.Num() < 16) { return false; }
     Light.Sort();
-    const double Gain = .55 / FMath::Max(1e-4, double(Light[Light.Num() * 9 / 10]));
+    const double Gain = .42 / FMath::Max(1e-4, double(Light[Light.Num() * 9 / 10]));
     Out.SetNumUninitialized(OutWide * OutTall);
     for (int32 Y = 0; Y < OutTall; ++Y)
     {
@@ -120,26 +120,22 @@ void ULDBrawlPortraits::Tick(float DeltaSeconds)
             if (Slot >= 0 && Slot < int32(UE_ARRAY_COUNT(Shots))) { Queue.AddUnique(Slot); }
         }
         bListed = !Queue.IsEmpty();
-        return;
-    }
-    if (Queue.IsEmpty()) { Close(); return; }
-    if (!IsValid(Subject))
-    {
-        Stood = 0.f;
-        Frames = 0;
-        if (!Seat(Queue[0]))
+        for (int32 I = Queue.Num() - 1; I >= 0; --I)
         {
-            UE_LOG(LogLDMatch, Warning, TEXT("LD_BRAWL_PORTRAIT seat=%d taken=0 reason=no_body"), Queue[0]);
-            Queue.RemoveAt(0);
+            if (Seat(Queue[I])) { continue; }
+            UE_LOG(LogLDMatch, Warning, TEXT("LD_BRAWL_PORTRAIT seat=%d taken=0 reason=no_body"), Queue[I]);
+            Queue.RemoveAt(I);
         }
         return;
     }
+    if (Queue.IsEmpty()) { Close(); return; }
     Stood += FMath::Max(0.f, DeltaSeconds);
     if (++Frames < LDBrawlPortraitsDetail::StandFrames || Stood < LDBrawlPortraitsDetail::StandSeconds) { return; }
     Take(Queue[0]);
+    if (IsValid(Subjects[Queue[0]])) { Subjects[Queue[0]]->Destroy(); }
+    Subjects[Queue[0]] = nullptr;
     Queue.RemoveAt(0);
-    Subject->Destroy();
-    Subject = nullptr;
+    Stood = LDBrawlPortraitsDetail::StandSeconds - LDBrawlPortraitsDetail::BetweenSeconds;
 }
 
 bool ULDBrawlPortraits::Seat(int32 Slot)
@@ -169,8 +165,9 @@ bool ULDBrawlPortraits::Seat(int32 Slot)
             Lamp->RegisterComponentWithWorld(World);
         }
     }
-    Subject = ALDBodyPuppet::SpawnModel(*World, uint8(Slot), FTransform(FRotator(0., -12., 0.), LDBrawlPortraitsDetail::StudioCm));
+    ALDBodyPuppet* Subject = ALDBodyPuppet::SpawnModel(*World, uint8(Slot), FTransform(FRotator(0., -12., 0.), LDBrawlPortraitsDetail::StudioCm));
     if (!Subject) { return false; }
+    Subjects[Slot] = Subject;
     const ULDBrawlStage* Stage = ULDBrawlStage::Get(World);
     const LDBrawlLooks::FLook* Look = Stage ? Stage->LookOfSeat(uint8(Slot)) : nullptr;
     ULDHumanoidVisualComponent* Body = Subject->FallingBody();
@@ -179,6 +176,9 @@ bool ULDBrawlPortraits::Seat(int32 Slot)
     Body->HoldPose(LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Lockdown/Art/Characters/hooper/Quaternius/Hooper/%s.%s"), *Name, *Name)), .35f, true);
     TInlineComponentArray<UMeshComponent*> Parts(Subject);
     for (UMeshComponent* Part : Parts) { Part->bForceMipStreaming = true; }
+    // Nothing looks at it but the one picture, so the engine would leave it in its bind pose.
+    TInlineComponentArray<USkeletalMeshComponent*> Bones(Subject);
+    for (USkeletalMeshComponent* Each : Bones) { Each->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; }
     return true;
 }
 
@@ -186,6 +186,8 @@ void ULDBrawlPortraits::Take(int32 Slot)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(LDBrawlPortraits_Take);
     using namespace LDBrawlPortraits;
+    ALDBodyPuppet* Subject = Subjects[Slot];
+    if (!IsValid(Subject)) { return; }
     const double Started = FPlatformTime::Seconds();
     USkeletalMeshComponent* Body = nullptr;
     TInlineComponentArray<USkeletalMeshComponent*> Bodies(Subject);
@@ -213,6 +215,8 @@ void ULDBrawlPortraits::Take(int32 Slot)
         Capture->ShowFlags.SetVolumetricFog(false);
         Capture->ShowFlags.SetAtmosphere(false);
         Capture->ShowFlags.SetMotionBlur(false);
+        // The others stand in the same place.
+        Capture->ShowFlags.SetDynamicShadows(false);
         Capture->SetWorldLocationAndRotation(FVector(LDBrawlPortraitsDetail::StudioCm.X + LDBrawlPortraitsDetail::CameraCm, Head.Y,
             Head.Z + (OverHeadCm - UnderHeadCm) * .5), FRotator(0., 180., 0.));
         Capture->RegisterComponentWithWorld(GetWorld());
@@ -272,9 +276,12 @@ void ULDBrawlPortraits::Take(int32 Slot)
 
 void ULDBrawlPortraits::Close()
 {
-    if (IsValid(Subject)) { Subject->Destroy(); }
+    for (TObjectPtr<ALDBodyPuppet>& Each : Subjects)
+    {
+        if (IsValid(Each)) { Each->Destroy(); }
+        Each = nullptr;
+    }
     if (IsValid(Lamps)) { Lamps->Destroy(); }
-    Subject = nullptr;
     Lamps = nullptr;
     Target = nullptr;
 }

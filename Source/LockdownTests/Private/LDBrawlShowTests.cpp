@@ -196,10 +196,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlPortraitsTest, "Lockdown.Rules.Brawl.Po
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlPortraitsTest::RunTest(const FString&)
 {
-    // The head's 52 cm fill the plate's height, centred.
-    const FBox2D Box = LDBrawlPortraits::PlateBox(FBox2D(FVector2D(100., 200.), FVector2D(152., 252.)));
-    TestTrue(TEXT("One px a cm on a 52 px plate"), FMath::IsNearlyEqual(Box.GetSize().Y, 120.) && FMath::IsNearlyEqual(Box.GetSize().X, 96.));
-    TestTrue(TEXT("The hat's top at the plate's"), FMath::IsNearlyEqual(Box.Min.Y, 192.) && FMath::IsNearlyEqual(Box.GetCenter().X, 126.));
+    // The head's 48 cm fill the plate's height, centred.
+    const FBox2D Box = LDBrawlPortraits::PlateBox(FBox2D(FVector2D(100., 200.), FVector2D(148., 248.)));
+    TestTrue(TEXT("One px a cm on a 48 px plate"), FMath::IsNearlyEqual(Box.GetSize().Y, 120.) && FMath::IsNearlyEqual(Box.GetSize().X, 96.));
+    TestTrue(TEXT("The hat's top at the plate's"), FMath::IsNearlyEqual(Box.Min.Y, 192.) && FMath::IsNearlyEqual(Box.GetCenter().X, 124.));
     // 8 x 8 finished: the left half a body at 300 cm, dim; the rest empty; one column split down its middle.
     const auto Shot = [](float Light)
     {
@@ -209,8 +209,9 @@ bool FLDBrawlPortraitsTest::RunTest(const FString&)
     };
     TArray<FColor> Dim, Bright, Bad;
     TestTrue(TEXT("A body makes a picture"), LDBrawlPortraits::Compose(Shot(.02f), 8, 8, 600.f, Dim) && LDBrawlPortraits::Compose(Shot(20.f), 8, 8, 600.f, Bright));
+    if (!TestEqual(TEXT("Every pixel"), Dim.Num(), 64) || !TestEqual(TEXT("Every pixel, lit"), Bright.Num(), 64)) { return false; }
     TestTrue(TEXT("Solid, half and clear"), Dim.Num() == 64 && Dim[0].A == 255 && FMath::Abs(int32(Dim[4].A) - 128) <= 1 && Dim[7].A == 0);
-    TestTrue(TEXT("Any lamp gives the same exposure"), Dim[0] == Bright[0] && Dim[0].R > 150 && Dim[0].R < 250);
+    TestTrue(TEXT("Any lamp gives the same exposure"), Dim[0] == Bright[0] && Dim[0].R > 150 && Dim[0].R < 230);
     TestTrue(TEXT("The empty side leaves the edge its colour"), Dim[4].R == Dim[0].R);
     TestFalse(TEXT("Nobody there, no picture"), LDBrawlPortraits::Compose(TArray<FLinearColor>(Shot(1.f)).FilterByPredicate([](const FLinearColor&) { return false; }), 8, 8, 600.f, Bad));
     TArray<FLinearColor> Empty;
