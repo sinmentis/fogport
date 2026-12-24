@@ -1101,14 +1101,14 @@ TArray<FString> ALDGameMode::OpponentAINames(TConstArrayView<FGuid> Slots) const
     {
         if (Pair.Value.Kind == ELDContenderKind::Human) { Humans.AddUnique(Pair.Value.Name); }
     }
-    // 淫人王 plan v2: the brawl's opponent seats are the roster's entries in slot order.
+    // 淫人王 plan v2: the brawl's opponent seats run through the roster (LDBrawlRoster::EntryOfSeat).
     if (IsBrawlMode())
     {
         TArray<FString> Names;
         const TConstArrayView<FLDBrawlRosterEntry> Roster = LDBrawlRoster::Entries();
         for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
         {
-            Names.Add(Roster.IsValidIndex(Slot) ? FString(Roster[Slot].Name) : FString::Printf(TEXT("AI 对手 %d"), Slot + 1));
+            Names.Add(Slot < Roster.Num() ? FString(Roster[LDBrawlRoster::EntryOfSeat(Slot, Slots[0])].Name) : FString::Printf(TEXT("AI 对手 %d"), Slot + 1));
         }
         return Names;
     }

@@ -28,6 +28,12 @@ TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>>& Assigned()
 
 TConstArrayView<FLDBrawlRosterEntry> LDBrawlRoster::Entries() { return MakeArrayView(RosterEntries); }
 
+int32 LDBrawlRoster::EntryOfSeat(int32 Slot, const FGuid& FirstSeat)
+{
+    const uint32 Count = uint32(UE_ARRAY_COUNT(RosterEntries));
+    return int32((GetTypeHash(FirstSeat) % Count + uint32(FMath::Max(Slot, 0))) % Count);
+}
+
 void LDBrawlRoster::Assign(const UWorld* World, const TMap<FGuid, int32>& EntryOfContender)
 {
     if (World) { Assigned().Add(World, EntryOfContender); }
