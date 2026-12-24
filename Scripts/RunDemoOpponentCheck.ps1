@@ -20,6 +20,9 @@ param([string]$EngineRoot, [string]$PackageRoot, [ValidateRange(300,2400)][int]$
     # the process ends after the result (-LDBrawlExitOnResult). SummarizeBrawlTelemetry.py turns the LD_BRAWL_* lines of
     # every log into BrawlSummary.json. It judges only that each tournament reached its result without an error.
     [switch]$Brawl,
+    # With -Brawl: start in the classic room instead of the arena; the Host presses the 淫人王 switch, ready and 进入擂台
+    # through the lobby's own requests (-LDBrawlFromRoom), travels to the arena and keeps its seat (an idle human).
+    [switch]$FromRoom,
     # Telemetry only: the Host advances a fixed 1/60 s step as fast as the machine allows (-UseFixedTimeStep -FPS=60, as
     # RunBuildEvaluation.ps1 does) instead of following the wall clock. -TimeoutSeconds stays wall-clock time per match.
     [switch]$Accelerated,
@@ -40,6 +43,7 @@ Assert-LDDemoInputs
 # Seconds-fast offline contracts first: no engine starts on a ledger, objective or grammar regression.
 & python -B (Join-Path $PSScriptRoot 'CheckOfflineContracts.py')
 if ($LASTEXITCODE -ne 0) { throw 'CheckOfflineContracts.py failed; fix the offline contracts before starting any match.' }
+if ($FromRoom -and -not $Brawl) { throw '-FromRoom applies only to -Brawl.' }
 if ($Brawl) {
     if ($BotMatch -or $UIOnly -or $NetEmulation -or $DevContentReload -or $PSBoundParameters.ContainsKey('AICount')) {
         throw '-Brawl plays the six roster opponents at a fixed step; it does not combine with -BotMatch, -UIOnly, -NetEmulation, -DevContentReload or -AICount.'
@@ -222,9 +226,12 @@ function Invoke-BrawlTelemetry {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     for ($match = 1; $match -le $MatchCount; $match++) {
         $role = 'Brawl{0:D2}' -f $match
-        Start-LDDemoRole -Harness $harness -Role $role -Url '/Game/Lockdown/Brawl/Maps/L_BrawlArena?listen?LDBrawlHumans=1?Name=DemoBrawlHost' -Arguments {
+        $url = if ($FromRoom) { '/Game/Lockdown/Generated/Maps/L_Demo?listen?Name=DemoBrawlHost' }
+            else { '/Game/Lockdown/Brawl/Maps/L_BrawlArena?listen?LDBrawlHumans=1?Name=DemoBrawlHost' }
+        $seat = if ($FromRoom) { '-LDBrawlFromRoom' } else { '-LDBrawlHostAI' }
+        Start-LDDemoRole -Harness $harness -Role $role -Url $url -Arguments {
             param($user, $log)
-            $arguments = '-unattended -nop4 -nosound -multihome=127.0.0.1 -nullrhi -port={0} -UseFixedTimeStep -FPS=60 -UserDir="{1}" -LDBrawlHostAI -LDBrawlExitOnResult -abslog="{2}"' -f $port,$user,$log
+            $arguments = '-unattended -nop4 -nosound -multihome=127.0.0.1 -nullrhi -port={0} -UseFixedTimeStep -FPS=60 -UserDir="{1}" {2} -LDBrawlExitOnResult -abslog="{3}"' -f $port,$user,$seat,$log
             if ($LogCmds) { $arguments += " -LogCmds=""$LogCmds""" }
             if ($ExtraArguments) { $arguments += " $($ExtraArguments.Trim())" }
             if ($Trace) { $arguments += ' -trace=cpu,frame,bookmark,counters -statnamedevents -tracefile="{0}"' -f (Join-Path $output "$role.utrace") }

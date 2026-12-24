@@ -102,6 +102,12 @@ protected:
 
     void TryStartBrawl();
 #if !UE_BUILD_SHIPPING
+public:
+    // DEV room-path check (-LDBrawlFromRoom, RunDemoOpponentCheck.ps1 -Brawl -FromRoom): the local host in the classic
+    // room presses what a player presses (淫人王 switch, ready, 进入擂台) through the same controller requests the lobby
+    // buttons send; the arena then plays the brawl with the host seated.
+    static void StartRoomDriver(class ALDPlayerController& Controller);
+private:
     // DEV telemetry (-LDBrawlHostAI, RunDemoOpponentCheck.ps1 -Brawl): the host leaves its seat for the bench before the
     // start, so the six roster opponents play every seat. False with Error when the host has no seat to give up.
     bool BenchHostForTelemetry(FString& Error);
