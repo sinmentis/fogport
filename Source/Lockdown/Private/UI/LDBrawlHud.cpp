@@ -292,10 +292,10 @@ namespace
         const int32 L = P.Layer + 30;
         constexpr float S = 56.f, Band = 18.f;
         FVector2D At(Size.X * .5 + 300., Size.Y - 170.);
-        if (M.ParryAnchorAbs.bIsValid)
+        // The anchor is in the HUD's own full-screen space, the same as this layer's.
+        if (M.ParryAnchor.bIsValid && M.ParryAnchor.Max.X <= Size.X + 1. && M.ParryAnchor.Max.Y <= Size.Y + 1.)
         {
-            const FVector2D Min = P.Geometry.AbsoluteToLocal(M.ParryAnchorAbs.Min), Max = P.Geometry.AbsoluteToLocal(M.ParryAnchorAbs.Max);
-            At = FVector2D(Max.X - S, Min.Y - S - Band - 12.);
+            At = FVector2D(M.ParryAnchor.Max.X - S, M.ParryAnchor.Min.Y - S - Band - 12.);
         }
         const FBox2D Face(At, At + FVector2D(S, S));
         const FBox2D KeyBox(FVector2D(Face.Min.X, Face.Max.Y), FVector2D(Face.Max.X, Face.Max.Y + Band));

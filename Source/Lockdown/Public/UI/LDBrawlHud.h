@@ -100,8 +100,9 @@ namespace LDBrawlHud
         float ParryReadyIn = 0.f;
         bool bParryOpen = false;
         float ActLockIn = 0.f;
-        // Where the classic action strip's last slot stands on screen (absolute; invalid when unknown): the F slot sits above it.
-        FBox2D ParryAnchorAbs = FBox2D(ForceInit);
+        // Where the classic action strip's rightmost slot stands, in the HUD's full-screen space (invalid when unknown): the F
+        // slot sits above it.
+        FBox2D ParryAnchor = FBox2D(ForceInit);
     };
 
     struct FInputs

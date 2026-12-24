@@ -1846,7 +1846,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     }
 #endif
     BrawlModel=LDBrawlHud::Build(In);
-    if(PC.HUDUI){BrawlModel.ParryAnchorAbs=PC.HUDUI->RightmostActionSlotAbs();}
+    if(PC.HUDUI){BrawlModel.ParryAnchor=PC.HUDUI->RightmostActionSlotBox();}
     bBrawlTableHeld=PC.HUDUI&&PC.HUDUI->IsScoreboardHeld();
     const double Now=FPlatformTime::Seconds();
     TArray<ELDAudioCue> Cues;

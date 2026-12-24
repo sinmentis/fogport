@@ -8909,15 +8909,17 @@ void ULDHUD::BuildFormulaStyles(float TextScale)
     ActionFormulaText->SetTextStyleSet(ActionFormulaStyles);
 }
 
-FBox2D ULDHUD::RightmostActionSlotAbs() const
+FBox2D ULDHUD::RightmostActionSlotBox() const
 {
     FBox2D Best(ForceInit);
+    const FGeometry& Root=GetCachedGeometry();
+    if(Root.GetLocalSize().X<=1.f){return Best;}
     for(const FLDHUDActionSlot& Entry:ActionSlots)
     {
         if(!Entry.Box||!Entry.Box->IsVisible()){continue;}
         const FGeometry& G=Entry.Box->GetCachedGeometry();
         if(G.GetLocalSize().X<=1.f){continue;}
-        const FVector2D Min=G.LocalToAbsolute(FVector2D::ZeroVector),Max=G.LocalToAbsolute(G.GetLocalSize());
+        const FVector2D Min=Root.AbsoluteToLocal(G.LocalToAbsolute(FVector2D::ZeroVector)),Max=Root.AbsoluteToLocal(G.LocalToAbsolute(G.GetLocalSize()));
         if(!Best.bIsValid||Min.X>Best.Min.X){Best=FBox2D(Min,Max);}
     }
     return Best;

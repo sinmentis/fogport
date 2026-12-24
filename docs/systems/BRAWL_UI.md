@@ -81,7 +81,7 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
 The duel parry belongs to claude/brawl-combat (`BRAWL_COMBAT.md`); the HUD only reads the own owner view
 (`FLDCombatOwnerView::bDuelParry`, `DuelParryReadyAtMs`, `DuelParryUntilMs`, `DuelActLockUntilMs`, brawl only). The F slot is
-painted by `LDBrawlHud` above the classic strip's rightmost slot (`ULDHUD::RightmostActionSlotAbs`), because the strip's right
+painted by `LDBrawlHud` above the classic strip's rightmost slot (`ULDHUD::RightmostActionSlotBox`), because the strip's right
 side already carries the hand count and the build key. It shows 架 on ink, the key band "F 架招" (orange when ready), the
 cooldown draining from the top with its seconds, a white frame while the window is open, 硬直 in live red during the whiff's
 act lock, and 架住 / 架空 for a beat after a window closes.
