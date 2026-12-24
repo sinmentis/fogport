@@ -1422,6 +1422,16 @@ bool ALDCombatDirector::BuildOwnerView(const FLDCombatCaller& Caller, FLDCombatO
             Out.LastEmpowerAtMs=Body->LastEmpowerAtMs;
         }
     }
+    if (DuelRules().bParry || DuelRules().bWhiff)
+    {
+        Out.bDuelParry=DuelRules().bParry;
+        if (Body)
+        {
+            Out.DuelParryReadyAtMs=Body->DuelParryReadyAtMs;
+            Out.DuelParryUntilMs=Body->bDuelParryOpen ? Body->DuelParryUntilMs : 0;
+            Out.DuelActLockUntilMs=Body->DuelActLockUntilMs;
+        }
+    }
     if (Body)
     {
         Out.HPP2=Body->Resources.HpP2;

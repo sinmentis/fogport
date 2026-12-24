@@ -1,4 +1,5 @@
 #include "Combat/LDCombatDirector.h"
+#include "Combat/LDCombatDuel.h"
 #include "Combat/LDCombatPreInput.h"
 #include "Core/LDLog.h"
 #include "Core/LDTrace.h"
@@ -29,6 +30,12 @@ const FLDDemoContentSnapshot* ALDCombatDirector::Catalog() const
 {
     const auto* Mode=Core();
     return Mode && Mode->DemoContent ? Mode->DemoContent.Get() : nullptr;
+}
+
+const FLDBrawlCombat& ALDCombatDirector::DuelRules() const
+{
+    const FLDDemoContentSnapshot* Content=Catalog();
+    return LDCombatDuel::Of(Content ? &Content->Get() : nullptr);
 }
 
 FVector ALDCombatDirector::FootOf(const ALDCharacter& Body)
@@ -395,6 +402,8 @@ bool ALDCombatDirector::RunEffects(const FLDGameplayWritePermit& Permit, FString
     // Half-open statuses end before this boundary's hits; regeneration already settled in Actions.
     if (Proto.bAgency) { AdvanceAgency(Now); }
     { TRACE_CPUPROFILER_EVENT_SCOPE(LDEffects_ExpireStatuses); ExpireStatuses(Now); }
+    // 淫人王 step 2: parry windows and casts judged by now (whiff recovery, cast telemetry).
+    if (!AdvanceDuel(Now,Error)) { return false; }
     // B12: voluntary dashes that completed by now (motion already ran to this boundary) arm their empowered packages.
     if (!LD_TRACED(LDEffects_Dashes,ResolveDashCompletions(Now,Error))) { return false; }
     // Zones, burns and element records due now join this boundary's hits and projectiles.

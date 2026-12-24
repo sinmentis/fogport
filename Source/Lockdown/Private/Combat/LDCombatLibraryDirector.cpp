@@ -792,6 +792,9 @@ bool ALDCombatDirector::TryFlop(FLDBodyCombatState& Body, const FLDCombatHit& Hi
     using namespace LDCombatLibraryDetail;
     bVoided=false;
     if (!Hit.SourceEntity.IsValid() || Hit.SourceEntity==Body.Victim.EntityId) { return true; }
+    // 淫人王 step 2: the innate parry and the D's guard answer first (nothing outside a brawl).
+    if (!TryDuelAnswer(Body,Hit,NowMs,bVoided,Error)) { return false; }
+    if (bVoided) { return true; }
     // 打回去 (Phase 2E 街头当身): through its whole window the reflect stance also answers a third punch or a dash.
     if (Body.ReflectUntilMs>NowMs)
     {

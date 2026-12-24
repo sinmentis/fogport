@@ -103,6 +103,9 @@ struct FLDCombatCastLedger
     TArray<FLDCombatBodyRef> CrowdStruck;
     // projectile_return on the release: its 后撤 (dash_back) comes back to where it started.
     bool bRecoilReturns=false;
+    // 淫人王 step 2: the release struck an enemy contender, or was caught by a parry or a dash guard (the whiff judgement and
+    // the cast telemetry, ALDCombatDirector::AdvanceDuel).
+    bool bDuelStruck=false, bDuelParried=false, bDuelGuarded=false;
     // Auto-empower: the caster's serial of an empowered release (0 = none); its hits never give their caster momentum.
     int32 EmpowerSerial=0;
     // Source inheritance: the release's payload template (BuildReleasePayload). Every carrier the release leaves behind (zone,
@@ -358,6 +361,10 @@ struct FLDCombatActiveTerms
     int64 PushScaleBp=10000;
     double PushAddCm=0;
     FLDEmpowerShape EmpowerShape;
+    // 淫人王 step 2 (FLDBrawlCombat::bPush): the release's own push before its cards grew it (0: none, or not a brawl), and
+    // whether 梭哈 still grows its distances (false in a brawl).
+    double DuelPushBaseCm=0;
+    bool bAllInKeepsDistance=true;
 };
 
 // A watched knockback: its first real blocking fact answers once (a wall stun, the library push answers, a bouncy wall).
@@ -580,6 +587,12 @@ struct FLDBodyCombatState
     // FlopStunMs on an attacker within FlopReachCm).
     int64 FlopUntilMs=0, FlopMomentumP2=0, FlopStunMs=0;
     double FlopReachCm=0;
+    // 淫人王 step 2 (LDCombatDuel.cpp, FLDBrawlCombat): the innate parry's window (open until DuelParryUntilMs, judged once it
+    // ends), its cooldown, the whiff and parry-whiff recovery (no basic or skill before DuelActLockUntilMs), the innate D's
+    // guard and when this body may be staggered again.
+    int64 DuelParryUntilMs=0, DuelParryReadyAtMs=0, DuelParryStartedAtMs=0;
+    bool bDuelParryOpen=false;
+    int64 DuelActLockUntilMs=0, DuelGuardUntilMs=0, DuelStaggerReadyAtMs=0;
     // stance_burst: the row and host of the release whose stance stands until StanceBurstUntilMs; the first voided blow spends it.
     TOptional<FLDPassiveEffectRef> StanceBurst;
     FLDCombatSourceRef StanceBurstHost;
@@ -976,6 +989,8 @@ struct FLDCombatHit
     // TargetHPCapP2 on a body that is not a contender.
     int64 TargetMaxHPRatioBp=0, TargetHPRatioBp=0, TargetHPCapP2=0;
     bool bCritical=false;
+    // 淫人王 step 2: a heavy move's hit (FLDCombatActiveTerms::bHeavyCommit), which staggers under DUEL.Stagger.
+    bool bDuelHeavy=false;
     // stat_scale crit on the release: each native direct hit samples a crit at this chance (bp).
     int64 SkillCritChanceBp=0;
     int64 RootDurationMs=0;
@@ -1027,6 +1042,9 @@ struct FLDCombatHit
     bool bSilent=false;              // a zone's periodic slow refresh: no visible hit cue
     double KnockbackCm=0;
     int64 KnockbackMs=0;
+    // 淫人王 step 2: the push this hit's source starts from before its cards grow it (FLDCombatActiveTerms::DuelPushBaseCm, a
+    // third punch's DUEL.ThirdPush); ApplyKnockback caps the grown push at DUEL.PushCardCap of it. 0: no cap.
+    double DuelPushBaseCm=0;
     // 补一脚 (Review1-D): the airborne follow-up's push takes over the marked push's slide; JuggleCarryLiftMs is the marked
     // push's 滞空托举 stretch (ApplyKnockback).
     bool bJuggleCarry=false;
@@ -1507,6 +1525,17 @@ public:
     // A self release's bag stands this far behind its caster (opposite the aim).
     static constexpr double SelfBagBehindCm=150.;
     static constexpr int64 LockMissCooldownMs=1000;
+    // 淫人王 step 2 (LDCombatDuel.cpp): everyone's innate parry, requested by a player (ServerDuelParry) or an opponent. False
+    // with Reason when the ruleset has no parry or the body cannot parry now.
+    bool StartDuelParry(const FLDCombatCaller& Caller, FString& Reason);
+    // The parry and dash-guard answers to another body's hit (TryFlop calls it first): bVoided when the hit is caught.
+    bool TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs, bool& bVoided, FString& Error);
+    // A stagger the landed hit makes (ApplyHit; DUEL.Stagger).
+    bool ShouldDuelStagger(const FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs) const;
+    // When this body's parry is ready again (0: no parry in this ruleset), its window and its action lock, for views and AI.
+    int64 DuelParryReadyAt(const FGuid& Entity) const;
+    // Until when this body can start no basic or skill after a whiff or a parry that caught nothing (0: none).
+    int64 DuelActLockUntil(const FGuid& Entity) const;
     // The share of its momentum cost a locked miss pays (rounded up); the receipt text reads it (CB-04).
     static constexpr int64 LockMissMomentumShareBp=5000;
     // A reflected flight: at most this many reflections, each keeping ReflectKeepBp of the payload.
@@ -1999,6 +2028,8 @@ private:
     // The same owner seen through its life slice (Framework/LDLifeAuthority.h), for files that need no other GameMode state.
     ILDLifeAuthority* Authority() const;
     const FLDDemoContentSnapshot* Catalog() const;
+    // 淫人王 step 2: the catalog's combat switches (FLDBrawlCombat; all off outside a brawl).
+    const FLDBrawlCombat& DuelRules() const;
     int64 NextDueMs(int64 NowMs) const;
     bool RunActions(const FLDGameplayWritePermit& Permit, FString& Error);
     bool RunEffects(const FLDGameplayWritePermit& Permit, FString& Error);
@@ -2841,6 +2872,22 @@ private:
     TMap<FGuid,FLDCombatEntityRecord> Records;
     TArray<FLDCombatHit> PendingHits;
     TArray<FLDCombatProjectile> Projectiles;
+    // 淫人王 step 2: the learned Q/W/E releases of contenders whose outcome is judged at JudgeAtMs (struck, parried, dashed or
+    // missed): the cast telemetry and the whiff recovery (DUEL.Whiff).
+    struct FDuelCastWatch
+    {
+        TWeakPtr<FLDCombatCastLedger> Ledger;
+        FLDCombatBodyRef Caster;
+        FName Active;
+        int32 Slot=INDEX_NONE;
+        uint8 Mode=0;
+        int64 ReleasedAtMs=0, JudgeAtMs=0;
+    };
+    TArray<FDuelCastWatch> DuelCasts;
+    void WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger, ELDCombatEntry Entry,
+        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs);
+    // Judges the casts and parry windows due by NowMs (Advance).
+    bool AdvanceDuel(int64 NowMs, FString& Error);
     TArray<FLDCombatZone> Zones;
     TArray<FLDCombatContactMotion> ContactMotion;
     TArray<FLDCombatBag> Bags;

@@ -1,10 +1,14 @@
 {
   "ruleset": "brawl",
-  "decision": "淫人王改造方案（第二版） https://claude.ai/artifact/YUgp3Ye2PTQ2FFPVVoydtX, approved by Shun 2026-12-24 for step 0/1",
+  "decision": "淫人王改造方案（第二版） https://claude.ai/artifact/YUgp3Ye2PTQ2FFPVVoydtX, approved by Shun 2026-12-24 for step 0/1; step 2 combat (§战斗) and the opponents' fight brain, each change behind its DUEL.* switch",
   "parameters": {
     "VISION.RadiusCm": {
       "unit": "cm",
       "value": 4200
+    },
+    "UNIT.MoveSpeedCmPerSec": {
+      "unit": "cm/s",
+      "value": 300
     }
   },
   "rules": {
@@ -87,6 +91,148 @@
     "BRAWL.EntryRadius": {
       "unit": "cm",
       "value": 550
+    }
+  },
+  "combat": {
+    "DUEL.Projectile": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.ProjectileSpeed": {
+      "unit": "cm/s",
+      "value": 1400
+    },
+    "DUEL.GroundDelay": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.GroundDelaySec": {
+      "unit": "s",
+      "value": 0.5
+    },
+    "DUEL.Lock": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.LockWindupSec": {
+      "unit": "s",
+      "value": 0.3
+    },
+    "DUEL.LockSlack": {
+      "unit": "cm",
+      "value": 60
+    },
+    "DUEL.LockDamage": {
+      "unit": "ratio",
+      "value": 0.8
+    },
+    "DUEL.BasicReach": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.BasicSlack": {
+      "unit": "cm",
+      "value": 30
+    },
+    "DUEL.DashGuard": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.DashGuardSec": {
+      "unit": "s",
+      "value": 0.1
+    },
+    "DUEL.Parry": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.ParryWindowSec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.ParryCooldownSec": {
+      "unit": "s",
+      "value": 12
+    },
+    "DUEL.ParryWhiffSec": {
+      "unit": "s",
+      "value": 0.35
+    },
+    "DUEL.ParrySlow": {
+      "unit": "ratio",
+      "value": 0.3
+    },
+    "DUEL.ParrySlowSec": {
+      "unit": "s",
+      "value": 0.6
+    },
+    "DUEL.Whiff": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.WhiffQWSec": {
+      "unit": "s",
+      "value": 0.25
+    },
+    "DUEL.WhiffESec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.Stagger": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.StaggerSec": {
+      "unit": "s",
+      "value": 0.15
+    },
+    "DUEL.StaggerSlow": {
+      "unit": "ratio",
+      "value": 0.3
+    },
+    "DUEL.StaggerSlowSec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.StaggerGapSec": {
+      "unit": "s",
+      "value": 1.5
+    },
+    "DUEL.Push": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.AcePush": {
+      "unit": "cm",
+      "value": 320
+    },
+    "DUEL.ThirdPush": {
+      "unit": "cm",
+      "value": 120
+    },
+    "DUEL.PushFloor": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "DUEL.PushPerLost": {
+      "unit": "ratio",
+      "value": 1.5
+    },
+    "DUEL.PushCardCap": {
+      "unit": "ratio",
+      "value": 1.5
+    },
+    "DUEL.Health": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.HealthScale": {
+      "unit": "ratio",
+      "value": 0.8
+    },
+    "DUEL.Brain": {
+      "unit": "switch",
+      "value": 1
     }
   }
 }

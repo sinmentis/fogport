@@ -13,6 +13,17 @@ struct FLDBrawlRosterEntry
     // The archetype (原型) of the plan's table.
     const TCHAR* Archetype;
     const TCHAR* BreakoutGoal;
+    // 淫人王 step 2, the duel brain (SourceData/Brawl/brawl_mode.json roster[].flaw on claude/brawl-model, BRAWL_MODEL.md §6):
+    // the flaw a player can use against it (edge_chase, predictable_route, early_dash, stays_home, fixed_parry, dry_spell),
+    // its length where it has one, the normal difficulty's reaction time (a normal draw of mean and spread) and the share of
+    // visible attacks it never answers.
+    const TCHAR* Flaw;
+    int32 FlawMs;
+    int32 ReactionMeanMs;
+    int32 ReactionSdMs;
+    int32 MissBp;
+    // The distance it fights at (cm): the reach of its family's main skills (fists and counters in basic reach).
+    int32 PreferCm;
 };
 
 namespace LDBrawlRoster

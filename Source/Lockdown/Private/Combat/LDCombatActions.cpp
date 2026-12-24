@@ -1,5 +1,6 @@
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDSkillCraft.h"
+#include "Combat/LDCombatDuel.h"
 #include "Framework/LDPacingTypes.h"
 #include "World/LDBreakableProp.h"
 #include "LDPropHits.h"
@@ -1452,6 +1453,27 @@ bool ALDCombatDirector::ReleaseBasic(ALDCharacter& Actor, FLDBodyCombatState& Bo
     }
     UE_LOG(LogLDCombat,Verbose,TEXT("LD_COMBAT_BASIC_RELEASE token=%llu outcome=hit distance_cm=%.0f"),Action.Token,
         FVector::Dist2D(FootOf(Actor),FootOf(*TargetActor)));
+    // 淫人王 step 2 (DUEL.BasicReach): a contender's swing at a contender misses when its target walked further than its range
+    // plus DUEL.BasicSlack during the windup (the cadence stays spent).
+    if (const FLDBrawlCombat& Duel=DuelRules(); Duel.bBasicReach && Body.Victim.Kind==ELDVictimKind::Contender
+        && TargetBody && TargetBody->Victim.Kind==ELDVictimKind::Contender && TargetActor)
+    {
+        const double Distance=FVector::Dist2D(FootOf(Actor),FootOf(*TargetActor));
+        const double Reach=LDCA::ToDouble(Body.AttributeProjection.Final.AttackRangeCm)+Duel.BasicSlackCm;
+        if (Distance>Reach)
+        {
+            Outcome=ELDCombatReject::LockMissOutOfRange;
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_SWING t=%lld by=%s target=%s outcome=walked distance=%.0f reach=%.0f"),
+                Mode->GetAuthorityNowMs(),*LDLog::Id(Body.Victim.EntityId),*LDLog::Id(TargetBody->Victim.EntityId),Distance,Reach);
+            if (Action.Key.Origin!=ELDCombatRequestOrigin::Direct) { LedgerActionRefused(Body.Victim.EntityId,Outcome); }
+            Body.Cues.LastMissAtMs=Mode->GetAuthorityNowMs();
+            FinishAction(Body,Outcome,false);
+            return true;
+        }
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_SWING t=%lld by=%s target=%s outcome=landed distance=%.0f reach=%.0f step=%u"),
+            Mode->GetAuthorityNowMs(),*LDLog::Id(Body.Victim.EntityId),*LDLog::Id(TargetBody->Victim.EntityId),Distance,Reach,
+            uint32(Action.ComboStep));
+    }
     return LandBasic(Actor,Body,Action,Error);
 }
 
@@ -1847,7 +1869,8 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         // A locked skill on a body: a target that left the reach (plus LockSlackCm) or the sight during the windup makes
         // the release miss. The miss pays half its momentum and its cooldown runs LockMissCooldownMs.
         const bool bLockedBody=!bInnate && !bRecast && !Prop;
-        const double ReachCm=bLockedBody ? RangeCm+LockSlackCm
+        const FLDBrawlCombat& Duel=DuelRules();
+        const double ReachCm=bLockedBody ? RangeCm+(Duel.bLock ? Duel.LockSlackCm : LockSlackCm)
             : Action.BarrageShot>0 && Action.BarrageBreakBp>0 ? RangeCm*double(Action.BarrageBreakBp)/10000. : RangeCm;
         bool bFault=false;
         // lock_break: a lock started before its target broke it misses.
@@ -1877,6 +1900,15 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
                 MarkViewChanged(Body.Victim.EntityId);
                 UE_LOG(LogLDCombat,Log,TEXT("LD_COMBAT_LOCK_MISS t=%lld src=%s active=%s paid=%s"),Now,*LDLog::Id(Body.Victim.EntityId),
                     *Source.DefinitionId.ToString(),*LDLog::P2(MissP2));
+                // 淫人王 step 2: a lock that missed is a whiff (its recovery and the cast telemetry).
+                if (Duel.AnyOn() && Body.Victim.Kind==ELDVictimKind::Contender)
+                {
+                    const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
+                    const int64 WhiffMs=LDCombatDuel::WhiffMs(Duel,Slot);
+                    if (WhiffMs>0) { Body.DuelActLockUntilMs=FMath::Max(Body.DuelActLockUntilMs,Now+WhiffMs); }
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld"),
+                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs);
+                }
             }
             return true;
         }
@@ -2175,6 +2207,23 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     const FLDCombatBodyRef SelfRef{Body.Victim,Body.Identity};
     CastLedger->Caster=SelfRef;
     CastLedger->Exit=Source;
+    // 淫人王 step 2: a contender's damaging Q/W/E release is judged once its flight or landing has had time to strike.
+    if (DuelRules().AnyOn() && !bInnate && !Action.bAutoRecast && Action.BarrageShot==0 && Source.Kind==ELDCombatSourceKind::Learned
+        && Body.Victim.Kind==ELDVictimKind::Contender && LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::Damage))
+    {
+        int64 ResolveMs=150;
+        if (TargetDef.Mode==ELDDemoTargetMode::DirectionProjectile)
+        {
+            double CastCm=0;
+            FString RangeError;
+            const double SpeedCm=LDCombatSourceRules::FlightSpeedCmPerSec(TargetDef,*ValuesDef);
+            if (CastRangeCm(Body,TargetDef,CastCm,RangeError) && SpeedCm>0.)
+            { ResolveMs=FMath::RoundToInt64(CastCm/SpeedCm*1000.)+150; }
+        }
+        else if (const FLDDemoEffectDefinition* Landing=LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::GroundImpact))
+        { ResolveMs=Landing->DelayMs+150; }
+        WatchDuelCast(Body,CastLedger,Action.Entry,Source.DefinitionId,TargetDef.Mode,Now,ResolveMs);
+    }
     // A ground or locked release may carry the line its tape or wall lies along (a drag from where it was pressed).
     if (TargetDef.Mode==ELDDemoTargetMode::GroundPoint || TargetDef.Mode==ELDDemoTargetMode::Unit)
     { CastLedger->LineAlong=FVector(Action.Target.Direction).GetSafeNormal2D(); }
@@ -2306,6 +2355,13 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
             if (bInnate)
             {
                 Body.LockBrokenAtMs=Body.DashLockBrokenAtMs=Now;
+                // 淫人王 step 2 (DUEL.DashGuard): nothing lands on the dasher for its first beat.
+                if (const FLDBrawlCombat& Duel=DuelRules(); Duel.bDashGuard && Body.Victim.Kind==ELDVictimKind::Contender)
+                {
+                    Body.DuelGuardUntilMs=Now+Duel.DashGuardMs;
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_DASH t=%lld body=%s guard_until=%lld"),Now,*LDLog::Id(Body.Victim.EntityId),
+                        Body.DuelGuardUntilMs);
+                }
                 ++Body.StateRevision;
             }
             const bool bClampedZeroStop=Distance<=0.;
@@ -2810,7 +2866,8 @@ bool ALDCombatDirector::BuildReleasePayload(const FLDBodyCombatState& Body, cons
     if (!SnapshotOnHit(Body,0,Template,Error)) { return false; }
     FillMechanicsTemplate(Values,ReleaseFoot,Template);
     // The push of this exit: its wall stun rides on it.
-    if (Template.KnockbackCm>0) { Template.KnockbackSource=Source; }
+    if (Template.KnockbackCm>0) { Template.KnockbackSource=Source; Template.DuelPushBaseCm=Terms.DuelPushBaseCm; }
+    Template.bDuelHeavy=Terms.bHeavyCommit;
     // The knockback's own wall stun and impact join what push_crash and impact_magic already set above (never replace them).
     if (const FLDDemoEffectDefinition* Push=LDCA::FindEffect(Values,ELDDemoEffectOp::Knockback))
     {
@@ -3145,7 +3202,10 @@ bool ALDCombatDirector::IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCom
     // A knockback blocks every voluntary action while its displacement lasts (#112 R4).
     return LDCombatControl::Blocks(Body.Roots,Body.Disarms,Body.Stuns,Now,Content->Get().Policies,Action,&Body.Silences)
         || LDControl::TauntBlocks(Body.Taunt,Now,Action)
-        || Body.Knockbacks.ContainsByPredicate([Now](const FLDCombatRoot& Row) { return Row.ExpiresAtMs>Now; });
+        || Body.Knockbacks.ContainsByPredicate([Now](const FLDCombatRoot& Row) { return Row.ExpiresAtMs>Now; })
+        // 淫人王 step 2: a whiffed release or parry leaves no basic and no skill until its recovery ends (walking stays free).
+        || (Now<Body.DuelActLockUntilMs && (Action==ELDCombatControlAction::Basic || Action==ELDCombatControlAction::Cast
+            || Action==ELDCombatControlAction::Skill));
 }
 
 float ALDCombatDirector::MoveAccelScaleOf(const FLDBodyCombatState& Body) const

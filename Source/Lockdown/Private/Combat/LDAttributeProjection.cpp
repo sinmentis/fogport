@@ -617,6 +617,24 @@ private:
                 }
                 Value = Numbers.Value(Quotient.ToInt(), 100);
             }
+            // 淫人王 step 2 (DUEL.Health): the whole max HP x DUEL.HealthScale, floored to a hundredth of a point (off outside a
+            // brawl, so the classic projection never reaches it).
+            if (Attribute == EAttribute::MaxHP && Content.Combat.bHealth && Content.Combat.HealthScaleBp != 10000)
+            {
+                const FExact Scaled = Numbers.Mul(Numbers.Mul(Value, Numbers.Value(Content.Combat.HealthScaleBp, 10000)), Numbers.Value(100));
+                if (!Check.Good || Scaled.N.IsNegative())
+                {
+                    return ArithmeticFailure(Field);
+                }
+                FBig Quotient = Scaled.N;
+                FBig Remainder;
+                Quotient.DivideWithRemainder(Scaled.D, Remainder);
+                if (!Numbers.NativePair({Quotient, FBig(1)}, Field))
+                {
+                    return ArithmeticFailure(Field);
+                }
+                Value = Numbers.Value(Quotient.ToInt(), 100);
+            }
             // Every attribute clamps last to its catalog bounds (#112 §4): allocated points may push a sum past a cap.
             bool bClamped = false, bAboveMax = false;
             FExact Min, Max;
