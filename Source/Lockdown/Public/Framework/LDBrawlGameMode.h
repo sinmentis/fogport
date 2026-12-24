@@ -150,6 +150,8 @@ protected:
     bool bAutoPicked = false;
     TArray<FRing> RingStates;
     UPROPERTY(Transient) TObjectPtr<class ALDBrawlBoard> Board;
+    // The seats' places on the 后街排行 before and after the match (0-based), once it is over.
+    TMap<FGuid, TPair<int32, int32>> LadderMoves;
     bool bCloseDue = false;
 
     void TryStartBrawl();

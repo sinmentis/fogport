@@ -9,6 +9,7 @@
 #include "Region/LDMapRegistry.h"
 #include "World/LDBrawlArena.h"
 #include "Framework/LDBrawlBoard.h"
+#include "Framework/LDBrawlLadder.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Framework/LDPlayerController.h"
 #include "Framework/LDGameState.h"
@@ -269,7 +270,10 @@ double ALDBrawlGameMode::BoundaryOf(int32 Ring, int64 Now) const
 
 bool ALDBrawlGameMode::IsLastDuel(int32 Ring) const
 {
-    for (int32 Other = 0; Other < Table.Duels().Num(); ++Other)
+    // The championship is what everybody waits to see: it is never hurried, and it hurries nobody.
+    const bool bPlacement = Table.IsPlacementRound();
+    if (bPlacement && Ring == 0) { return false; }
+    for (int32 Other = bPlacement ? 1 : 0; Other < Table.Duels().Num(); ++Other)
     {
         if (Other != Ring && !Table.Duels()[Other].IsDone()) { return false; }
     }
@@ -913,7 +917,31 @@ bool ALDBrawlGameMode::CloseModeIfDue(const FLDGameplayWritePermit& Permit, FStr
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_RESULT generation=%u champion=%s places=%s duration_ms=%lld"), MatchContext.Generation,
         *LDLog::Id(Champion), *Line, Permit.GetBoundary().AtMs - MatchStartedAtMs);
     bCloseDue = false;
+    // 后街排行: every placement duel is played for the two seats' places on it. A match without a human leaves it alone.
+    FLDBrawlLadder Ladder;
+    LadderMoves.Reset();
+    TArray<FString> Humans;
+    for (int32 Seed = 0; Seed < Table.Seats(); ++Seed)
+    {
+        const FLDContenderRecord* Record = FindContender(SeedId(Seed));
+        if (Record && Record->Kind == ELDContenderKind::Human) { Humans.Add(Record->Name); }
+    }
+    if (!Humans.IsEmpty())
+    {
+        Ladder = FLDBrawlLadder::Load();
+        Ladder.Join(Humans);
+        TMap<int32, int32> Before;
+        for (const int32 Seed : Places) { Before.Add(Seed, Ladder.PlaceOf(SeatName(Seed))); }
+        for (int32 Place = 0; Place + 1 < Places.Num(); Place += 2) { Ladder.Settle(SeatName(Places[Place]), SeatName(Places[Place + 1])); }
+        for (const int32 Seed : Places)
+        {
+            const int32 After = Ladder.PlaceOf(SeatName(Seed));
+            LadderMoves.Add(SeedId(Seed), TPair<int32, int32>(Before[Seed], After));
+            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_LADDER contender=%s from=%d to=%d"), *LDLog::Id(SeedId(Seed)), Before[Seed] + 1, After + 1);
+        }
+    }
     if (!TryCloseMatch(ELDMatchEndReason::ScoreReached, Champion, Permit.GetBoundary().AtMs, Error)) { return false; }
+    if (!Humans.IsEmpty() && !Ladder.Save()) { UE_LOG(LogLDMatch, Warning, TEXT("LD_BRAWL_LADDER_NOT_SAVED path=%s"), *FLDBrawlLadder::Path()); }
 #if !UE_BUILD_SHIPPING
     // DEV telemetry: one tournament per process; the log holds every LD_BRAWL_* line SummarizeBrawlTelemetry.py reads.
     if (FParse::Param(FCommandLine::Get(), TEXT("LDBrawlExitOnResult")))
@@ -935,6 +963,11 @@ void ALDBrawlGameMode::FillModeResult(FLDResultView& View) const
         if (!Row) { continue; }
         const FLDBrawlStanding& Standing = Table.StandingOf(Places[Place]);
         Row->BrawlPlace = uint8(Place + 1);
+        if (const TPair<int32, int32>* Move = LadderMoves.Find(Id))
+        {
+            Row->BrawlLadderFrom = uint8(FMath::Clamp(Move->Key + 1, 0, 255));
+            Row->BrawlLadderTo = uint8(FMath::Clamp(Move->Value + 1, 0, 255));
+        }
         Row->BrawlWins = uint8(Standing.Wins);
         Row->BrawlDraws = uint8(Standing.Draws);
         Row->BrawlLosses = uint8(FMath::Max(0, Standing.Played - Standing.Wins - Standing.Draws));

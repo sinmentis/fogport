@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Framework/LDBrawlLadder.h"
 #include "Framework/LDBrawlTournament.h"
 #include "Development/LDDemoRuleset.h"
 
@@ -87,6 +88,25 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     TestEqual(TEXT("Runner-up"), Places.Num() > 1 ? Places[1] : -1, 0);
     TestEqual(TEXT("Placement round adds no wins"), Table.StandingOf(1).Wins, 4);
     TestFalse(TEXT("No ball after the end"), Table.PairRound(Error));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlLadderTest, "Lockdown.Rules.Brawl.Ladder",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlLadderTest::RunTest(const FString&)
+{
+    FLDBrawlLadder Ladder;
+    Ladder.Join({TEXT("甲"), TEXT("乙"), TEXT("丙")});
+    Ladder.Join({TEXT("我"), TEXT("乙")});
+    TestTrue(TEXT("A newcomer starts at the bottom, once"), Ladder.Names.Num() == 4 && Ladder.PlaceOf(TEXT("我")) == 3);
+    TestTrue(TEXT("Beating someone above takes his place"), Ladder.Settle(TEXT("我"), TEXT("乙")) && Ladder.PlaceOf(TEXT("我")) == 1
+        && Ladder.PlaceOf(TEXT("乙")) == 3 && Ladder.PlaceOf(TEXT("丙")) == 2);
+    TestFalse(TEXT("Beating someone below moves nobody"), Ladder.Settle(TEXT("甲"), TEXT("我")));
+    TestFalse(TEXT("Nor does a stranger"), Ladder.Settle(TEXT("丁"), TEXT("甲")));
+    FLDBrawlLadder Read;
+    TestTrue(TEXT("It reads back what it wrote"), FLDBrawlLadder::FromJson(Ladder.ToJson(), Read) && Read.Names == Ladder.Names);
+    TestFalse(TEXT("A name twice is refused"), FLDBrawlLadder::FromJson(TEXT("{\"ladder\":[\"甲\",\"甲\"]}"), Read));
+    TestTrue(TEXT("and leaves it as it was"), !FLDBrawlLadder::FromJson(TEXT("half a fi"), Read) && Read.Names == Ladder.Names);
     return true;
 }
 
