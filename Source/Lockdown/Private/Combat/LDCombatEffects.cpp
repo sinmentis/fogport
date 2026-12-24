@@ -502,10 +502,11 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
     if (Damage.DamageP2>0) { MarkEngaged(*Body,NowMs); }
     // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff and its recovery ends), and the first blow a
     // body takes while it stands open is a punished whiff (telemetry).
-    if (Damage.DamageP2>0 && Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId && DuelRules().AnyOn())
+    // A skill turned 非攻击 deals no damage and still lands: what it does to him is its hit.
+    if (Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId && DuelRules().AnyOn())
     {
-        if (Hit.CastLedger && Source) { NoteDuelStrike(*Source,Hit,NowMs); }
-        if (!Body->bDuelPunished && !Hit.bPeriodic && !Hit.bBurnTick && !Hit.bDotTick && !Hit.bStatusSettle && !Hit.bRider && !Hit.bReflect
+        if (Hit.CastLedger && Source && !bProtected) { NoteDuelStrike(*Source,Hit,NowMs); }
+        if (Damage.DamageP2>0 && !Body->bDuelPunished && !Hit.bPeriodic && !Hit.bBurnTick && !Hit.bDotTick && !Hit.bStatusSettle && !Hit.bRider && !Hit.bReflect
             && DuelOpenUntil(*Body,NowMs)>0)
         {
             Body->bDuelPunished=true;

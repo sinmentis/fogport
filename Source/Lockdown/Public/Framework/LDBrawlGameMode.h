@@ -73,6 +73,8 @@ protected:
         // Telemetry: how long in this ball neither duelist had the other in reach of anything it can do, and the last sample.
         int64 NoReachMs = 0;
         int64 ReachAtMs = 0;
+        // Telemetry: when each side was last seen carried by a push or a pull (a ring-out just after one is pushed, not walked).
+        int64 PushedAtMs[2] = {-1000000, -1000000};
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;

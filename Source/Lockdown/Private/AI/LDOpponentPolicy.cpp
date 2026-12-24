@@ -3685,7 +3685,9 @@ bool DecideBuild(const FLDOpponentDecisionFrame& Frame, const FLDDemoContentSnap
             }
         }
     }
-    // A slot of mainly support cards turns 非攻击 while another slot attacks, and back when that no longer holds.
+    // A slot of mainly support cards turns 非攻击 while another slot attacks, and back when that no longer holds. A brawl duelist
+    // keeps every skill attacking: nobody else deals the damage it would give up.
+    if (!Self.Duel.bOn)
     {
         uint8 Slot = 0;
         bool bNonAttack = false;
@@ -6737,6 +6739,26 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
             else { Out.Body = DuelEngage(C, *Foe); }
             if (bActionLive) { Out.Body = FLDOpponentBodyIntent(); Out.Body.Kind = EBody::Keep; }
             return Finish(EMode::Engage, EReason::EngageTarget);
+        }
+        // Nobody to fight in its ring yet or any more (he stands protected before the ball, or is down): it waits inside, and
+        // never takes up the field's errands or steps away from a stronger rival, which would walk it out through a gap.
+        if (Self.Duel.RingRadiusCm > 0)
+        {
+            State.bRecovering = State.bRecoverFarm = State.bEscapingBoss = false;
+            State.RetreatPOI = NAME_None;
+            // A rival out of sight behind a pillar is looked for where he was last seen, then from the middle.
+            const FLDOpponentDuelMemory& M = State.Duel;
+            const bool bSeen = C.Enemies.ContainsByPredicate([&State](const FLDOpponentUnit* Enemy)
+                { return !State.DuelRival.IsValid() || Enemy->ContenderId == State.DuelRival; });
+            const FVector Look = M.FoeLastAtMs >= 0 && C.Now - M.FoeLastAtMs < 3000 ? M.FoeLastCm : Self.Duel.RingCentreCm;
+            const bool bEdge = DuelEdgeRoom(Self.Duel, Self.FootCm) < DuelKeepCm(Self.Duel);
+            Out.Body = Hold(C);
+            if (bEdge || (!bSeen && C.Distance(Look) > 100.))
+            {
+                if (TOptional<FLDOpponentBodyIntent> In = DuelWalk(C, bEdge ? Self.Duel.RingCentreCm : Look, TEXT("duel_wait_in"))) { Out.Body = In.GetValue(); }
+            }
+            if (bActionLive) { Out.Body = FLDOpponentBodyIntent(); Out.Body.Kind = EBody::Keep; }
+            return Finish(EMode::Engage, EReason::NoLegalTarget);
         }
     }
 

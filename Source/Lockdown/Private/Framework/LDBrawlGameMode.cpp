@@ -289,7 +289,7 @@ int32 ALDBrawlGameMode::JudgeRingOut(int32 Ring, int64 Now) const
         if (!ReadLivingBody(SeedId(Table.Duels()[Ring].Side[Side]), Body, Foot)) { continue; }
         At[Side] = Arena->ToLocal(Foot);
         Outside[Side] = LDBrawlArena::OutsideCm(At[Side], Boundary);
-        bPushed[Side] = Combat && Combat->IsForcedPushed(Body, Now);
+        bPushed[Side] = Now - RingStates[Ring].PushedAtMs[Side] <= 500;
     }
     const int32 Victim = LDBrawlArena::RingOutVictim(Outside, Life);
     if (Victim == INDEX_NONE) { return INDEX_NONE; }
@@ -663,6 +663,7 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
         State.BallStartMs = Now;
         State.RailDropAtMs = Now + Rules.RailDropMs;
         State.NoReachMs = 0;
+        State.PushedAtMs[0] = State.PushedAtMs[1] = -1000000;
         State.ReachAtMs = Now;
     }
     if (State.Ball != EBall::Live) { return true; }
@@ -680,6 +681,12 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
             && FVector::Dist2D(Foot[0], Foot[1]) > FMath::Max(Combat->DuelReachCm(SeedId(Duel.Side[0])), Combat->DuelReachCm(SeedId(Duel.Side[1]))))
         { State.NoReachMs += Now - State.ReachAtMs; }
         State.ReachAtMs = Now;
+    }
+    for (int32 Side = 0; Side < 2; ++Side)
+    {
+        FLDCombatBodyRef Body;
+        FVector Foot;
+        if (Combat && ReadLivingBody(SeedId(Duel.Side[Side]), Body, Foot) && Combat->IsForcedPushed(Body, Now)) { State.PushedAtMs[Side] = Now; }
     }
     // The last duel still played hurries: whoever is done waits for this one.
     if (State.RailDropAtMs > Now && IsLastDuel(Ring))
