@@ -80,11 +80,9 @@ Records show 平 only once there is a draw.
 Eight seconds, or until every present human skips: the button under the table or Space, a fresh press
 (`ULDUIRoot::SkipBrawlSettle` → `ALDPlayerController::SkipBrawlSettle`). After it the button reads 已跳过，等其他人.
 
-The server enters a round's results in `CloseRound`, when the settle ends, so the board still carries the standings from before
-the round while the table is up. `LDBrawlHud::Build` therefore adds every decided duel of a round-robin round itself (a seat
-that already has the round's `Played` is not counted twice) and orders the rows as `FLDBrawlTournament::Ranking` does. The one
-key it cannot read is the remaining life: rows equal on wins, head-to-head and net knockouts keep the server's previous order
-and may swap once the settle ends.
+The server enters a round's results as the settle starts (`FLDBrawlTournament::TallyRound`), so the board's rows already hold the
+round while the table is up. `LDBrawlHud::Build` shows their `Wins`, `Played`, `LostMask` and `Rank` as they are and adds
+nothing; a duel decided while others still play enters the records with the settle.
 
 ## Music
 

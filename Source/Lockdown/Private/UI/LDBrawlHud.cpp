@@ -670,69 +670,29 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
         if (End == 6 || Row.KOs == Row.OpponentKOs) { return EOutcome::Drawn; }
         return Row.KOs > Row.OpponentKOs ? EOutcome::Won : EOutcome::Lost;
     };
-    // The records. The server enters a round's wins only when the settle ends (FLDBrawlTournament::CloseRound), so a duel
-    // already decided is added here; without it the settle's table would still show the standings from before the round.
-    struct FRecord { int32 Played = 0, Wins = 0, Rank = 0; uint8 Beat = 0, Lost = 0; };
-    TArray<FRecord, TInlineAllocator<8>> Records;
-    bool bAnyPlayed = false, bAdded = false;
-    for (int32 I = 0; I < View->Rows.Num(); ++I)
-    {
-        const FLDBrawlBoardRow& Row = View->Rows[I];
-        FRecord& Record = Records.AddDefaulted_GetRef();
-        Record.Played = Row.Played; Record.Wins = Row.Wins; Record.Rank = Row.Rank; Record.Beat = Row.BeatMask; Record.Lost = Row.LostMask;
-        const EOutcome Outcome = OutcomeOf(I);
-        // One duel a round: a seat that has played more than the rounds before this one is already entered.
-        if (!M.bPlacement && View->Stage != 4 && Outcome != EOutcome::None && int32(Row.Played) <= M.Round)
-        {
-            ++Record.Played;
-            if (Outcome == EOutcome::Won) { ++Record.Wins; Record.Beat |= uint8(1u << Row.Opponent); }
-            else if (Outcome == EOutcome::Lost) { Record.Lost |= uint8(1u << Row.Opponent); }
-            bAdded = true;
-        }
-        bAnyPlayed |= Record.Played > 0;
-    }
-    if (bAdded)
-    {
-        // FLDBrawlTournament::Ranking's order: wins, wins among the tied, net knockouts; then the remaining life, which the
-        // board does not carry, so the last tie keeps the server's order.
-        TArray<int32, TInlineAllocator<8>> Tied, Order;
-        for (int32 A = 0; A < Records.Num(); ++A)
-        {
-            Order.Add(A);
-            int32& Count = Tied.AddZeroed_GetRef();
-            for (int32 B = 0; B < Records.Num(); ++B) { Count += A != B && Records[A].Wins == Records[B].Wins && (Records[A].Beat >> B & 1) != 0 ? 1 : 0; }
-        }
-        Order.Sort([&](int32 A, int32 B)
-        {
-            if (Records[A].Wins != Records[B].Wins) { return Records[A].Wins > Records[B].Wins; }
-            if (Tied[A] != Tied[B]) { return Tied[A] > Tied[B]; }
-            if (View->Rows[A].NetKOs != View->Rows[B].NetKOs) { return View->Rows[A].NetKOs > View->Rows[B].NetKOs; }
-            return View->Rows[A].Rank < View->Rows[B].Rank;
-        });
-        for (int32 Rank = 0; Rank < Order.Num(); ++Rank) { Records[Order[Rank]].Rank = Rank; }
-    }
+    // The records and the ranks are the server's: it enters a round as its settle starts (FLDBrawlTournament::TallyRound).
+    const bool bAnyPlayed = View->Rows.ContainsByPredicate([](const FLDBrawlBoardRow& Row) { return Row.Played > 0; });
     auto SideOf = [&](int32 Index)
     {
         FSide Side;
         const FLDBrawlBoardRow& Row = View->Rows[Index];
-        const FRecord& Record = Records[Index];
         Side.Id = Row.Contender;
         Side.Row = Index;
         Side.Name = Row.Name;
         Side.Family = Row.Family;
         Side.Seat = In.SeatOf ? In.SeatOf(Row.Contender) : INDEX_NONE;
-        Side.Wins = Record.Wins;
-        Side.Losses = FMath::CountBits(uint32(Record.Lost));
-        Side.Draws = FMath::Max(0, Record.Played - Record.Wins - Side.Losses);
+        Side.Wins = Row.Wins;
+        Side.Losses = FMath::CountBits(uint32(Row.LostMask));
+        Side.Draws = FMath::Max(0, int32(Row.Played) - Side.Wins - Side.Losses);
         Side.NetKOs = Row.NetKOs;
-        Side.Rank = Record.Rank;
+        Side.Rank = Row.Rank;
         Side.KOs = Row.KOs;
         Side.Life = In.LifeOf ? In.LifeOf(Row.Contender) : -1.f;
         Side.bSelf = Row.Contender == In.Self && In.Self.IsValid();
-        Side.bLeader = Record.Rank == 0 && bAnyPlayed && View->Stage != 4;
+        Side.bLeader = Row.Rank == 0 && bAnyPlayed && View->Stage != 4;
         Side.bLostLast = Row.bLostLast;
-        Side.BeatMask = Record.Beat;
-        Side.LostMask = Record.Lost;
+        Side.BeatMask = Row.BeatMask;
+        Side.LostMask = Row.LostMask;
         return Side;
     };
     for (int32 I = 0; I < View->Rows.Num(); ++I) { M.Table.Add(SideOf(I)); }
@@ -825,7 +785,8 @@ FLDBrawlBoardView LDBrawlHud::PreviewView(const FLDBrawlBoardView& Real, const F
         Row.Played = 0; Row.Wins = 0; Row.NetKOs = 0; Row.BeatMask = 0; Row.LostMask = 0; Row.KOs = 0; Row.OpponentKOs = 0;
         Row.bDuelDone = false; Row.bLostLast = false; Row.Target = 2;
     }
-    // Entered results, as CloseRound leaves them: the round before, and once the script is past it the round it replays.
+    // Entered results, as TallyRound leaves them: the round before, and from its settle on the round the script plays (whose
+    // knockouts Play counts while that round is on the board).
     const auto Enter = [&V](int32 Winner, int32 Loser, bool bDraw, int32 Net)
     {
         FLDBrawlBoardRow &W = V.Rows[Winner], &L = V.Rows[Loser];
@@ -837,16 +798,19 @@ FLDBrawlBoardView LDBrawlHud::PreviewView(const FLDBrawlBoardView& Real, const F
     Enter(Me, Others[4], false, 2);
     Enter(Others[0], Others[2], false, 1);
     Enter(Others[1], Others[3], false, 2);
-    if (bFinalHalf)
+    if (T >= 20.)
     {
-        Enter(Me, Others[0], bTies, 2);
-        Enter(Others[1], Others[2], false, 1);
+        Enter(Me, Others[0], bTies, bFinalHalf ? 2 : 0);
+        Enter(Others[1], Others[2], false, bFinalHalf ? 1 : 0);
         Enter(Others[3], Others[4], true, 0);
     }
-    TArray<int32> Order;
-    for (int32 I = 0; I < N; ++I) { Order.Add(I); }
-    Order.StableSort([&V](int32 A, int32 B) { const FLDBrawlBoardRow &X = V.Rows[A], &Y = V.Rows[B]; return X.Wins != Y.Wins ? X.Wins > Y.Wins : X.NetKOs > Y.NetKOs; });
-    for (int32 R = 0; R < N; ++R) { V.Rows[Order[R]].Rank = uint8(R); }
+    const auto RankRows = [&V, N]()
+    {
+        TArray<int32> Order;
+        for (int32 I = 0; I < N; ++I) { Order.Add(I); }
+        Order.StableSort([&V](int32 A, int32 B) { const FLDBrawlBoardRow &X = V.Rows[A], &Y = V.Rows[B]; return X.Wins != Y.Wins ? X.Wins > Y.Wins : X.NetKOs > Y.NetKOs; });
+        for (int32 R = 0; R < N; ++R) { V.Rows[Order[R]].Rank = uint8(R); }
+    };
     // Pairings: me and my foe in ring 1 (ring 0 in the championship), the rest two by two.
     TArray<int32> Rest = Others;
     Rest.Remove(Foe);
@@ -861,7 +825,7 @@ FLDBrawlBoardView LDBrawlHud::PreviewView(const FLDBrawlBoardView& Real, const F
     else if (T < 36.) { V.Stage = 1; V.StageEndsMs = Ms(36.); }
     else if (T < 46.) { V.Stage = 2; V.StageEndsMs = 0; }
     else { V.Stage = 4; V.StageEndsMs = 0; V.Champion = uint8(Me); }
-    if (V.Stage != 2 && V.Stage != 3) { return V; }
+    if (V.Stage != 2 && V.Stage != 3) { RankRows(); return V; }
     // A ball of the script: when it ends, how (FLDBrawlBoardRing::LastEnd), who scored it (0 the first side, 1, 255 nobody)
     // and whether it decides the duel.
     struct FBall { double At; uint8 End; uint8 Side; bool bLast; };
@@ -899,6 +863,7 @@ FLDBrawlBoardView LDBrawlHud::PreviewView(const FLDBrawlBoardView& Real, const F
         Play(Rest[0], Rest[1], First);
         Play(Rest[2], Rest[3], Second);
     }
+    RankRows();
     return V;
 }
 
