@@ -2,6 +2,10 @@
   "ruleset": "brawl",
   "decision": "淫人王改造方案（第二版） https://claude.ai/artifact/YUgp3Ye2PTQ2FFPVVoydtX, approved by Shun 2026-12-24 for step 0/1; step 2 combat (§战斗) and the opponents' fight brain, each change behind its DUEL.* switch",
   "parameters": {
+    "MOMENTUM.Start": {
+      "unit": "momentum",
+      "value": 100
+    },
     "VISION.RadiusCm": {
       "unit": "cm",
       "value": 4200

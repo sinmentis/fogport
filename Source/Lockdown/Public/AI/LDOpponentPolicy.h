@@ -672,6 +672,9 @@ struct FLDOpponentDuelMemory
     bool bHome = false;
     // Since when the rival has kept out of reach of that spot (-1: he is near it).
     int64 HomeFarSinceMs = -1;
+    // Since when the rival has been there to fight (a ball's start), and the own last Q/W/E: a ranged family steps back for
+    // DuelKiteMs after a cast and comes in to punch for momentum in between.
+    int64 FightSinceMs = -1, CastAtMs = -1;
     // early_dash: the foe's current approach was answered with the dash already.
     bool bApproachDashed = false;
     // The ground point of the last duel walk sent (a near repeat keeps that walk instead of re-sending it).
@@ -1222,6 +1225,10 @@ namespace LDOpponentPolicy
     constexpr int64 DuelParryMarginMs = 60;
     // stays_home: how long a rival may keep away from its spot before it moves the spot next to him.
     constexpr int64 DuelHomePatienceMs = 6000;
+    // How long a ranged family keeps its distance after a cast before it comes in to punch, and how far into a ball every
+    // body presses: no E held back, no distance kept (18 s, when the plan's rails drop).
+    constexpr int64 DuelKiteMs = 1200;
+    constexpr int64 DuelPressMs = 18000;
     // The reaction time to one visible attack: a stable normal draw of the roster's mean and spread (fixed_parry: the mean,
     // every time), clamped to [mean - 2 spread, mean + 3 spread] and at least 120 ms, less half the duel cadence (the
     // decision that answers comes on average that late).

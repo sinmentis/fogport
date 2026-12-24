@@ -36,7 +36,7 @@ namespace LDBrawlHud
         FString Family;
         // Lobby seat (body tint, seat ink); INDEX_NONE when the roster does not list it.
         int32 Seat = INDEX_NONE;
-        int32 Wins = 0, Losses = 0, NetKOs = 0, Rank = 0;
+        int32 Wins = 0, Draws = 0, Losses = 0, NetKOs = 0, Rank = 0;
         // Knockouts in the current duel.
         int32 KOs = 0;
         // Remaining life 0..1 of its body; negative when it has none in sight.
@@ -50,12 +50,16 @@ namespace LDBrawlHud
         bool LostTo(const FSide& Other) const { return Other.Row >= 0 && Other.Row < 8 && (LostMask >> Other.Row & 1); }
     };
 
+    // How a decided duel went for one of its sides.
+    enum class EOutcome : uint8 { None, Won, Lost, Drawn };
+
     struct FDuel
     {
         FSide Side[2];
         int32 Ring = INDEX_NONE;
         int32 Target = 2;
         bool bDone = false;
+        bool bDrawn = false;
         bool bFinal = false;
     };
 
@@ -74,6 +78,9 @@ namespace LDBrawlHud
         int32 Target = 2;
         int32 OwnRing = INDEX_NONE;
         bool bDuelDone = false;
+        // The own duel's result once decided. Not the knockout figures: a draw, or a championship given to the higher
+        // standing, can end on equal ones.
+        EOutcome Outcome = EOutcome::None;
         bool bFinal = false;
         // The other rings' duels of this round.
         TArray<FDuel> Others;
@@ -91,7 +98,7 @@ namespace LDBrawlHud
         float BallSec = 0.f;
         float BallCapSec = 35.f;
         float LiveInSec = -1.f;
-        // Balls played in the own duel and how the last one ended (0 none, 1 ko, 2 cap, 3 cap_tie, 4 left).
+        // Balls played in the own duel and how the last one ended (FLDBrawlBoardRing::LastEnd; Ruling says it in words).
         int32 Ball = 0;
         int32 LastEnd = 0;
         // The duel parry (F, brawl only; claude/brawl-combat BRAWL_COMBAT.md) from the own owner view: seconds until it is
@@ -118,16 +125,25 @@ namespace LDBrawlHud
         // The own owner view's duel parry fields (authority ms; 0 when unset).
         bool bParry = false;
         int64 ParryReadyAtMs = 0, ParryUntilMs = 0, ActLockUntilMs = 0;
+        // Each row's rank when the round was paired (empty: the ranks on the board now). A championship decided by standing
+        // reads these, since knockouts move the live ranks while it is played.
+        TArray<uint8> PairedRanks;
     };
     LOCKDOWN_API FModel Build(const FInputs& Inputs);
 
     // Dev capture (-LDBrawlUIPreview): the real board's rows replayed through a scripted minute: pick with the reveal, a
-    // 2:1 duel, the table, the championship's intro and duel, the crown. ElapsedMs loops every 60 s.
+    // duel, the table, the championship's intro and duel, the crown. Every second minute ends its duels on the rulings nobody
+    // scored (a draw, a title by standing).
     LOCKDOWN_API FLDBrawlBoardView PreviewView(const FLDBrawlBoardView& Real, const FGuid& Self, int64 ElapsedMs, int64 NowMs);
 
     // The round's name: 第 n / 5 回合, 名次战, or 冠军战 for the championship's two.
     LOCKDOWN_API FString RoundTitle(const FModel& Model);
-    // A record as 胜负 ("2胜1负").
+    // How the last ball was ruled when it was no plain knockout, for the side that took it (0 me, 1 the opponent); empty
+    // for a knockout or an unknown side.
+    LOCKDOWN_API FString Ruling(const FModel& Model, int32 Side);
+    // The standings table's box on a layer of this size; the settle's skip button stands under it.
+    LOCKDOWN_API FBox2D TableBox(int32 Rows, const FVector2D& Size);
+    // A record as 胜负 ("2胜1负"), with 平 between them once there is a draw ("1胜1平0负").
     LOCKDOWN_API FString Record(const FSide& Side);
     // The figure of a countdown: whole seconds rounded up.
     LOCKDOWN_API int32 CeilSeconds(float Seconds);
@@ -144,9 +160,12 @@ namespace LDBrawlHud
         // The own duel scored a ball: for the local player, or against.
         ScoreFor,
         ScoreAgainst,
+        // The own ball tied at the cap and is played again.
+        BallTied,
         // The own duel was decided.
         DuelWon,
         DuelLost,
+        DuelDrawn,
         // The round settled: the table comes forward.
         Table,
         // The tournament is over: the local player is champion, or someone else is crowned.
@@ -183,7 +202,8 @@ namespace LDBrawlHud
         void Reset();
     private:
         void Start(EMoment Moment, double Now, TArray<ELDAudioCue>& OutCues);
-        double At[int32(EMoment::Crowned) + 1] = {-1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1.};
+        double At[int32(EMoment::Crowned) + 1] = {-1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1., -1.};
+        static_assert(int32(EMoment::Crowned) + 1 == 13, "Every moment starts as never (-1).");
         EMoment Latest = EMoment::None;
         bool bSeen = false;
         EStage Stage = EStage::Hidden;

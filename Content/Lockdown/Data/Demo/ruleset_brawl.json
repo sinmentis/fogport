@@ -11804,7 +11804,7 @@
         "unit": "momentum"
       },
       "MOMENTUM.Start": {
-        "p2": 5000,
+        "p2": 10000,
         "unit": "momentum"
       },
       "OBJECTIVE.AnnounceLeadSec": {
@@ -14747,6 +14747,7 @@
     "MOMENTUM.BasicPerRefInterval",
     "MOMENTUM.CombatPerSec",
     "MOMENTUM.SkillHit",
+    "MOMENTUM.Start",
     "UNIT.MoveSpeedCmPerSec",
     "VISION.RadiusCm"
   ],
