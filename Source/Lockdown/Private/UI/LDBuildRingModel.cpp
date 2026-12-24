@@ -113,13 +113,13 @@ FString LDBuildRing::BatchSource(const FLDCardOfferView& Offer)
     {
     case ELDCardOfferSource::LevelUp: case ELDCardOfferSource::BuildCard: case ELDCardOfferSource::ElementCard:
         return Offer.Level>0?FString::Printf(TEXT("Lv%d"),int32(Offer.Level)):FString(TEXT("升级"));
-    case ELDCardOfferSource::Opening: return TEXT("开局");
+    case ELDCardOfferSource::Opening: case ELDCardOfferSource::BrawlFamily: return TEXT("开局");
     case ELDCardOfferSource::Rest: case ELDCardOfferSource::RestMechanism: return TEXT("休息");
     case ELDCardOfferSource::PvPKill: case ELDCardOfferSource::Bounty: case ELDCardOfferSource::LeaderBounty: return TEXT("击杀");
     case ELDCardOfferSource::BossKill: case ELDCardOfferSource::BossBuildCard: return TEXT("Boss");
     case ELDCardOfferSource::Locker: return LDTerms::Locker;
     case ELDCardOfferSource::Peddler: return LDTerms::Peddler;
-    case ELDCardOfferSource::Arena: return TEXT("擂台");
+    case ELDCardOfferSource::Arena: case ELDCardOfferSource::Brawl: case ELDCardOfferSource::BrawlLoser: return TEXT("擂台");
     case ELDCardOfferSource::MiniFlag: return TEXT("小旗");
     default: return TEXT("野外");
     }
@@ -130,6 +130,7 @@ FString LDBuildRing::BatchKind(ELDCardOfferSource Source)
     {
     case ELDCardOfferSource::BuildCard: case ELDCardOfferSource::BossBuildCard: case ELDCardOfferSource::ElementCard:
     case ELDCardOfferSource::Rest: case ELDCardOfferSource::RestMechanism: return TEXT("构筑牌");
+    case ELDCardOfferSource::BrawlFamily: return TEXT("打法族");
     default: return TEXT("牌");
     }
 }
@@ -270,7 +271,7 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
                 Target.Kind=ELDCardTargetKind::Skill;Target.Active=Host.Active;
                 Target.Element=Choices.IsEmpty()||Choices.Contains(Each.Element)?Each.Element:Choices[0];
                 const LDProgression::EInstallFit Fit=LDProgression::CheckInstall(*Content,Build,Id,Target).Fit;
-                if(Fit!=LDProgression::EInstallFit::Fits&&Fit!=LDProgression::EInstallFit::Full){continue;}
+                if(Fit!=LDProgression::EInstallFit::Fits&&!LDProgression::IsRoomShort(Fit)){continue;}
                 Each.Host=Index;Out.Add(MoveTemp(Each));
             }
         }
@@ -411,6 +412,7 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
         if(Offer.Options.IsEmpty()){return;}
         FBatch& Batch=View.Batches.AddDefaulted_GetRef();
         Batch.Offer=Offer.OfferId;Batch.Source=BatchSource(Offer);Batch.Kind=BatchKind(Offer.Source);
+        Batch.bFamily=Offer.Source==ELDCardOfferSource::BrawlFamily;
         for(const FName Id:Offer.Options)
         {
             const LDHUD::FCardFaceView Face=LDHUD::CardFace(Id,Content,Lasting);
@@ -423,11 +425,12 @@ LDBuildRing::FView LDBuildRing::Build(const FInputs& In)
             {Option.TargetHost=Pinned;Option.bSuggestedFits=true;Option.bPinned=true;}
             // A full build installs nothing new: a click keeps the card in the bag (ULDChoicesPanel::PickCard), so the option
             // says so instead of naming a place.
-            Option.bToBag=View.Installed>=View.Capacity;
+            const bool bPlacesFull=View.Installed<View.Capacity&&LDHUD::PlacesFull(Id,*Progression,Content);
+            Option.bToBag=View.Installed>=View.Capacity||bPlacesFull;
             if(Face.Form!=ELDCardForm::Build)
             {
                 Option.bFits=Option.bSuggestedFits&&!Option.bToBag;
-                if(Option.bToBag){Option.Miss=LDTerms::WorkshopFullHint(View.Capacity);}
+                if(Option.bToBag){Option.Miss=bPlacesFull?FString(LDTerms::SlotFullReason):LDTerms::WorkshopFullHint(View.Capacity);}
                 Option.Radar=Option.bToBag?Refuse(Option.Miss):BodyRadar(Id,Face.Foot);
                 continue;
             }

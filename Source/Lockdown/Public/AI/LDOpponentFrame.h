@@ -30,6 +30,13 @@ namespace LDOpponentFrame
     // dodge decision for each.
     LOCKDOWN_API void ReadCastWarnings(const FLDWorldView& View, const FGuid& OwnContender, const FLDDemoContentSnapshot& Catalog,
         TArray<FLDOpponentWarning>& Out);
+    // 淫人王 step 2, the duel brain: every visible attack of an enemy contender that would land on the own body at OwnFoot
+    // if it stood still, as a human reads it: a lock-on, a flight, a line or a self area winding up (the public Cast cue, its
+    // delivery, reach and width), a basic swing (the Attack cue and its combo step), a skill flight on its way (its public
+    // look and heading, at the ruleset's flight speed) and the pending warnings already read (Warnings). Only with the
+    // ruleset's DUEL.Brain on; appends to Out.
+    LOCKDOWN_API void ReadDuelThreats(const FLDWorldView& View, const FGuid& OwnContender, const FVector& OwnFoot,
+        const FLDDemoContentSnapshot& Catalog, const TArray<FLDOpponentWarning>& Warnings, TArray<FLDOpponentDuelThreat>& Out);
     // B01 T04-03: every camp-clear recovery orb in sight becomes a RecoveryOrb place on Surface, so the policy can walk
     // onto it like any public place. Appends to InOut.
     LOCKDOWN_API void ReadRecoveryOrbs(const FLDWorldView& View, FName Surface, TArray<FLDOpponentPOI>& InOut);

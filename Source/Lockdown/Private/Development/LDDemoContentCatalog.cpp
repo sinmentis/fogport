@@ -426,6 +426,11 @@ bool ULDDemoContentCatalog::ValidatePrepared(const FLDDemoPreparedContent& Expec
     return true;
 }
 
+TSharedPtr<const FLDDemoContentSnapshot> ULDDemoContentCatalog::MakeRulesetSnapshot(FLDDemoContentDefinitions&& Definitions)
+{
+    return TSharedPtr<const FLDDemoContentSnapshot>(new FLDDemoContentSnapshot(MoveTemp(Definitions)));
+}
+
 bool ULDDemoContentCatalog::Read(const FLDDemoContentDigest& ExpectedRoot,
     TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error) const
 {

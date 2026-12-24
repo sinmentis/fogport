@@ -113,6 +113,8 @@ public:
         TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error) const;
     static bool Load(const FLDDemoContentDigest& ExpectedRoot,
         TSharedPtr<const FLDDemoContentSnapshot>& Out, FString& Error);
+    // A ruleset's indexed snapshot over definitions LDDemoContent::ProjectRulesetContent projected (LDDemoRuleset.h).
+    static TSharedPtr<const FLDDemoContentSnapshot> MakeRulesetSnapshot(FLDDemoContentDefinitions&& Definitions);
 #if WITH_DEV_AUTOMATION_TESTS
     // DEV content hot reload (LDDemoEntry::IsDevContentReload). This asset must still match the compiled root; the
     // current Sync outputs under ProjectRoot are then projected with the full native importer against DiskRoot, the

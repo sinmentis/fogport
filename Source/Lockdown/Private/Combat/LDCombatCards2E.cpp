@@ -223,6 +223,9 @@ bool ALDCombatDirector::ApplyActionCardTerms(FLDCombatHit& Hit, FLDBodyCombatSta
         }
         if (LDCombatSourceRules::InSweetSpot(Delivery,MeasureBp,bBehind,Sweet.RatioBp,Sweet.SecondaryRatioBp,Sweet.CostRatioBp))
         {
+            // 淫人王 build rules: the sweet spot's sure crit adds BUILD.HotHandCritShare of the usual crit bonus (10000 in the
+            // classic match); a hit that had already rolled its crit keeps the whole one.
+            if (!Hit.bCritical) { Hit.CritShareBp=Content->Get().Build.HotHandCritBp; }
             Hit.bCritical=true;
             ShowCardFx(Target,ELDObservedBodyHitFx::CardSweetSpot);
             LedgerCardTriggered(Source,Sweets[0].Key,Host);
@@ -432,7 +435,7 @@ void ALDCombatDirector::GuardReboundRefund(FLDBodyCombatState& Holder, const FLD
 }
 
 bool ALDCombatDirector::ScheduleBarrage(FLDBodyCombatState& Body, const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action,
-    int64 NowMs, FString& Error)
+    const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error)
 {
     const int32 Follow=Terms.BarrageShots-1;
     if (Follow<=0) { return true; }
@@ -476,6 +479,7 @@ bool ALDCombatDirector::ScheduleBarrage(FLDBodyCombatState& Body, const FLDComba
         Repeat.Action.AutoRecastScaleBp=Pass==0 ? Terms.BarrageScaleBp
             : FMath::Max<int64>(1,Terms.BarrageScaleBp/10000*Terms.AutoRecastScaleBp+Terms.BarrageScaleBp%10000*Terms.AutoRecastScaleBp/10000);
         Repeat.Action.ChainId=CurrentChain;
+        Repeat.Action.Press=Press;
         Repeat.Action.BarrageId=Barrage;
         Repeat.Action.BarrageShot=uint8(FMath::Min(Shot,255));
         Repeat.Action.BarrageBreakBp=Terms.BarrageBreakBp;

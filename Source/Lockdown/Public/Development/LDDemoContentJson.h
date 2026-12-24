@@ -61,6 +61,10 @@ struct LOCKDOWN_API FFields
 LOCKDOWN_API bool EffectFields(FFields& F, ELDDemoEffectOp Op, FLDDemoEffectDefinition& Out);
 LOCKDOWN_API bool Project(const FLDDemoContentBundle& Bundle, const FLDDemoContentDigest& ExpectedRoot,
     FLDDemoContentDefinitions& Out, FString& Error);
+// 淫人王 plan v2 (LDDemoRuleset.h): a ruleset payload's "content" document, projected and validated by the same readers as
+// the classic content; the result carries ClassicIdentity.
+LOCKDOWN_API bool ProjectRulesetContent(const FValue& ContentValue, const FLDDemoContentIdentity& ClassicIdentity,
+    FLDDemoContentDefinitions& Out, FString& Error);
 LOCKDOWN_API bool ValidateNumbers(const FLDDemoContentDefinitions& Definitions, FCheck& Check);
 LOCKDOWN_API bool ValidateWorld(const FValue& World, const FLDDemoContentDefinitions& Definitions, const FLDDemoContentBundle& Bundle, FCheck& Check);
 LOCKDOWN_API bool ExactStoredStruct(const UStruct* Type, const void* A, const void* B);

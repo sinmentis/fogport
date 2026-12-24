@@ -16,6 +16,8 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputKeyEventArgs.h"
+#include "Combat/LDCombatDuel.h"
+#include "Framework/LDRuleset.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
@@ -380,6 +382,14 @@ bool ALDPlayerController::InputKey(const FInputKeyEventArgs& Params)
         const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
         if (HandleContextualKeyPress(Params.Key, bAlt, bCtrl, bShift))
         {
+            return true;
+        }
+        // 淫人王 step 2: F parries in a brawl while no action is bound to it (the classic key list is unchanged).
+        if (Params.Key == FKey(LDCombatDuel::ParryKeyName()) && !bAlt && !bCtrl && !bShift && Controls
+            && LDRuleset::OfWorld(GetWorld()) == ELDRuleset::Brawl && CanWorldCommand()
+            && !Controls->Definitions().ContainsByPredicate([this, &Params](const FLDControlBinding& B) { return Controls->Key(B.Action) == Params.Key; }))
+        {
+            ServerDuelParry(OwnerState.Match);
             return true;
         }
     }

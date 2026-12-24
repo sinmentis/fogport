@@ -1,4 +1,6 @@
 #include "Character/LDImpactFx.h"
+#include "Character/LDEffectsKeeper.h"
+#include "Engine/GameInstance.h"
 #include "Art/LDArtCatalog.h"
 #include "Art/LDArtSubsystem.h"
 #include "Audio/LDAudioFeel.h"
@@ -159,6 +161,14 @@ void ULDImpactFxSubsystem::OnWorldBeginPlay(UWorld& World)
         {
             EarlyHandle = Streamable.RequestAsyncLoad(MoveTemp(SpawnLayers), FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority);
         }
+        // The room's set stays in memory through the travel, so the match world's own request below is met at once.
+        if (ULDEffectsKeeper* Keeper = World.GetGameInstance() ? World.GetGameInstance()->GetSubsystem<ULDEffectsKeeper>() : nullptr)
+        {
+            Keeper->Keep(Paths);
+            TArray<FSoftObjectPath> Spawn;
+            RuntimeLabelLayers(LDImpactFxDetail::BodyEventNames[int32(LDSliceVfx::EBodyEvent::PlayerSpawn)], Spawn);
+            Keeper->Keep(Spawn);
+        }
         RequestCreationPreload(World);
         if (!SyncLoadWatch.IsValid())
         {
@@ -170,6 +180,10 @@ void ULDImpactFxSubsystem::OnWorldBeginPlay(UWorld& World)
                     1000. * (FPlatformTime::Seconds() - LoadRequestedAt));
             });
         }
+    }
+    if (bFrontend)
+    {
+        if (ULDEffectsKeeper* Keeper = World.GetGameInstance() ? World.GetGameInstance()->GetSubsystem<ULDEffectsKeeper>() : nullptr) { Keeper->Release(); }
     }
     LoadRequestedAt = FPlatformTime::Seconds();
     LoadHandle = Streamable.RequestAsyncLoad(MoveTemp(Paths), FStreamableDelegate::CreateWeakLambda(this, [this]() { FinishLoad(); }),
@@ -2779,6 +2793,11 @@ UNiagaraSystem* ULDImpactFxSubsystem::GetPlayerDeathSystem() const
 
 double ULDImpactFxSubsystem::NativeFlightSpeedCmPerSec(const FLDDemoContentDefinitions* Definitions)
 {
+    // 淫人王 step 2: every directional flight leaves at DUEL.ProjectileSpeed (LDCombatDuel::ShapeRelease).
+    if (Definitions && Definitions->Combat.bProjectile && Definitions->Combat.ProjectileSpeedCmPerSec > 0.)
+    {
+        return Definitions->Combat.ProjectileSpeedCmPerSec;
+    }
     if (Definitions)
     {
         for (const FLDDemoAbilityDefinition& Ability : Definitions->Abilities)

@@ -188,7 +188,7 @@ ELDCommitReject ALDGameMode::PublishCaptureEligibility(const FLDGameplayWritePer
         Kind = ELDCaptureEventKind::Joined;
         // The normal match joins after R0; a test field starts immediately with the first life.
         PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && (MatchPhase == ELDMatchPhase::Rest
-            || (IsVFXTestMode() && MatchPhase == ELDMatchPhase::Starting));
+            || (IsDirectFieldMode() && MatchPhase == ELDMatchPhase::Starting));
         break;
     case ELDCaptureEligibilityChange::Respawned:
         Kind = ELDCaptureEventKind::Respawned;
@@ -197,7 +197,8 @@ ELDCommitReject ALDGameMode::PublishCaptureEligibility(const FLDGameplayWritePer
     case ELDCaptureEligibilityChange::PhaseRetired:
         // #198: a field life retired by a field -> rest boundary leaves the spray roster like a death, without a kill.
         Kind = ELDCaptureEventKind::Died;
-        PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && MatchPhase == ELDMatchPhase::Rest;
+        // 淫人王 plan v2: the brawl retires every duel body between balls and rounds inside its one field phase.
+        PhaseAllowed = Phase == ELDCommitPhase::RespawnsAndWorld && (MatchPhase == ELDMatchPhase::Rest || IsBrawlMode());
         break;
     case ELDCaptureEligibilityChange::ProtectionEnded:
         Kind = ELDCaptureEventKind::ProtectionEnded;
@@ -588,6 +589,8 @@ bool ALDGameMode::ExecuteClosePhase(const FLDGameplayWritePermit& Permit, FStrin
         Error = TEXT("Close requires the current Close permit.");
         return false;
     }
+    // 淫人王 plan v2: the brawl has no turf; its champion closes the match (ALDBrawlGameMode::CloseModeIfDue).
+    if (IsBrawlMode()) { return CloseModeIfDue(Permit, Error); }
     if (!PendingCapture) { return CloseShowdownIfDue(Permit, Error); }
     const FLDTurfWin Proposal = PendingCapture.GetValue();
     const int64 AtMs = Permit.GetBoundary().AtMs;
@@ -684,6 +687,7 @@ bool ALDGameMode::TryCloseMatch(ELDMatchEndReason Reason, const FGuid& Winner, i
         }
     }
     FillResultDecider(View);
+    FillModeResult(View);
     // P3-E: the final's wave story, recorded on the authority only and frozen here with the result. The story never blocks
     // the result: a summary the validator refuses is dropped, the result locks without it.
     TurfRush.FreezeWaves(EndedAtMs, RosterOrder, LDCapture::MaxResultWaves, View.Waves);

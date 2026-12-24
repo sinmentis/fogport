@@ -6,9 +6,11 @@
 #include "Components/AudioComponent.h"
 #include "Core/LDLog.h"
 #include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
 #include "Art/LDArtCatalog.h"
 #include "Art/LDArtSubsystem.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Character/LDBrawlLooks.h"
 #include "Character/LDCharacter.h"
 #include "Character/LDBasketballAnimInstance.h"
 #include "Character/LDCombatVfxCatalog.h"
@@ -913,7 +915,8 @@ void ULDHumanoidVisualComponent::UpdateStates(bool bFalling, float EffectScale)
     // Phase 2E card looks worn at the feet (回春's ring, 补一脚's chase ring) and the reflect window's guard ring: re-placed
     // under the body every frame so they follow it, gone the frame their cue bit clears (a broken mend's shards are their own
     // body effect). The reflect ring belongs to the 2026-12 feel pass: ld.Feel.Legacy shows the window as before (nothing).
-    static constexpr uint16 AuraBits[CardAuraLooks] = {LDObservation::MendAura, LDObservation::ChaseRing, LDObservation::ReflectWindow};
+    static constexpr uint16 AuraBits[CardAuraLooks] = {LDObservation::MendAura, LDObservation::ChaseRing, LDObservation::ReflectWindow,
+        LDObservation::DuelOpen};
     const FVector AuraFloor = bShow && CardAuras != 0 ? Impacts->FloorUnder(Feet) + FVector(0, 0, 2.f) : Feet;
     for (int32 Index = 0; Index < CardAuraLooks; ++Index)
     {
@@ -1298,6 +1301,10 @@ void ULDHumanoidVisualComponent::WearParts(const FLinearColor& Identity, const F
         if (Part) { Part->DestroyComponent(); }
     }
     Worn.Reset();
+    // The mesh is back in its catalog pose with none of the brawl outfit on.
+    Dressed = nullptr;
+    DressedFrom = INDEX_NONE;
+    Build = FVector::OneVector;
     if (!Art) { return; }
     UObject* Outer = GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this);
     for (const FLDArtAttachment& Spec : Art->Attachments)
@@ -1450,6 +1457,78 @@ void ULDHumanoidVisualComponent::SetGrowPct(uint8 Pct)
     Grown.SetLocation(Loc);
     Mesh->SetRelativeTransform(Grown);
     HeightCm = Art->HeightCm * Scale;
+    ApplyBuild();
+}
+
+void ULDHumanoidVisualComponent::ApplyBuild()
+{
+    if (!Mesh || Build.Equals(FVector::OneVector)) { return; }
+    // The mesh stands on its own origin at the feet: a taller build grows up from the floor.
+    FVector At = Mesh->GetRelativeLocation();
+    At.Z = -HalfHeight + (At.Z + HalfHeight) * Build.Z;
+    Mesh->SetRelativeLocation(At);
+    Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * Build);
+    HeightCm *= float(Build.Z);
+}
+
+void ULDHumanoidVisualComponent::DressBrawl(const LDBrawlLooks::FLook* Look)
+{
+    if (Look == Dressed || !Art || !Mesh || !Mesh->GetSkeletalMeshAsset()) { return; }
+    if (DressedFrom != INDEX_NONE)
+    {
+        for (int32 Index = Worn.Num() - 1; Index >= DressedFrom; --Index)
+        {
+            if (UMeshComponent* Part = Worn[Index]) { Paints.Remove(Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))); Part->DestroyComponent(); }
+            Worn.RemoveAt(Index);
+        }
+        DressedFrom = INDEX_NONE;
+    }
+    // Back to the catalog's pose at the growth it has, then the new build over it.
+    Build = FVector::OneVector;
+    Mesh->SetRelativeTransform(Art->MeshTransform);
+    HeightCm = Art->HeightCm;
+    const uint8 Grown = GrowPct;
+    GrowPct = 0;
+    SetGrowPct(Grown);
+    Dressed = Look;
+    if (!Look) { return; }
+    Build = FVector(Look->Breadth, Look->Breadth, Look->Height);
+    ApplyBuild();
+    static const TCHAR* const ShapePaths[] = {TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Sphere.Sphere"),
+        TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cone.Cone")};
+    auto* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lockdown/Art/Materials/M_ArtSurface.M_ArtSurface"));
+    if (!ensureMsgf(Surface, TEXT("The art surface is missing; rerun the art import"))) { return; }
+    const FReferenceSkeleton& Skeleton = Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+    UObject* Outer = GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this);
+    DressedFrom = Worn.Num();
+    for (const LDBrawlLooks::FPiece& Piece : Look->Pieces)
+    {
+        const int32 Bone = Skeleton.FindBoneIndex(Piece.Bone);
+        auto* Shape = LoadObject<UStaticMesh>(nullptr, ShapePaths[int32(Piece.Shape)]);
+        if (!ensureMsgf(Bone != INDEX_NONE && Shape, TEXT("Brawl look %s: no bone %s"), *Look->Family, *Piece.Bone.ToString())) { continue; }
+        // Placed in body space at the reference pose, then carried by the bone.
+        const FTransform Rest = FAnimationRuntime::GetComponentSpaceTransform(Skeleton, Skeleton.GetRefBonePose(), Bone) * Art->MeshTransform;
+        const double Unit = Piece.Bone == TEXT("head") ? (double(Art->HeightCm) - HalfHeight - Rest.GetLocation().Z) / LDBrawlLooks::HeadCm : 1.;
+        const FTransform Placed(Piece.Turn, Rest.GetLocation() + Piece.At * Unit, Piece.SizeCm * Unit / 100.);
+        auto* Part = NewObject<UStaticMeshComponent>(Outer, MakeUniqueObjectName(Outer, UStaticMeshComponent::StaticClass(), TEXT("BrawlWorn")), RF_Transient);
+        Part->SetStaticMesh(Shape);
+        Part->SetupAttachment(Mesh, Piece.Bone);
+        Part->SetRelativeTransform(Placed.GetRelativeTransform(Rest));
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetReceivesDecals(false);
+        Part->SetVisibility(GetVisibleFlag());
+        Part->SetHiddenInGame(Mesh->bHiddenInGame);
+        if (IsRegistered()) { Part->RegisterComponent(); }
+        UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(Surface, this);
+        Paint->SetVectorParameterValue(ULDArtCatalog::TintParameter, Piece.bSeat ? AppliedIdentity : Piece.Ink);
+        Paint->SetVectorParameterValue(ULDArtCatalog::FlashParameter, FLinearColor::Black);
+        Paint->SetScalarParameterValue(TEXT("Roughness"), .55f);
+        Part->SetMaterial(0, Paint);
+        Paints.Add(Paint);
+        Worn.Add(Part);
+    }
 }
 
 void ULDHumanoidVisualComponent::ApplyMonsterLook(uint8 CreatureId, uint8 InLookVariant)
@@ -1541,6 +1620,7 @@ void ULDHumanoidVisualComponent::ApplyLook(const FLDArtCharacter* Look, const FL
     {
         Mesh->SetRelativeTransform(Art->MeshTransform);
         HeightCm = Art->HeightCm;
+        ApplyBuild();
         StrideScale = 1.f;
         Mesh->Activate();
         Mesh->SetHiddenInGame(false);
@@ -2024,7 +2104,7 @@ bool ULDHumanoidVisualComponent::IsFallen() const
 float ULDHumanoidVisualComponent::LieSeconds() const
 {
     const FLDArtAnimation* Dying = Art ? Art->Find(ELDArtAnim::Death) : nullptr;
-    return Dying && Dying->PlayRate > 0.f ? LDHumanoidVisualDetail::LengthOf(Dying) / Dying->PlayRate : 0.f;
+    return ExtraLieSeconds + (Dying && Dying->PlayRate > 0.f ? LDHumanoidVisualDetail::LengthOf(Dying) / Dying->PlayRate : 0.f);
 }
 
 void ULDHumanoidVisualComponent::SetFlash(const FLinearColor& Emissive)
@@ -2147,6 +2227,7 @@ void ULDHumanoidVisualComponent::PlayClip(bool bFalling, float Speed)
 void ULDHumanoidVisualComponent::Animate(const FVector& Velocity, float Delta)
 {
     using namespace LDHumanoidVisualDetail;
+    if (FreezeLeft > 0.f && Delta > 0.f) { FreezeLeft -= Delta; Delta = 0.f; }
     Clock += FMath::Max(Delta, 0.f);
     PickingFrame = MAX_uint64;
     if (!Art) { HideCarried(); return; }
@@ -2223,9 +2304,12 @@ void ULDHumanoidVisualComponent::Animate(const FVector& Velocity, float Delta)
         else if (LaunchLift > 0.f) { PushLean *= 1.f + FMath::Clamp(LaunchLift / 45.f, 0.f, 1.f) * .8f; }
         // S2: a dash leans into the run and banks into its turns (presentation only).
         const FRotator DashLean = LDBodyMotion::DashLean(bDashing && !bFalling && !bKnockback, float(LocalAcceleration.Y));
-        LeanPitch = FMath::FInterpTo(LeanPitch, FMath::Clamp(LocalAcceleration.X / 8000.f, -1.f, 1.f) * 8.f + PushLean.Pitch + DashLean.Pitch,
+        // 收招: a body open after a whiff hangs forward over its missed blow and sways until it recovers.
+        const FRotator OpenLean = (CardAuras & LDObservation::DuelOpen) != 0 && !bFalling && !bKnockback
+            ? LDBodyMotion::OpenLean(float(Clock)) : FRotator::ZeroRotator;
+        LeanPitch = FMath::FInterpTo(LeanPitch, FMath::Clamp(LocalAcceleration.X / 8000.f, -1.f, 1.f) * 8.f + PushLean.Pitch + DashLean.Pitch + OpenLean.Pitch,
             Delta, bDashing ? 14.f : 7.f);
-        LeanRoll = FMath::FInterpTo(LeanRoll, FMath::Clamp(LocalAcceleration.Y / 8000.f, -1.f, 1.f) * 8.f + PushLean.Roll + DashLean.Roll,
+        LeanRoll = FMath::FInterpTo(LeanRoll, FMath::Clamp(LocalAcceleration.Y / 8000.f, -1.f, 1.f) * 8.f + PushLean.Roll + DashLean.Roll + OpenLean.Roll,
             Delta, bDashing ? 14.f : 7.f);
         PreviousVelocity = Velocity;
     }

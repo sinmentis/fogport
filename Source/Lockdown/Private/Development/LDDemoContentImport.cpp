@@ -3133,6 +3133,22 @@ bool Project(const FLDDemoContentBundle& Bundle, const FLDDemoContentDigest& Exp
     return true;
 }
 
+bool ProjectRulesetContent(const FValue& ContentValue, const FLDDemoContentIdentity& ClassicIdentity,
+    FLDDemoContentDefinitions& Out, FString& Error)
+{
+    Error.Reset();
+    FCheck Check(Error);
+    // A ruleset's catalog is derived from the classic one: it answers to the classic root (the handshake digest) and keeps
+    // its approval and its display table (the reader checks the display against this identity); only the projected tables
+    // come from the ruleset payload.
+    FLDDemoContentDefinitions Candidate;
+    Candidate.Identity = ClassicIdentity;
+    if (!Content(ContentValue, Candidate, Check) || !ValidateNumbers(Candidate, Check)) { return false; }
+    Candidate.Identity = ClassicIdentity;
+    Out = MoveTemp(Candidate);
+    return true;
+}
+
 bool EffectFields(FFields& F, ELDDemoEffectOp Op, FLDDemoEffectDefinition& Out)
 {
     using LDEffectOps::EFieldKind;

@@ -380,6 +380,65 @@ def check_removed_tests(root, base):
             for name in sorted(removed_tests(diff.stdout) - set(ALLOWED_REMOVED_TESTS))]
 
 
+def check_brawl(root):
+    """The 淫人王 offline model's contracts (Scripts/BrawlModel.py over SourceData/Brawl/brawl_mode.json): one-key and
+    two-key bursts, delivery parity, slot caps, the evolutions' and signature cards' budgets, the roster's odds."""
+    if not (root / "SourceData" / "Brawl" / "brawl_mode.json").is_file():
+        return []
+    import BrawlModel
+    content, brawl = BrawlModel.load(root)
+    return BrawlModel.check(BrawlModel.BrawlModel(content, brawl)) + check_brawl_ruleset(root, brawl)
+
+
+# The model's rules beside the ruleset key that carries each to the engine.
+BRAWL_RULE_KEYS = {"release_growth_cap": "BUILD.ReleaseGrowthCap", "followup_same_target_share": "BUILD.FollowupShare",
+                   "amps_per_release": "BUILD.AmpsPerRelease", "card_damage_scale": "BUILD.CardDamageScale",
+                   "sweet_spot_crit_share": "BUILD.HotHandCritShare"}
+
+
+def check_brawl_ruleset(root, brawl):
+    """The numbers the offline model balances are the ones the brawl match plays: every parameter, build rule, amplifier list
+    and craft-row scale of brawl_mode.json equals the ruleset overlay's (SourceData/Demo/Rulesets/brawl.json), and the lock-on's
+    cut is not charged a second time over its row scales."""
+    overlay = load_json(root, "SourceData/Demo/Rulesets/brawl.json")
+    build, errors = overlay["build"], []
+
+    def same(name, model, game):
+        if model != game:
+            errors.append(f"brawl model and ruleset differ: {name} is {model} in brawl_mode.json, {game} in Rulesets/brawl.json")
+
+    for key, row in brawl["parameters"].items():
+        same(f"parameter {key}", row, overlay["parameters"].get(key))
+    rules = {key: row["value"] for key, row in build["rules"].items()}
+    for key, name in BRAWL_RULE_KEYS.items():
+        same(name, brawl["rules"][key], rules[name])
+    same("BUILD.AmpsPerSkill", brawl["build"]["amp_per_skill"], rules["BUILD.AmpsPerSkill"])
+    for key, name in (("card_cost_scale", "BUILD.CardCostScale"), ("amp_card_cost_scale", "BUILD.AmpCardCostScale"),
+                      ("sustain_scale", "BUILD.SustainScale")):
+        same(name, brawl["build"][key], rules[name])
+    for slot, name in (("q", "Q"), ("w", "W"), ("e", "E"), ("body", "Body")):
+        same(f"BUILD.SlotCap{name}", brawl["build"]["slot_caps"][slot], rules[f"BUILD.SlotCap{name}"])
+    body = set(brawl["build"]["body_amps"])
+    same("build.body_amps", sorted(body), sorted(build["body_amps"]))
+    same("build.amp_cards", sorted({card for row in brawl["build"]["amp_classes"].values() for card in row} - body), sorted(build["amp_cards"]))
+    scales = {}
+    for field, table in (("damage", "ability_damage_scale"), ("cadence", "ability_cadence_scale")):
+        for row, value in brawl["combat"][table].items():
+            scales.setdefault(row, {})[field] = value
+    same("build.skills", scales, build["skills"])
+    if any(row.endswith("_targeted") and "damage" in scale for row, scale in build["skills"].items()):
+        same("DUEL.LockDamage (the lock-on's price is in its row scales)", 1, overlay["combat"]["DUEL.LockDamage"]["value"])
+    # The roster the match plays (LDBrawlRoster.cpp) is the one the model balances.
+    code = (root / "Source/Lockdown/Private/Framework/LDBrawlRoster.cpp").read_text(encoding="utf-8")
+    played = [(name, family, flaw, int(mean) / 1000, int(sd) / 1000, int(prefer)) for name, family, flaw, mean, sd, prefer in re.findall(
+        r'\{TEXT\("([^"]+)"\), TEXT\("[^"]+"\), TEXT\("(\w+)"\), TEXT\("[^"]+"\), TEXT\("\w+"\),\s*'
+        r'TEXT\("(\w+)"\), \d+, (\d+), (\d+), \d+, (\d+),', code)]
+    model = [(row["name"], row["family"], row["flaw"]["kind"], row["flaw"]["reaction_mean_sec"], row["flaw"]["reaction_sd_sec"],
+              row["ideal_cm"]) for row in brawl["roster"]]
+    same("roster (LDBrawlRoster.cpp)", model, played)
+    return errors
+
+
 def run(root, base, skip_git=False):
     content = load_json(root, CONTENT)
     world = load_json(root, WORLD)
@@ -390,6 +449,10 @@ def run(root, base, skip_git=False):
     errors += check_economy(content, world) + check_objectives(content, world) + check_grammar(content, sources)
     errors += check_card_faces(content) + check_balance(content) + check_stat_value(content)
     errors += check_runtime_labels(runtime_sources(root))
+    # 淫人王 plan v2: the ruleset overlays compile against the classic content, and the classic gameplay tables stay locked.
+    import DemoRulesets
+    errors += DemoRulesets.check(root)
+    errors += check_brawl(root)
     if not skip_git:
         errors += check_removed_tests(root, base)
     return errors

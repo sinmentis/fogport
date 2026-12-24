@@ -71,7 +71,7 @@ bool ALDGameMode::InitializeAuthorityCore(FString& Error)
     AuthorityStep = {MatchContext, 1, 0, 0};
     AuthorityBoundary = {MatchContext, 1, 0};
     // P6: the daily modifiers come first (vision, the airdrop, the Boss, the leader notice and the camps read them).
-    if (!IsVFXTestMode() && !InitializePacing(Error))
+    if (!IsDirectFieldMode() && !InitializePacing(Error))
     {
         RetireMatchDomains();
         return false;
@@ -104,7 +104,7 @@ bool ALDGameMode::InitializeAuthorityCore(FString& Error)
         RetireMatchDomains();
         return false;
     }
-    if (IsVFXTestMode())
+    if (IsDirectFieldMode())
     {
         // This field uses the combat, growth and life authorities without scheduled world events.
         bAuthorityInitialized = true;

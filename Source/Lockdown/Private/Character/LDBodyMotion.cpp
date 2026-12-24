@@ -155,6 +155,12 @@ FRotator LDBodyMotion::DashLean(bool bDashing, float LateralAccel)
     return FRotator(DashPitchDeg, 0.f, FMath::Clamp(LateralAccel / 4000.f, -1.f, 1.f) * DashRollDeg);
 }
 
+FRotator LDBodyMotion::OpenLean(float Seconds)
+{
+    const float Sway = FMath::IsFinite(Seconds) ? FMath::Sin(Seconds * 2.f * UE_PI * OpenSwayHz) : 0.f;
+    return FRotator(OpenPitchDeg, 0.f, Sway * OpenRollDeg);
+}
+
 float LDBodyMotion::MovingFacingYaw(float FacingYaw, const FVector& Velocity, bool bFreeToTurn)
 {
     if (!FMath::IsFinite(FacingYaw) || Velocity.ContainsNaN()) { return FacingYaw; }

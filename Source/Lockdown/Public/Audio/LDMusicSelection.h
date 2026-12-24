@@ -4,6 +4,7 @@
 
 struct FLDPublicMatchView;
 struct FLDBossMusicView;
+struct FLDBrawlBoardView;
 enum class ELDDailyModifier : uint8;
 
 // Local music inputs: frontend, public match, shared clock and the hearing-authorized Boss projection.
@@ -17,7 +18,16 @@ struct FLDMusicInput
     int64 NowMs = 0;
     // Owner-directed acoustic projection, independent of visible units; absent when no relay is available.
     const FLDBossMusicView* BossMusic = nullptr;
+    // 淫人王: the brawl world's replicated board (ALDBrawlBoard); null in every other world, which keeps the classic rules.
+    const FLDBrawlBoardView* Brawl = nullptr;
+    // When the match of the results page ended (server ms, 0 unknown).
+    int64 EndedAtMs = 0;
 };
+namespace LDAudio
+{
+    // 淫人王's results: the crown's own sting stands alone this long, then the menu loop fades in under the page.
+    inline constexpr int64 BrawlCrownAloneMs = 6500;
+}
 
 struct FLDMusicRequest
 {
@@ -53,6 +63,9 @@ namespace LDAudio
     // loop (FarmTrack). The final field: Final. Results, closing and a fault: no music, so the result jingle stands alone.
     // A stage with a scheduled end (a field segment, the rest's return countdown, the final field) asks for no music
     // MusicFadeOutSec before it, so its track has faded out by the time the next stage starts.
+    // 淫人王 (docs/systems/BRAWL_UI.md), with a board: before the first pick Menu; a pick window Rest; a round-robin round's
+    // fight and settle its farm loop (FarmTrack by round, so the five rounds walk five different loops); the placement round
+    // Final; the crown none, so the champion's sting stands alone.
     LOCKDOWN_API FLDMusicRequest SelectMusic(const FLDMusicInput& Input);
     // Character-to-Boss distance, independent of camera zoom and fog: full through 10 m, linear to silence at 30 m.
     LOCKDOWN_API FLDBossMusicRequest SelectBossMusic(const FLDMusicInput& Input, const FVector& Listener);

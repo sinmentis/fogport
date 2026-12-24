@@ -26,6 +26,9 @@
 #include "Vision/LDVisionDirector.h"
 #include "World/LDCampLifecycle.h"
 #include "World/LDWorldQueryTypes.h"
+#include "Framework/LDBrawlRoster.h"
+#include "World/LDBrawlArena.h"
+#include "Framework/LDBrawlBoard.h"
 
 namespace LDOpponentControllerDetail
 {
@@ -625,8 +628,15 @@ void ALDOpponentController::Tick(float DeltaSeconds)
         DecisionClock.Urge();
     }
 #endif
+    // 淫人王 step 2: a brawl duel decides every DuelTickMs, and at once when a seen attack's reaction moment comes.
+    if (Content->Get().Combat.bBrain && LastDecisionMs >= 0 && LDBrawlRoster::Of(World, Binding.GetContender())
+        && (NowMs - LastDecisionMs >= DuelTickMs || (Policy.Duel.WakeAtMs >= 0 && NowMs >= Policy.Duel.WakeAtMs)))
+    {
+        DecisionClock.Urge();
+    }
     // A long frame plans once on the latest publication; missed decisions are never replayed.
     if (!DecisionClock.Take(NowMs)) { return; }
+    LastDecisionMs = NowMs;
     FReads Reads;
     FLDOpponentDecisionFrame Frame;
     // The final's routes go back to their memo once this decision is done with the frame (BuildFrame).
@@ -657,6 +667,25 @@ void ALDOpponentController::Tick(float DeltaSeconds)
     }
     SettleBuild(*Mode, Frame.Self, NowMs, Problem);
     ComposeFrame(Frame);
+    // 淫人王 plan v2: a brawl roster opponent always builds toward its family's preset (no chance roll).
+    if (!Policy.bBreakoutDrawn)
+    {
+        if (const FLDBrawlRosterEntry* Entry = LDBrawlRoster::Of(GetWorld(), Binding.GetContender()))
+        {
+            Policy.BreakoutGoal = FName(Entry->BreakoutGoal);
+            Policy.bBreakoutDrawn = true;
+        }
+    }
+    Policy.DuelRival.Invalidate();
+    if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld()))
+    {
+        const TArray<FLDBrawlBoardRow>& Rows = Board->GetView().Rows;
+        for (const FLDBrawlBoardRow& Row : Rows)
+        {
+            if (Row.Contender != Binding.GetContender() || Row.Ring == 255 || Row.bDuelDone || !Rows.IsValidIndex(Row.Opponent)) { continue; }
+            Policy.DuelRival = Rows[Row.Opponent].Contender;
+        }
+    }
     const FLDOpponentDecision Decision = [&]()
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDAI_Decide);
@@ -731,6 +760,29 @@ void ALDOpponentController::Tick(float DeltaSeconds)
     }
     LDOpponentPolicy::BreakoutProgress(Frame.Self, Policy.BreakoutGoal, GoalCards, GoalCardsTotal);
     DispatchBody(*Mode, Reads, Frame, Decision.Body, NowMs, Problem);
+    if (Decision.bDuelFeint && Reads.bCombat && Mode->Combat)
+    {
+        FString Why;
+        if (!Mode->Combat->FeintDuel(Reads.CombatCaller, Why))
+        {
+            UE_LOG(LogLDAI, Log, TEXT("LD_AI_FEINT t=%lld contender=%s refused=%s"), NowMs, *Binding.GetContender().ToString(), *Why);
+        }
+    }
+    const bool bSameWalk = Decision.DuelAnswer == 1 && !Decision.bDuelParry && LastDuelAnswer == 1 && LastDuelThreat == uint8(Decision.DuelThreat);
+    LastDuelAnswer = uint8(Decision.DuelAnswer);
+    LastDuelThreat = uint8(Decision.DuelThreat);
+    if ((Decision.DuelAnswer != 0 && !bSameWalk) || Decision.bDuelParry)
+    {
+        FString Refused = TEXT("-");
+        if (Decision.bDuelParry && Reads.bCombat && Mode->Combat)
+        {
+            FString Why;
+            if (!Mode->Combat->StartDuelParry(Reads.CombatCaller, Why)) { Refused = Why.Replace(TEXT(" "), TEXT("_")); }
+        }
+        // 0 none, 1 walked out, 2 dashed, 3 parried, 4 early dash (flaw), 5 too late; threat 1 + ELDOpponentDuelThreatKind.
+        UE_LOG(LogLDAI, Log, TEXT("LD_AI_DUEL t=%lld contender=%s answer=%u threat=%u flaw=%u parry_refused=%s"), NowMs,
+            *Binding.GetContender().ToString(), uint32(Decision.DuelAnswer), uint32(Decision.DuelThreat), uint32(Frame.Self.Duel.Flaw), *Refused);
+    }
     DispatchBuild(*Mode, Reads, Frame, Decision.Build, NowMs, Problem);
     Report(Frame, Decision, Problem);
 }
@@ -823,6 +875,11 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
     // #198: the public timeline; camp growth and the build stage read it like a human client does.
     Frame.Public.Timeline = Public.Timeline;
     Frame.Public.FieldNowMs = LDMatchTimeline::FieldNowFromView(Public.Timeline, NowMs);
+    if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld()))
+    {
+        Frame.Public.BrawlStage = Board->GetView().Stage;
+        Frame.Public.BrawlRound = Board->GetView().Round;
+    }
     // App Spec §5: before its tier opens an Upper camp stands as a Low camp and an Elite or Ancient camp as a Mid camp
     // (LDCamp::StandAs); the public field progress tells
     // which, as it tells a human reading the map.
@@ -970,6 +1027,54 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
 #endif
     Frame.ViewRevision = View.Revision;
     Me.FootCm = View.Footprint.SourceFeetCm;
+    // 淫人王 step 2: a brawl roster opponent's duel terms, its ring and its parry (DUEL.Brain), and the attacks it sees.
+    if (const FLDBrawlRosterEntry* Entry = Content->Get().Combat.bBrain ? LDBrawlRoster::Of(GetWorld(), Me.ContenderId) : nullptr)
+    {
+        const FLDBrawlCombat& Rules = Content->Get().Combat;
+        FLDOpponentDuel& Duel = Me.Duel;
+        Duel.bOn = true;
+        Duel.bLive = Mode.ModeActionsOpen(Me.ContenderId);
+        Duel.Family = static_cast<ELDOpponentDuelFamily>(FMath::Clamp<int32>(int32(Entry - LDBrawlRoster::Entries().GetData()), 0,
+            int32(ELDOpponentDuelFamily::Tempo)));
+        Duel.Flaw = LDOpponentPolicy::DuelFlawOf(Entry->Flaw);
+        Duel.FlawMs = Entry->FlawMs;
+        Duel.ReactionMeanMs = Entry->ReactionMeanMs;
+        Duel.ReactionSdMs = Entry->ReactionSdMs;
+        Duel.MissBp = Entry->MissBp;
+        Duel.PreferCm = Entry->PreferCm;
+        Duel.TickMs = DuelTickMs;
+        Duel.PunishBp = Entry->PunishBp;
+        Duel.FeintBp = Entry->FeintBp;
+        Duel.bFeint = Rules.bFeint;
+        Duel.FeintCostP2 = Rules.FeintMomentumP2;
+        Mode.Combat->ReadDuelWindup(Reads.CombatCaller.EntityId, Duel.WindupFromMs, Duel.WindupUntilMs);
+        double Nearest = TNumericLimits<double>::Max();
+        for (int32 Ring = 0; Ring < 8; ++Ring)
+        {
+            const ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring);
+            if (!Arena) { continue; }
+            const double Gap = FVector::Dist2D(Arena->CentreWorld(), Me.FootCm);
+            if (Gap >= Nearest || Gap > double(Arena->GetState().BoundaryRadiusCm) + LDOpponentPolicy::DuelEdgeBandCm) { continue; }
+            Nearest = Gap;
+            Duel.RingCentreCm = Arena->CentreWorld();
+            Duel.RingRadiusCm = Arena->GetState().BoundaryRadiusCm;
+            Duel.bRailsDown = Arena->GetState().bRailsDown;
+            // The shrink is public and even: read where the edge will be, so a body walks in before it arrives.
+            const ALDBrawlBoard* Board = Duel.bRailsDown ? ALDBrawlBoard::Find(GetWorld()) : nullptr;
+            if (Board && Board->GetView().RingViews.IsValidIndex(Ring) && Board->GetView().RingViews[Ring].RailDropAtMs > 0
+                && Board->GetView().ShrinkMs > 0)
+            {
+                const FLDBrawlBoardView& Shown = Board->GetView();
+                Duel.RingRadiusCm = LDBrawlArena::BoundaryAt(NowMs + LDOpponentPolicy::DuelEdgeLeadMs - Shown.RingViews[Ring].RailDropAtMs,
+                    Shown.ShrinkMs, double(Shown.ShrunkRadiusCm));
+            }
+        }
+        Duel.bParry = Rules.bParry;
+        Duel.ParryWindowMs = Rules.ParryWindowMs;
+        Duel.ParryReadyAtMs = Mode.Combat->DuelParryReadyAt(Reads.CombatCaller.EntityId);
+        Duel.ActLockUntilMs = Mode.Combat->DuelActLockUntil(Reads.CombatCaller.EntityId);
+        LDOpponentFrame::ReadDuelThreats(View, Own.ContenderId, Me.FootCm, *Content, Frame.Warnings, Frame.DuelThreats);
+    }
     if (Public.Showdown.bStarted && Public.TurfRadiusCm > 0 && !Public.Gates.IsEmpty())
     {
         // Turf Rush on the field streets: the walks to the turf and to the gate, not the straight lines, time the trips.

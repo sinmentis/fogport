@@ -62,8 +62,18 @@ struct FLDCombatDashContact;
 // K06 repeat (it never repeats again).
 struct FLDCombatHit;
 struct FLDReleaseCardSnapshot;
+// 淫人王 build rules: one press of a skill, shared by its release, its fanned flights, its barrage's follow-up shots and its
+// repeats (each has a cast ledger of its own). Kept in every ruleset; only the brawl's FLDBrawlBuild reads it.
+struct FLDCombatPress
+{
+    // The bodies it already struck: a further hit deals BUILD.FollowupShare.
+    TArray<FLDCombatBodyRef> Struck;
+    // An amplifier already acted on it (BUILD.AmpsPerRelease).
+    bool bAmpUsed=false;
+};
 struct FLDCombatCastLedger
 {
+    TSharedPtr<FLDCombatPress> Press;
     TSharedPtr<const FLDReleaseCardSnapshot> ReleaseCards;
     TArray<FLDCombatBodyRef> MomentumStruck;
     // The bodies this release already hard-controlled: one release controls each body once (bounces, pierces, pulses and
@@ -103,6 +113,9 @@ struct FLDCombatCastLedger
     TArray<FLDCombatBodyRef> CrowdStruck;
     // projectile_return on the release: its 后撤 (dash_back) comes back to where it started.
     bool bRecoilReturns=false;
+    // 淫人王 step 2: the release struck an enemy contender, or was caught by a parry or a dash guard (the whiff judgement and
+    // the cast telemetry, ALDCombatDirector::AdvanceDuel).
+    bool bDuelStruck=false, bDuelParried=false, bDuelGuarded=false;
     // Auto-empower: the caster's serial of an empowered release (0 = none); its hits never give their caster momentum.
     int32 EmpowerSerial=0;
     // Source inheritance: the release's payload template (BuildReleasePayload). Every carrier the release leaves behind (zone,
@@ -358,6 +371,10 @@ struct FLDCombatActiveTerms
     int64 PushScaleBp=10000;
     double PushAddCm=0;
     FLDEmpowerShape EmpowerShape;
+    // 淫人王 step 2 (FLDBrawlCombat::bPush): the release's own push before its cards grew it (0: none, or not a brawl), and
+    // whether 梭哈 still grows its distances (false in a brawl).
+    double DuelPushBaseCm=0;
+    bool bAllInKeepsDistance=true;
 };
 
 // A watched knockback: its first real blocking fact answers once (a wall stun, the library push answers, a bouncy wall).
@@ -464,6 +481,8 @@ struct FLDCombatAction
     int64 BarrageBreakBp=0;
     // Spec §6.5: the chain a free repeat (K06, A08) continues; unset for a player's own action (it opens one).
     FGuid ChainId;
+    // The press a repeat or a follow-up shot belongs to; unset for the pressed action (its release opens one).
+    TSharedPtr<FLDCombatPress> Press;
     // Auto-empower: the owner's own action of its host, started on a bar holding EMPOWER.Threshold (a repeat never is).
     bool bEmpowered=false;
     ELDEmpowerProcessor EmpowerProcessor=ELDEmpowerProcessor::None;
@@ -580,6 +599,19 @@ struct FLDBodyCombatState
     // FlopStunMs on an attacker within FlopReachCm).
     int64 FlopUntilMs=0, FlopMomentumP2=0, FlopStunMs=0;
     double FlopReachCm=0;
+    // 淫人王 step 2 (LDCombatDuel.cpp, FLDBrawlCombat): the innate parry's window (open until DuelParryUntilMs, judged once it
+    // ends), its cooldown, the parry's own action lock (while the window stands and after it caught nothing, until
+    // DuelActLockUntilMs), the innate D's guard and when this body may be staggered again.
+    int64 DuelParryUntilMs=0, DuelParryReadyAtMs=0, DuelParryStartedAtMs=0;
+    bool bDuelParryOpen=false;
+    int64 DuelActLockUntilMs=0, DuelGuardUntilMs=0, DuelStaggerReadyAtMs=0;
+    // The recovery of the last damaging Q/W/E release (DUEL.Whiff): no basic, skill or dash until DuelRecoverUntilMs unless a hit
+    // of DuelRecoverExit ends it. Heavy (an E's): shown on the body and slowed (DuelRecoverSlowId). bDuelPunished: a rival's hit
+    // in this opening was already logged. A stagger holds the body's walk until DuelStaggerUntilMs.
+    int64 DuelRecoverUntilMs=0, DuelStaggerUntilMs=0;
+    FLDCombatSourceRef DuelRecoverExit;
+    FGuid DuelRecoverSlowId;
+    bool bDuelRecoverHeavy=false, bDuelPunished=false;
     // stance_burst: the row and host of the release whose stance stands until StanceBurstUntilMs; the first voided blow spends it.
     TOptional<FLDPassiveEffectRef> StanceBurst;
     FLDCombatSourceRef StanceBurstHost;
@@ -976,6 +1008,12 @@ struct FLDCombatHit
     // TargetHPCapP2 on a body that is not a contender.
     int64 TargetMaxHPRatioBp=0, TargetHPRatioBp=0, TargetHPCapP2=0;
     bool bCritical=false;
+    // The share of the crit bonus a critical hit adds (手感火热 under BUILD.HotHandCritShare).
+    int64 CritShareBp=10000;
+    // 连珠炮: a follow-up shot of a barrage (a derived hit that still counts as one of its press's strikes).
+    bool bBarrageShot=false;
+    // 淫人王 step 2: a heavy move's hit (FLDCombatActiveTerms::bHeavyCommit), which staggers under DUEL.Stagger.
+    bool bDuelHeavy=false;
     // stat_scale crit on the release: each native direct hit samples a crit at this chance (bp).
     int64 SkillCritChanceBp=0;
     int64 RootDurationMs=0;
@@ -1027,6 +1065,9 @@ struct FLDCombatHit
     bool bSilent=false;              // a zone's periodic slow refresh: no visible hit cue
     double KnockbackCm=0;
     int64 KnockbackMs=0;
+    // 淫人王 step 2: the push this hit's source starts from before its cards grow it (FLDCombatActiveTerms::DuelPushBaseCm, a
+    // third punch's DUEL.ThirdPush); ApplyKnockback caps the grown push at DUEL.PushCardCap of it. 0: no cap.
+    double DuelPushBaseCm=0;
     // 补一脚 (Review1-D): the airborne follow-up's push takes over the marked push's slide; JuggleCarryLiftMs is the marked
     // push's 滞空托举 stretch (ApplyKnockback).
     bool bJuggleCarry=false;
@@ -1507,6 +1548,28 @@ public:
     // A self release's bag stands this far behind its caster (opposite the aim).
     static constexpr double SelfBagBehindCm=150.;
     static constexpr int64 LockMissCooldownMs=1000;
+    // 淫人王 step 2 (LDCombatDuel.cpp): everyone's innate parry, requested by a player (ServerDuelParry) or an opponent. False
+    // with Reason when the ruleset has no parry or the body cannot parry now.
+    bool StartDuelParry(const FLDCombatCaller& Caller, FString& Reason);
+    // Cuts the caller's own skill windup short on purpose (an opponent's bluff; a player's S does the same): the skill's cancel
+    // price is paid as for any other cancel. False when no own skill windup runs or the ruleset has no feint.
+    bool FeintDuel(const FLDCombatCaller& Caller, FString& Reason);
+    // The own skill windup running now (both 0 for none).
+    void ReadDuelWindup(const FGuid& Entity, int64& OutFromMs, int64& OutUntilMs) const;
+    // The parry and dash-guard answers to another body's hit (TryFlop calls it first): bVoided when the hit is caught.
+    bool TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs, bool& bVoided, FString& Error);
+    // A stagger the landed hit makes (ApplyHit; DUEL.Stagger).
+    bool ShouldDuelStagger(const FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs) const;
+    // When this body's parry is ready again (0: no parry in this ruleset), its window and its action lock, for views and AI.
+    int64 DuelParryReadyAt(const FGuid& Entity) const;
+    // Until when this body can start no basic or skill after a whiff or a parry that caught nothing (0: none).
+    int64 DuelActLockUntil(const FGuid& Entity) const;
+    // Until when this body stands open after an E or a parry that caught nothing (0: it does not): what observers are shown.
+    static int64 DuelOpenUntil(const FLDBodyCombatState& Body, int64 NowMs);
+    // The longest reach among this body's learned Q/W/E and its basic (telemetry: is anybody able to do anything here).
+    double DuelReachCm(const FGuid& Entity) const;
+    // Whether a push, a pull or a knockback moves this body now (a ring-out's record tells it from walking out).
+    bool IsForcedPushed(const FLDCombatBodyRef& Ref, int64 NowMs) const;
     // The share of its momentum cost a locked miss pays (rounded up); the receipt text reads it (CB-04).
     static constexpr int64 LockMissMomentumShareBp=5000;
     // A reflected flight: at most this many reflections, each keeping ReflectKeepBp of the payload.
@@ -1648,6 +1711,8 @@ public:
     bool IsActionBlocked(const FLDBodyCombatState& Body, ELDCombatControlAction Action) const;
     // The same matrix at AtMs (a later moment of the controls already on the body).
     bool IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const;
+    // The controls alone, without a duel recovery's lock (a barrage's next shot and a repeat go on through their own release's).
+    bool IsControlledAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const;
     bool ReadMoveSpeed(const ALDCharacter& Body, float& OutCmPerSec) const;
     // Spec §8.3 ice inertia: the authoritative acceleration and braking scale of Body now (GROUND.IceAccelScale on an enemy's
     // ice, 1 elsewhere); the owner view carries the same value to the owning client's movement prediction.
@@ -1851,7 +1916,7 @@ public:
     // Any active root, stun, disarm, taunt, knockback, silence or slow (#147 "被减速或被控制", control_damage_amp).
     bool IsImpaired(const FLDBodyCombatState& Body, int64 NowMs) const;
     // A Q/W/D activation of this source kind blocked now: Cast for every kind, Skill (silence) for learned actives.
-    bool IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind) const;
+    bool IsCastBlocked(const FLDBodyCombatState& Body, ELDCombatSourceKind Kind, bool bFollowUp=false) const;
     // Lifesteal terms of a source's held trigger effects for a hit triggering on-hit effects at ScaleBp.
     bool SnapshotOnHit(const FLDBodyCombatState& Source, int64 ScaleBp, FLDCombatHit& InOut, FString& Error) const;
     // #198 build safe window: Entity's latest combat action happened at NowMs (an accepted basic windup, a released
@@ -1867,6 +1932,9 @@ public:
     // A rest life, or a camp member training in a mid rest, joins the shared rest group (bRest) or returns to the field
     // group. RespawnsAndWorld permit.
     bool SetRestIsolation(const FLDCombatBodyRef& Body, bool bRest, const FLDGameplayWritePermit& Permit, FString& Error);
+    // 淫人王 plan v2: a brawl ring's own group (never the rest group); bodies of different rings neither reach nor see each
+    // other (IsOutOfGroup, IsHiddenFrom). An invalid group joins the open field.
+    bool SetIsolationGroup(const FLDCombatBodyRef& Body, const FGuid& Group, const FLDGameplayWritePermit& Permit, FString& Error);
     // #406 rest training: nobody in the rest group drops below this HP (1 HP), so a rest has no death and no reward.
     static constexpr int64 RestHPFloorP2=100;
     // Freezes or thaws a world body (camp member, Boss) for a rest; its HP stays as it is. RespawnsAndWorld permit.
@@ -1888,6 +1956,11 @@ public:
     bool ReadyAllForPhase(const FGuid& Contender, const FLDGameplayWritePermit& Permit, FString& Error);
     // Retires a contender's living body for a phase boundary: its own unsettled effects end with it.
     void RetireBodyForPhase(const FLDCombatBodyRef& Body);
+    // 淫人王: a ball ended. Everything Entity still has in the world ends without a hit (CancelEntityEffects, its ties, queued
+    // repeats and duel watches), and its body, when one stands, drops its action and every status. RespawnsAndWorld.
+    bool EndEntityEffects(const FGuid& Entity, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Publishes Entity's owner view again (a mode opened or closed its actions, ALDGameMode::ModeActionsOpen).
+    void RefreshOwnerView(const FGuid& Entity) { MarkViewChanged(Entity); }
     // ---- #198 rest isolation (Combat/LDCombatRest.cpp) ----
     // Whether SourceEntity and Target are in different isolation groups (or either is suspended); vision uses this,
     // IsIsolated adds the rule that rest lives never affect one another.
@@ -1996,6 +2069,8 @@ private:
     // The same owner seen through its life slice (Framework/LDLifeAuthority.h), for files that need no other GameMode state.
     ILDLifeAuthority* Authority() const;
     const FLDDemoContentSnapshot* Catalog() const;
+    // 淫人王 step 2: the catalog's combat switches (FLDBrawlCombat; all off outside a brawl).
+    const FLDBrawlCombat& DuelRules() const;
     int64 NextDueMs(int64 NowMs) const;
     bool RunActions(const FLDGameplayWritePermit& Permit, FString& Error);
     bool RunEffects(const FLDGameplayWritePermit& Permit, FString& Error);
@@ -2589,7 +2664,7 @@ private:
         TArray<FLDDamageFactor>& Out, TArray<FLDCombatSetupMark>& OutTaken, FString& Error);
     // K06: queue the repeats of a release that compiled AutoRecasts; RunAutoRecasts releases the due ones (Actions).
     bool ScheduleAutoRecasts(FLDBodyCombatState& Body, const FLDCombatSourceRef& Source, const FLDCombatActiveTerms& Terms,
-        const FLDCombatAction& Action, int64 NowMs, FString& Error);
+        const FLDCombatAction& Action, const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error);
     bool RunAutoRecasts(int64 NowMs, FString& Error);
     // A committed card-relevant hit on Target from Source (LDCombatCards.cpp): skill-hit triggers (K01/K02/K04/K17, Y16, A03),
     // basic triggers (A01/A02), heals (Y17/Y10/K15), Y01's reflection, Y22's reset, Y25's aura and Y03's stand.
@@ -2646,8 +2721,8 @@ private:
     // ice_dash: what an innate dash started now from Body's own ice cuts from its cooldown (0 elsewhere).
     bool IceDashCutBp(const FLDBodyCombatState& Body, int64& OutBp, FString& Error) const;
     // 连珠炮: queues the follow-up shots of a release that compiled a barrage (ScheduleAutoRecasts) and opens its live aim.
-    bool ScheduleBarrage(FLDBodyCombatState& Body, const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action, int64 NowMs,
-        FString& Error);
+    bool ScheduleBarrage(FLDBodyCombatState& Body, const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action,
+        const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error);
     // 连珠炮 (Review1-A): a follow-up Shot of Body's barrage fired now aims where its caster last aimed for that barrage
     // (BarrageAim): a flight along the latest heading, a throw at the latest ground point (its carpet step kept along it).
     void AimBarrageShot(const FLDBodyCombatState& Body, const ALDCharacter& Actor, FLDCombatAction& Shot) const;
@@ -2838,6 +2913,38 @@ private:
     TMap<FGuid,FLDCombatEntityRecord> Records;
     TArray<FLDCombatHit> PendingHits;
     TArray<FLDCombatProjectile> Projectiles;
+    // 淫人王 step 2: the learned Q/W/E releases of contenders whose outcome is judged at JudgeAtMs (struck, parried, dashed or
+    // missed): the cast telemetry and the whiff recovery (DUEL.Whiff).
+    struct FDuelCastWatch
+    {
+        // Held until the judgement: a flight's ledger is otherwise freed as soon as its hit lands.
+        TSharedPtr<FLDCombatCastLedger> Ledger;
+        FLDCombatBodyRef Caster;
+        FName Active;
+        int32 Slot=INDEX_NONE;
+        uint8 Mode=0;
+        int64 ReleasedAtMs=0, JudgeAtMs=0;
+        // The recovery the release started, whether it only laid something, and a strike of another ledger of the same skill.
+        int64 RecoverMs=0;
+        bool bLaid=false, bStruck=false;
+        // The rival's distance at the release (-1: nobody).
+        double GapCm=-1.;
+    };
+    TArray<FDuelCastWatch> DuelCasts;
+    void WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger, ELDCombatEntry Entry,
+        FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid, double GapCm);
+    // The distance to the nearest other living contender (-1: none).
+    double DuelGapCm(const FLDBodyCombatState& Body, const ALDCharacter& Actor) const;
+    // The recovery a damaging Q/W/E release starts, its slow, and the strike that ends it (LDCombatDuel::RecoverMs).
+    void StartDuelRecovery(FLDBodyCombatState& Body, const FLDCombatSourceRef& Exit, ELDCombatEntry Entry, int64 PassMs, bool bLaid,
+        int64 NowMs);
+    void SlowDuelRecovery(FLDBodyCombatState& Body, int64 UntilMs, int64 NowMs);
+    void EndDuelRecoverySlow(FLDBodyCombatState& Body);
+    void NoteDuelStrike(FLDBodyCombatState& Caster, const FLDCombatHit& Hit, int64 NowMs);
+    // DUEL.Feint: what cancelling the own skill windup Cut costs (momentum and a short recast); Via names the cancel in the log.
+    void PayDuelFeint(FLDCombatEntityRecord& Record, FLDBodyCombatState& Body, const FLDCombatAction& Cut, int64 NowMs, const TCHAR* Via);
+    // Judges the casts and parry windows due by NowMs (Advance).
+    bool AdvanceDuel(int64 NowMs, FString& Error);
     TArray<FLDCombatZone> Zones;
     TArray<FLDCombatContactMotion> ContactMotion;
     TArray<FLDCombatBag> Bags;
@@ -2934,6 +3041,8 @@ private:
     TMap<FGuid,FGuid> EffectChains;
     TMap<FGuid,FChainOwner> ChainOwners;
     FGuid CurrentChain;
+    // BUILD.SustainScale already cut the heal whose overflow becomes a shield (HealBody), so that shield takes no second cut.
+    bool bSustainApplied=false;
     // The chain the last successful ReleaseAbility belonged to, so a card step recorded after it (K06, A08) joins it.
     FGuid LastReleaseChain;
     // A contender's action (EffectId) opens a chain or continues Inherit while it is open; none for camp members and dummies.

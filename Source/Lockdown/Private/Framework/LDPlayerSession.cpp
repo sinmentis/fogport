@@ -1,5 +1,6 @@
 #include "Framework/LDPlayerController.h"
 #include "Framework/LDGameMode.h"
+#include "Framework/LDBrawlGameMode.h"
 #include "Framework/LDGameInstance.h"
 #include "Framework/LDGameState.h"
 #include "Audio/LDAudioSubsystem.h"
@@ -22,6 +23,36 @@ void ALDPlayerController::SetDemoAICount(uint8 Count)
 void ALDPlayerController::SetPracticeMode(bool bEnabled)
 {
     SendDemoSessionCommand(ELDSessionCommand::SetPracticeMode, bEnabled);
+}
+
+void ALDPlayerController::SetBrawlMode(bool bEnabled)
+{
+    SendDemoSessionCommand(ELDSessionCommand::SetBrawlMode, bEnabled);
+}
+
+void ALDPlayerController::SkipBrawlSettle()
+{
+    ServerSkipBrawlSettle();
+}
+
+void ALDPlayerController::ServerSkipBrawlSettle_Implementation()
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->SkipSettle(*this); }
+}
+
+void ALDPlayerController::CycleBrawlWatch(bool bNext)
+{
+    ServerCycleBrawlWatch(bNext);
+}
+
+void ALDPlayerController::ServerCycleBrawlWatch_Implementation(bool bNext)
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->CycleWatch(*this, bNext); }
+}
+
+void ALDPlayerController::ServerBrawlEffectsReady_Implementation()
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->NoteEffectsReady(*this); }
 }
 
 void ALDPlayerController::ReturnFromPractice()

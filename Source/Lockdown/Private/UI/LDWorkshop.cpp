@@ -2347,6 +2347,12 @@ const LDHUD::FCraftSlotPreview* ULDWorkshop::PreviewOn(FName Card,int32 HostInde
     if(!PreviewMemo.bBuild){return nullptr;}
     return PreviewMemo.Slots.FindByPredicate([HostIndex](const LDHUD::FCraftSlotPreview& Row){return Row.Slot==uint8(HostIndex-1);});
 }
+const LDHUD::FCraftSlotPreview* ULDWorkshop::OptionPreview(int32 Batch,int32 Index) const
+{
+    if(!Ring.Batches.IsValidIndex(Batch)||!Ring.Batches[Batch].Options.IsValidIndex(Index)){return nullptr;}
+    const FOption& Option=Ring.Batches[Batch].Options[Index];
+    return Option.Form==ELDCardForm::Build?PreviewOn(Option.Id,Option.TargetHost):nullptr;
+}
 bool ULDWorkshop::CardPointPreview(FName Card,LDHUD::FStatHoverPreview& Out) const
 {
     const FLDDemoContentDefinitions* Content=Latest.Content;
@@ -2622,6 +2628,14 @@ void ULDWorkshop::ProbeClick(EHit Kind,int32 Host,int32 Index,bool bRight)
 #if WITH_DEV_AUTOMATION_TESTS
     Click(FHit{Kind,Host,Index},bRight);
 #endif
+}
+bool ULDWorkshop::ProbeBox(EHit Kind,int32 Host,int32 Index,FVector2D& OutAbsolute) const
+{
+    const FHit Hit{Kind,Host,Index};
+    const FBoxHit* Box=Layout.Boxes.FindByPredicate([&Hit](const FBoxHit& Each){return Each.Hit==Hit;});
+    if(!Box||!IsOpen()||!GetCachedWidget().IsValid()){return false;}
+    OutAbsolute=FVector2D(GetCachedGeometry().LocalToAbsolute(Box->Box.GetCenter()));
+    return true;
 }
 #if WITH_DEV_AUTOMATION_TESTS
 TArray<FString> ULDWorkshop::ProbeOptionLines(int32 Batch,int32 Index) const

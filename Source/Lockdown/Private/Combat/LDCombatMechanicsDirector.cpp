@@ -1,4 +1,5 @@
 #include "Combat/LDCombatDirector.h"
+#include "Combat/LDCombatDuel.h"
 #include "Framework/LDGameMode.h"
 #include "LDPropHits.h"
 #include "Core/LDLog.h"
@@ -50,6 +51,9 @@ bool ALDCombatDirector::HealBody(FLDBodyCombatState& Body, int64 AmountP2, const
     if (OutApplied) { *OutApplied=0; }
     if (OutError) { OutError->Reset(); }
     if (Body.bPendingDeath || Body.Resources.HpP2<=0 || AmountP2<=0) { return false; }
+    // 淫人王 build rules: every heal takes BUILD.SustainScale (x1 in the classic match); the natural regeneration is not one.
+    if (const FLDDemoContentSnapshot* Rules=Catalog()) { AmountP2=LDCombatSourceRules::GrowByBp(AmountP2,Rules->Get().Build.SustainBp); }
+    TGuardValue<bool> Sustained(bSustainApplied,true);
     // Spec §8.1: a live rot cuts every new heal once, before it lands; a live received share (上头) then grows it.
     if (const ILDLifeAuthority* Mode=Authority())
     {
@@ -84,6 +88,9 @@ bool ALDCombatDirector::GrantShieldTo(FLDBodyCombatState& Body, int64 AmountP2, 
     const FGuid& SourceEntity, int64 NowMs, FString& Error, const FLDCombatSourceRef& GrantSource, int64 TotalCapP2)
 {
     if (Body.bPendingDeath) { return true; }
+    // 淫人王 build rules: every shield takes BUILD.SustainScale once (a heal's overflow already did in HealBody).
+    if (const FLDDemoContentSnapshot* Rules=Catalog(); Rules && !bSustainApplied)
+    { AmountP2=LDCombatSourceRules::GrowByBp(AmountP2,Rules->Get().Build.SustainBp); }
     // Spec §8.1, 馊掉 (Phase 2C): a live rot cuts the new shield by its shield cut before it joins the shield (a live received
     // share then grows it); the standing amount is untouched.
     AmountP2=Body.Branch.ReceivedP2(LDCombatElements::AfterRotShieldP2(AmountP2,Body.ElementMark,NowMs),NowMs);
@@ -200,6 +207,18 @@ bool ALDCombatDirector::ApplyKnockback(ALDCharacter& Target, FLDBodyCombatState&
         bool bVoided=false;
         if (!TryFlop(Body,Hit,NowMs,bVoided,Error)) { return false; }
         if (bVoided) { return true; }
+    }
+    // 淫人王 step 2 (DUEL.Push): another contender's push on a contender is capped against its own base, then scaled by the
+    // life the target has lost (this hit's damage included); its time keeps the push's speed.
+    if (const FLDBrawlCombat& Duel=DuelRules(); Duel.bPush && Body.Victim.Kind==ELDVictimKind::Contender
+        && Hit.SourceEntity!=Body.Victim.EntityId && !Hit.bKnockbackPull && !Hit.bKnockbackLeg && Hit.KnockbackCm>0.)
+    {
+        const double WasCm=Hit.KnockbackCm;
+        Hit.KnockbackCm=LDCombatDuel::PushCm(Duel,Hit.KnockbackCm,Hit.DuelPushBaseCm,Body.Resources.HpP2,Body.Resources.MaxHpP2);
+        Hit.KnockbackMs=FMath::Max<int64>(1,FMath::RoundToInt64(double(Hit.KnockbackMs)*Hit.KnockbackCm/WasCm));
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PUSH t=%lld body=%s base=%.0f was=%.0f push=%.0f hp=%lld/%lld"),NowMs,
+            *LDLog::Id(Body.Victim.EntityId),Hit.DuelPushBaseCm,WasCm,Hit.KnockbackCm,Body.Resources.HpP2,Body.Resources.MaxHpP2);
+        if (!(Hit.KnockbackCm>0.) && Hit.KnockbackSlideCm<=0.) { return true; }
     }
     // 补一脚 滞空托举 (Phase 2E): a push of a host the holder's juggle rides slides its card's extend longer (the same distance,
     // slower), so a follow-up has time to land; its knockback window grows with it.
@@ -388,6 +407,9 @@ int64 ALDCombatDirector::NextMechanicsDueMs(int64 NowMs) const
         if (Body.bPendingDeath) { continue; }
         for (const auto& Row : Body.Knockbacks) { Consider(Row.ExpiresAtMs); }
         for (const auto& Row : Body.AttackSlows) { Consider(Row.ExpiresAtMs); }
+        Consider(Body.DuelStaggerUntilMs);
+        Consider(Body.DuelRecoverUntilMs);
+        Consider(Body.DuelActLockUntilMs);
         if (Body.DashContact) { Consider(Body.DashContact->EndMs); }
     }
     for (const FLDCombatZone& Zone : Zones)

@@ -1,4 +1,5 @@
 #include "Combat/LDCombatDirector.h"
+#include "Combat/LDCombatDuel.h"
 #include "Combat/LDCombatPreInput.h"
 #include "Core/LDLog.h"
 #include "Core/LDTrace.h"
@@ -29,6 +30,12 @@ const FLDDemoContentSnapshot* ALDCombatDirector::Catalog() const
 {
     const auto* Mode=Core();
     return Mode && Mode->DemoContent ? Mode->DemoContent.Get() : nullptr;
+}
+
+const FLDBrawlCombat& ALDCombatDirector::DuelRules() const
+{
+    const FLDDemoContentSnapshot* Content=Catalog();
+    return LDCombatDuel::Of(Content ? &Content->Get() : nullptr);
 }
 
 FVector ALDCombatDirector::FootOf(const ALDCharacter& Body)
@@ -89,6 +96,8 @@ int64 ALDCombatDirector::NextDueMs(int64 NowMs) const
         // A cleared camp refreshes exactly at its integer deadline, not on the following boundary.
         if (Mode->Camps) { Consider(Mode->Camps->NextRefreshDueMs()); }
         if (Mode->IsVFXTestMode()) { return Due; }
+        // 淫人王 plan v2: the brawl's pick windows, entries, ball caps and resets end on exact boundaries.
+        if (Mode->IsBrawlMode()) { Consider(Mode->NextModeDueMs()); return Due; }
         // #198: every rest step and field segment ends on an exact boundary.
         Consider(Mode->NextTimelineDueMs());
         Consider(Mode->NextShowdownDueMs());
@@ -192,6 +201,12 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
             && Mode->ExecuteAuthorityPhase(*this,ELDCommitPhase::RespawnsAndWorld,[&](const FLDGameplayWritePermit& Permit)
             {
                 if (!Mode->Camps) { Error=TEXT("Camp lifecycles require the camp owner of this match."); return false; }
+                // 淫人王 plan v2: the brawl arena's own flow (ALDBrawlGameMode::AdvanceBrawl) places and resets its bodies.
+                if (Mode->IsBrawlMode())
+                {
+                    return Mode->AdvanceModeWorld(Permit,Error) && Mode->RespawnDueContenders(Permit,Error)
+                        && SyncParkedContenders(Permit,Error);
+                }
                 // The test field: its dummies' respawns, then its monster dummies' initial batches and refreshes.
                 if (Mode->IsVFXTestMode())
                 {
@@ -218,12 +233,13 @@ bool ALDCombatDirector::AdvanceAuthority(const FLDMatchContext& Match,int64 Thro
                 if (!Mode->Growth) { Error=TEXT("Transactions require the growth domain of this match."); return false; }
                 // #198: commands committed at a build deadline settle before the lock of the same boundary.
                 // The final pays only its spray rewards (and retries their owed points).
-                return (Mode->IsVFXTestMode()
+                return (Mode->IsDirectFieldMode()
                         || (Mode->IsShowdown() ? Mode->SettleMintRewards(Permit,Error) && Mode->RetryFieldRewards(Permit,Error)
                             : Mode->ClaimAirdrop(Permit,Error) && Mode->ClaimRainDrop(Permit,Error) && Mode->ClaimRecoveryOrbs(Permit,Error)
                                 && Mode->ClaimFieldPacing(Permit,Error)
                                 && Mode->RetryFieldRewards(Permit,Error)))
                     && Mode->Growth->ProcessTransactions(Permit,Error)
+                    && Mode->AdvanceModeTransactions(Permit,Error)
                     && Mode->LockTimelineBuild(Permit,Error);
             },Error);
         if (!bWorldRan
@@ -387,6 +403,8 @@ bool ALDCombatDirector::RunEffects(const FLDGameplayWritePermit& Permit, FString
     // Half-open statuses end before this boundary's hits; regeneration already settled in Actions.
     if (Proto.bAgency) { AdvanceAgency(Now); }
     { TRACE_CPUPROFILER_EVENT_SCOPE(LDEffects_ExpireStatuses); ExpireStatuses(Now); }
+    // 淫人王 step 2: parry windows and casts judged by now (whiff recovery, cast telemetry).
+    if (!AdvanceDuel(Now,Error)) { return false; }
     // B12: voluntary dashes that completed by now (motion already ran to this boundary) arm their empowered packages.
     if (!LD_TRACED(LDEffects_Dashes,ResolveDashCompletions(Now,Error))) { return false; }
     // Zones, burns and element records due now join this boundary's hits and projectiles.

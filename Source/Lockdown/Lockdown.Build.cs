@@ -12,6 +12,7 @@ public class Lockdown : ModuleRules
         RuntimeDependencies.Add("$(ProjectDir)/Content/Lockdown/Data/Demo/demo_content.json", StagedFileType.UFS);
         RuntimeDependencies.Add("$(ProjectDir)/Content/Lockdown/Data/Demo/manifest.json", StagedFileType.UFS);
         RuntimeDependencies.Add("$(ProjectDir)/Content/Lockdown/Data/Demo/world.json", StagedFileType.UFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Content/Lockdown/Data/Demo/ruleset_brawl.json", StagedFileType.UFS);
         AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
     }
 }

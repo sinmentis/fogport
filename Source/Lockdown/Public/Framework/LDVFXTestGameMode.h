@@ -20,6 +20,7 @@ public:
     virtual void StartPlay() override;
     virtual void PostLogin(APlayerController* NewPlayer) override;
     virtual bool IsVFXTestMode() const override { return true; }
+    virtual ELDRuleset GetRuleset() const override { return ELDRuleset::Practice; }
 
     static constexpr int64 DummyRespawnWaitMs = 3000;
     static bool IsTestWorld(const UWorld* World);

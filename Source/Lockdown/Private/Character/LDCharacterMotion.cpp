@@ -5,6 +5,7 @@
 #include "Core/LDLog.h"
 #include "Engine/World.h"
 #include "Framework/LDDemoEntry.h"
+#include "World/LDBrawlArena.h"
 #include "World/LDBreakableProp.h"
 #include "World/LDFieldPacing.h"
 #include "HAL/IConsoleManager.h"
@@ -312,6 +313,14 @@ bool ULDCharacterMovementComponent::MoveUpdatedComponentImpl(const FVector& Delt
             }
         }
     }
+    // 淫人王: while a ring's rails are up its gaps stop the own movement (walk, dash, separation), never a push.
+    if (RingHold && !bPushing && (AllowedDelta.X != 0. || AllowedDelta.Y != 0.))
+    {
+        const FVector Foot = NativeCapture ? From : GetActorFeetLocation();
+        const FVector Goal = Foot + AllowedDelta;
+        const FVector Held = RingHold->HoldTravel(Foot, Goal);
+        if (Held != Goal) { AllowedDelta = Held - Foot; }
+    }
     const bool Result=Super::MoveUpdatedComponentImpl(AllowedDelta,Rotation,Sweep,Hit,Teleport);
     if (bThroughBodies) { UpdatedPrimitive->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block); }
     if (bPushing && bWatchKnockbackBlock && Sweep && Hit && Hit->bBlockingHit && !Hit->bStartPenetrating && !IsWalkable(*Hit))
@@ -324,7 +333,7 @@ bool ULDCharacterMovementComponent::MoveUpdatedComponentImpl(const FVector& Delt
         // path (ALDCombatDirector shatters a fragile one and the push flies on, or pins the body on a sturdy one).
         const ALDBreakableProp* Prop=Cast<ALDBreakableProp>(Blocker);
         const bool bStatic=(Blocking && Blocking->Mobility==EComponentMobility::Static) || Cast<ALDCombatBagBlocker>(Blocker)!=nullptr
-            || (Prop && !Prop->IsBroken());
+            || (Prop && !Prop->IsBroken()) || Cast<ALDBrawlArena>(Blocker)!=nullptr;
         // Only a surface facing the push stops it; a grazing contact lets the native movement slide on.
         if (!Heading.IsNearlyZero() && (bBody || bStatic)
             && FVector::DotProduct(FVector(Hit->Normal.X,Hit->Normal.Y,0).GetSafeNormal(),Heading)<=-.1)

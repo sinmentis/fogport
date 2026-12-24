@@ -1,0 +1,1417 @@
+{
+ "about": "淫人王 (循环斗牛, plan v2) offline model data. The classic mode never reads this file. Scripts/BrawlModel.py applies its parameters over SourceData/Demo/content.json in memory (the claude/brawl overlay rule: classic keys, same unit) and checks the contracts below; docs/systems/BRAWL_MODEL.md gives every number's basis and what the runtime ruleset still needs to carry.",
+ "parameters": {
+  "COMBAT.ElementSkillRatio": {
+   "unit": "ratio",
+   "value": 0.25
+  },
+  "CARDS.DuplicateCopyShare": {
+   "unit": "ratio",
+   "value": 1.0
+  },
+  "MOMENTUM.CombatPerSec": {
+   "unit": "momentum/s",
+   "value": 7
+  },
+  "MOMENTUM.BasicPerRefInterval": {
+   "unit": "momentum",
+   "value": 10.5
+  },
+  "MOMENTUM.SkillHit": {
+   "unit": "momentum",
+   "value": 7
+  }
+ },
+ "body": {
+  "level": 8,
+  "spread": {
+   "physique": 5,
+   "thick_skin": 5,
+   "strength": 5,
+   "brains": 5,
+   "agility": 4
+  },
+  "card_points": true,
+  "hp_scale": 0.9
+ },
+ "rules": {
+  "release_growth_cap": 1.5,
+  "followup_same_target_share": 0.4,
+  "setup_marks_max": 2,
+  "key_window_sec": 1.5,
+  "two_key_window_sec": 4.0,
+  "amps_per_release": 1,
+  "card_damage_scale": 0.8,
+  "sweet_spot_crit_share": 0.5
+ },
+ "combat": {
+  "move_speed": 300,
+  "directional_speed": 1400,
+  "ground_delay": 0.5,
+  "lock_margin_cm": 60,
+  "basic_margin_cm": 30,
+  "windup": {
+   "directional": {
+    "q": 0.17,
+    "w": 0.2,
+    "e": 0.35
+   },
+   "ground": {
+    "q": 0.212,
+    "w": 0.25,
+    "e": 0.45
+   },
+   "targeted": {
+    "q": 0.3,
+    "w": 0.3,
+    "e": 0.5
+   },
+   "self": {
+    "q": 0.127,
+    "w": 0.15,
+    "e": 0.15
+   }
+  },
+  "dash_cooldown": 6,
+  "dash_invulnerable_sec": 0.1,
+  "parry_window_sec": 0.4,
+  "parry_cooldown": 12,
+  "parry_whiff_lock_sec": 0.35,
+  "push_by_missing": {
+   "lo": 0.5,
+   "span": 1.5
+  },
+  "card_push_amp_cap": 1.5,
+  "ability_damage_scale": {
+   "craft_q_directional": 0.75,
+   "craft_w_directional": 0.8,
+   "craft_e_directional": 0.8,
+   "craft_e_ground": 0.85,
+   "craft_e_targeted": 0.9
+  },
+  "ability_cadence_scale": {
+   "craft_q_ground": 0.95,
+   "craft_q_targeted": 0.91,
+   "craft_q_self": 0.83,
+   "craft_w_targeted": 0.74,
+   "craft_e_targeted": 0.72,
+   "craft_e_self": 0.74,
+   "craft_w_self": 0.92
+  }
+ },
+ "build": {
+  "slot_caps": {
+   "q": 3,
+   "w": 3,
+   "e": 3,
+   "body": 3
+  },
+  "cap_candidates": [
+   [
+    2,
+    2,
+    3,
+    2
+   ],
+   [
+    3,
+    3,
+    3,
+    3
+   ],
+   [
+    3,
+    3,
+    4,
+    3
+   ],
+   [
+    4,
+    4,
+    4,
+    3
+   ],
+   [
+    4,
+    4,
+    5,
+    4
+   ]
+  ],
+  "amp_per_skill": 1,
+  "amp_classes": {
+   "release": [
+    "build_all_in",
+    "build_charge",
+    "build_desperado"
+   ],
+   "factor": [
+    "build_hot_hand",
+    "card_setup_line",
+    "card_combo_chain",
+    "build_let_fly",
+    "card_practice",
+    "card_crowd_hit",
+    "card_pin_amp"
+   ],
+   "multi": [
+    "card_encore",
+    "build_rapid_fire",
+    "build_fan_shot",
+    "build_tab"
+   ],
+   "speed": [
+    "card_long_reach",
+    "build_run_hit"
+   ],
+   "body": [
+    "build_tally",
+    "card_charge_up"
+   ]
+  },
+  "body_amps": [
+   "build_tally",
+   "card_charge_up",
+   "card_pin_amp"
+  ],
+  "not_on_targeted": [
+   "build_demolish",
+   "build_contagion",
+   "build_swap",
+   "build_leash",
+   "build_fan_shot"
+  ],
+  "not_on_self": [
+   "build_tape",
+   "build_leap",
+   "build_fan_shot"
+  ],
+  "family_first_share": 0.5,
+  "card_cost_scale": 0.5,
+  "amp_card_cost_scale": 0,
+  "sustain_scale": 0.6
+ },
+ "picks": {
+  "per_round": [
+   4,
+   2,
+   2,
+   2,
+   2,
+   2
+  ],
+  "signature_rounds": [
+   2,
+   4,
+   6
+  ]
+ },
+ "match": {
+  "set_wins": 2,
+  "final_wins": 3,
+  "final_leader_head_start": 1
+ },
+ "contracts": {
+  "one_key_share": 0.6,
+  "two_key_share": 1.1,
+  "delivery_parity": 0.15,
+  "min_total_slots": 12,
+  "max_slot_cap": 4,
+  "evolutions": 12,
+  "signature_cards": 12,
+  "signature_net_min": 1.6,
+  "signature_net_max": 2.4,
+  "evolution_ratio_min": 0.75,
+  "evolution_ratio_max": 1.25,
+  "player_ball_min": 0.5,
+  "player_ball_max": 0.6,
+  "opponent_total_min": 0.35,
+  "opponent_total_max": 0.65
+ },
+ "engine_hit": {
+  "reaction_mean_sec": 0.33,
+  "reaction_sd_sec": 0.08,
+  "source": "2026-12-24, 20 roster tournaments, 803 balls, LD_DUEL_CAST outcome=hit over all casts; craft_e_self from the last 10 (quickhand holds its E there). craft_w_targeted is in no roster kit: the mean of the other two targeted rows.",
+  "share": {
+   "directional": {
+    "q": 0.59,
+    "w": 0.62,
+    "e": 0.49
+   },
+   "ground": {
+    "q": 0.49,
+    "w": 0.57,
+    "e": 0.52
+   },
+   "targeted": {
+    "q": 0.65,
+    "w": 0.57,
+    "e": 0.48
+   },
+   "self": {
+    "q": 0.52,
+    "w": 0.71,
+    "e": 0.37
+   }
+  },
+  "basic_uptime": {
+   "note": "the share of its swing rate that lands, by the distance the pair fights at; linear between the two, 2026-12-24, 20 tournaments, 817 balls, basic damage a second over the full swing rate's (mangzi .27, tiemen .34, dingge .23, kuaishou .24, laobao .19, fengzheng .17)",
+   "near_cm": 250,
+   "near": 0.27,
+   "far_cm": 400,
+   "far": 0.17
+  }
+ },
+ "assumptions": {
+  "worst_low_hp_tenths": 9,
+  "worst_flight_share": 1.0,
+  "worst_reaction_ratio": 2.0,
+  "skill_growth_layers": 30,
+  "fan_closest_cm": 120,
+  "fan_ground_cm": 400,
+  "burst_search_flats": 6,
+  "reaction_mean_sec": 0.3,
+  "reaction_sd_sec": 0.08,
+  "closest_cast_cm": 150,
+  "hit_samples": 40,
+  "dash_answer_success": 0.85,
+  "parry_answer_success": 0.6,
+  "answer_reaction_keep": 0.7,
+  "answer_share_max": 0.6,
+  "self_in_range": 0.55,
+  "basic_uptime": 0.5,
+  "ranged_basic_uptime": 0.8,
+  "avg_setup_ratio": 0.15,
+  "avg_recent_casts": 1.0,
+  "avg_low_hp_tenths": 4,
+  "sweet_spot_share": 0.35,
+  "tally_uptime": 0.12,
+  "idle_uptime": 0.25,
+  "ball_time_cv": 0.3,
+  "two_key_candidates": 3,
+  "punish_share": {
+   "directional": 0.15,
+   "ground": 0.35,
+   "targeted": 0.0,
+   "self": 0.0
+  },
+  "dash_defensive_share": 0.5,
+  "push_aim_share": 0.5,
+  "pillar_pin_share": 0.05,
+  "avg_missing_hp": 0.5,
+  "avg_remaining_hp": 0.5,
+  "value_stun": 1.0,
+  "value_slow": 0.5,
+  "value_shield_kept": 0.8,
+  "value_heal_kept": 0.8,
+  "value_trap_trigger": 0.4,
+  "value_tape_cross": 0.3,
+  "value_counter": 0.35,
+  "value_reposition": 0.15,
+  "value_cover": 0.25,
+  "value_guard": 0.15,
+  "value_element_status": 0.3,
+  "projectile_cast_share": 0.75,
+  "signature_trials": 40,
+  "cc_budget_share": 0.5,
+  "moving_share": 0.7,
+  "starved_throttle": 0.95,
+  "relocate_gain": 1.0,
+  "flaw_exploit_share": 0.5,
+  "dash_contact_share": 0.5,
+  "shield_held_share": 0.5,
+  "guard_break_share": 0.5,
+  "hp_lead_share": 0.5,
+  "home_turf_uptime": 0.5,
+  "carry_push_cm": 200,
+  "double_stall_share": 0.3,
+  "element_keep_reactions": 0.5,
+  "reaction_rate_per_cast": 0.3,
+  "attach_hit_gain": 0.3,
+  "ball_sec_ref": 18,
+  "melee_hits_taken": 0.5,
+  "ice_uptime": 0.3,
+  "burn_uptime": 0.5,
+  "direct_hit_share": 0.6,
+  "chase_uptime": 0.3,
+  "control_cap": 0.6,
+  "answer_cap": 0.6,
+  "ideal_spread_cm": 100,
+  "roster_samples": 32
+ },
+ "families": {
+  "fists": [
+   "card_third_breath",
+   "card_wide_swing",
+   "card_muscle_memory",
+   "card_takedown",
+   "card_hang_on",
+   "card_thick_hide",
+   "card_punch_heal",
+   "card_kill_streak",
+   "build_gouge",
+   "build_breach",
+   "build_bleed",
+   "build_tally",
+   "card_charge_up",
+   "card_eagle_stance",
+   "card_heated_up",
+   "card_sticky_fists",
+   "card_hands_first",
+   "build_tonnage",
+   "build_leech",
+   "build_snare",
+   "build_stance",
+   "build_ball_kick"
+  ],
+  "push": [
+   "card_third_shove",
+   "card_heavy_mallet",
+   "card_skate_blade",
+   "card_hulking_presence",
+   "build_heavy",
+   "build_run_hit",
+   "build_skid",
+   "build_turf",
+   "build_bulldozer",
+   "build_bouncy",
+   "build_ap_push",
+   "build_bowling",
+   "build_juggle"
+  ],
+  "element": [
+   "card_live_wire",
+   "card_fuel_the_fire",
+   "build_blaze",
+   "build_frost",
+   "build_soak",
+   "build_spark",
+   "build_rot",
+   "build_long_soak",
+   "build_louder_blast",
+   "build_reaction_refund",
+   "build_ice",
+   "build_wave",
+   "build_pass_it_on"
+  ],
+  "burst": [
+   "card_long_reach",
+   "card_practice",
+   "build_hot_hand",
+   "build_skewer",
+   "build_contagion",
+   "build_boomerang",
+   "build_let_fly",
+   "build_fan_shot",
+   "build_desperado",
+   "build_charge",
+   "build_blood_money",
+   "build_tab",
+   "build_shield_store",
+   "build_no_loitering"
+  ],
+  "zone": [
+   "card_crowd_hit",
+   "build_wall",
+   "build_mine",
+   "build_bulk",
+   "build_double_stall",
+   "build_tape",
+   "build_demolish",
+   "build_gift",
+   "build_unpack",
+   "build_gang"
+  ],
+  "counter": [
+   "card_held_breath",
+   "build_guard",
+   "build_iron_head",
+   "build_shake",
+   "build_hit_back",
+   "build_burn_guard",
+   "build_escort",
+   "build_flop",
+   "build_share",
+   "build_shield_strike",
+   "card_spiky_hide"
+  ],
+  "tempo": [
+   "card_next_up",
+   "card_encore",
+   "card_bump_reset",
+   "build_drain",
+   "build_recoil",
+   "build_quick_brain",
+   "build_rapid_fire",
+   "build_bolt",
+   "build_pump",
+   "build_refresh",
+   "card_setup_line",
+   "card_combo_chain",
+   "build_mend"
+  ],
+  "hook": [
+   "card_pass_through",
+   "card_head_down",
+   "card_ice_trail",
+   "build_gravity",
+   "build_hook",
+   "build_swap",
+   "build_leash",
+   "build_leap",
+   "build_vanish",
+   "card_pin_amp",
+   "build_on_my_way",
+   "build_shove_through"
+  ]
+ },
+ "evolutions": [
+  {
+   "card": "build_heavy",
+   "name": "震地重击",
+   "change": "击退 300 cm，命中眩晕 0.8 秒",
+   "effects": [
+    {
+     "op": "damage",
+     "base": {
+      "unit": "points",
+      "value": 40
+     },
+     "ad_ratio": {
+      "unit": "ratio",
+      "value": 0.5
+     },
+     "ap_ratio": {
+      "unit": "ratio",
+      "value": 0
+     },
+     "max_hp_ratio": {
+      "unit": "ratio",
+      "value": 0
+     }
+    },
+    {
+     "op": "knockback",
+     "distance": {
+      "unit": "cm",
+      "value": 300
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.2
+     }
+    },
+    {
+     "op": "craft_cost",
+     "momentum": {
+      "unit": "momentum",
+      "value": 10
+     }
+    },
+    {
+     "op": "stun",
+     "duration": {
+      "unit": "s",
+      "value": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_hook",
+   "name": "钩到怀里",
+   "change": "钩中后眩晕 0.15 秒，拉到身前 60 cm",
+   "effects": [
+    {
+     "op": "knockback",
+     "distance": {
+      "unit": "cm",
+      "value": 220
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.25
+     }
+    },
+    {
+     "op": "pull",
+     "distance": {
+      "unit": "cm",
+      "value": 220
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.25
+     },
+     "min_distance": {
+      "unit": "cm",
+      "value": 60
+     }
+    },
+    {
+     "op": "craft_cost",
+     "momentum": {
+      "unit": "momentum",
+      "value": 8
+     }
+    },
+    {
+     "op": "stun",
+     "duration": {
+      "unit": "s",
+      "value": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_wall",
+   "name": "两道墙",
+   "change": "一次立两面墙，拼成直角",
+   "effects": [
+    {
+     "op": "bag",
+     "duration": {
+      "unit": "s",
+      "value": 6
+     },
+     "count": 2,
+     "hp_base": {
+      "unit": "hp",
+      "value": 200
+     },
+     "hp_per_level": {
+      "unit": "hp",
+      "value": 20
+     },
+     "max_hp_ratio": {
+      "unit": "ratio",
+      "value": 0.1
+     },
+     "radius": {
+      "unit": "cm",
+      "value": 220
+     },
+     "size": {
+      "unit": "cm",
+      "value": 30
+     },
+     "length": {
+      "unit": "cm",
+      "value": 440
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 2
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_boomerang",
+   "name": "回程必中",
+   "change": "回程会再打中去程打中的人，按 25% 伤害",
+   "effects": [
+    {
+     "op": "projectile_return"
+    },
+    {
+     "op": "craft_cost",
+     "momentum": {
+      "unit": "momentum",
+      "value": 10
+     }
+    },
+    {
+     "op": "return_rehit",
+     "ratio": {
+      "unit": "ratio",
+      "value": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_mine",
+   "name": "连环雷",
+   "change": "一次埋两颗",
+   "effects": [
+    {
+     "op": "contact_trap",
+     "radius": {
+      "unit": "cm",
+      "value": 180
+     },
+     "trigger_radius": {
+      "unit": "cm",
+      "value": 100
+     },
+     "delay": {
+      "unit": "s",
+      "value": 0.1
+     },
+     "duration": {
+      "unit": "s",
+      "value": 8
+     },
+     "damage_ratio": {
+      "unit": "ratio",
+      "value": 0.6
+     },
+     "count": 2
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 1
+     },
+     "windup": {
+      "unit": "s",
+      "value": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_snare",
+   "name": "绊倒再踩",
+   "change": "眩晕 1.2 秒，醒来后减速 40% 持续 3 秒",
+   "effects": [
+    {
+     "op": "stun",
+     "duration": {
+      "unit": "s",
+      "value": 1.2
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 2
+     },
+     "windup": {
+      "unit": "s",
+      "value": 0.1
+     }
+    },
+    {
+     "op": "slow",
+     "ratio": {
+      "unit": "ratio",
+      "value": 0.4
+     },
+     "duration": {
+      "unit": "s",
+      "value": 3
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_gravity",
+   "name": "黑洞",
+   "change": "每一跳把人往中心吸 60 cm",
+   "effects": [
+    {
+     "op": "zone",
+     "radius": {
+      "unit": "cm",
+      "value": 200
+     },
+     "duration": {
+      "unit": "s",
+      "value": 2
+     },
+     "interval": {
+      "unit": "s",
+      "value": 0.5
+     },
+     "delay": {
+      "unit": "s",
+      "value": 0
+     },
+     "count": 4
+    },
+    {
+     "op": "zone_slow",
+     "ratio": {
+      "unit": "ratio",
+      "value": 0.3
+     },
+     "interval": {
+      "unit": "s",
+      "value": 0.5
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.5
+     }
+    },
+    {
+     "op": "knockback",
+     "distance": {
+      "unit": "cm",
+      "value": 180
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.25
+     }
+    },
+    {
+     "op": "pull",
+     "distance": {
+      "unit": "cm",
+      "value": 180
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.25
+     },
+     "min_distance": {
+      "unit": "cm",
+      "value": 60
+     },
+     "center": true
+    },
+    {
+     "op": "craft_cost",
+     "momentum": {
+      "unit": "momentum",
+      "value": 12
+     }
+    },
+    {
+     "op": "pull_tick",
+     "distance": {
+      "unit": "cm",
+      "value": 60
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_leap",
+   "name": "砸地",
+   "change": "落地点眩晕 0.3 秒",
+   "effects": [
+    {
+     "op": "leap",
+     "duration": {
+      "unit": "s",
+      "value": 0.5
+     }
+    },
+    {
+     "op": "craft_cost",
+     "windup": {
+      "unit": "s",
+      "value": 0.2
+     },
+     "cooldown": {
+      "unit": "s",
+      "value": 1.5
+     }
+    },
+    {
+     "op": "stun",
+     "duration": {
+      "unit": "s",
+      "value": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_hit_back",
+   "name": "原样奉还",
+   "change": "架势里飞来的飞行物也原路打回出手的人",
+   "effects": [
+    {
+     "op": "reflect_stance",
+     "duration": {
+      "unit": "s",
+      "value": 0.8
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 2
+     }
+    },
+    {
+     "op": "reflect_projectiles"
+    }
+   ]
+  },
+  {
+   "card": "build_flop",
+   "name": "碰瓷讹钱",
+   "change": "碰瓷成功顺走对手 10 点劲",
+   "effects": [
+    {
+     "op": "flop",
+     "duration": {
+      "unit": "s",
+      "value": 1.2
+     },
+     "momentum": {
+      "unit": "momentum",
+      "value": 15
+     },
+     "stun": {
+      "unit": "s",
+      "value": 0.6
+     },
+     "reach": {
+      "unit": "cm",
+      "value": 600
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 3.5
+     }
+    },
+    {
+     "op": "momentum_steal",
+     "momentum": {
+      "unit": "momentum",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "card": "build_escort",
+   "name": "原路打回",
+   "change": "弹开的飞行物改为原路打回出手的人",
+   "effects": [
+    {
+     "op": "escort_bag",
+     "hp": {
+      "unit": "hp",
+      "value": 120
+     },
+     "radius": {
+      "unit": "cm",
+      "value": 60
+     },
+     "offset": {
+      "unit": "cm",
+      "value": 120
+     },
+     "duration": {
+      "unit": "s",
+      "value": 4
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 2
+     }
+    },
+    {
+     "op": "bag_reflect"
+    }
+   ]
+  },
+  {
+   "card": "build_leash",
+   "name": "收绳",
+   "change": "拴住结束时把人拽回 60 cm",
+   "effects": [
+    {
+     "op": "tether",
+     "duration": {
+      "unit": "s",
+      "value": 2.5
+     },
+     "length": {
+      "unit": "cm",
+      "value": 450
+     },
+     "break": {
+      "unit": "cm",
+      "value": 900
+     }
+    },
+    {
+     "op": "shield",
+     "base": {
+      "unit": "hp",
+      "value": 0
+     },
+     "ap_ratio": {
+      "unit": "ratio",
+      "value": 0
+     },
+     "resist_ratio": {
+      "unit": "ratio",
+      "value": 0.6
+     },
+     "duration": {
+      "unit": "s",
+      "value": 2.5
+     }
+    },
+    {
+     "op": "craft_cost",
+     "cooldown": {
+      "unit": "s",
+      "value": 3.5
+     }
+    },
+    {
+     "op": "pull",
+     "distance": {
+      "unit": "cm",
+      "value": 60
+     },
+     "duration": {
+      "unit": "s",
+      "value": 0.3
+     },
+     "min_distance": {
+      "unit": "cm",
+      "value": 90
+     }
+    }
+   ]
+  }
+ ],
+ "signature": [
+  {
+   "id": "sig_all_in",
+   "name": "梭哈",
+   "from": "build_all_in",
+   "kind": "all_in",
+   "place": "skill",
+   "gain_text": "付光全部劲（至少本技能的费用），出手倍率直接拿满，这一下架不住也冲刺躲不开",
+   "backlash_text": "这个技能冷却变长",
+   "params": {
+    "cooldown_up": 0.15
+   }
+  },
+  {
+   "id": "sig_blood_pact",
+   "name": "血契",
+   "from": "build_blood_pact",
+   "kind": "hp_cost",
+   "place": "body",
+   "gain_text": "所有技能用血付费，不花劲",
+   "backlash_text": "生效期间受到的治疗打折",
+   "params": {
+    "hp_per_momentum": 0.0003,
+    "heal_cut": 0.5
+   }
+  },
+  {
+   "id": "sig_fist_skill",
+   "name": "拳里带招",
+   "from": "card_fist_skill",
+   "kind": "combo_cast",
+   "place": "skill",
+   "gain_text": "第三拳命中免费放出这一列技能",
+   "backlash_text": "该技能自身冷却变长",
+   "params": {
+    "cooldown_up": 0.42
+   }
+  },
+  {
+   "id": "sig_long_arm",
+   "name": "隔空抽你",
+   "from": "card_long_arm",
+   "kind": "long_arm",
+   "place": "body",
+   "gain_text": "普攻变远程飞行物",
+   "backlash_text": "远程拳伤害打折",
+   "params": {
+    "basic_ratio": 0.85
+   }
+  },
+  {
+   "id": "sig_double_dash",
+   "name": "两段冲刺",
+   "from": "card_double_dash",
+   "kind": "double_dash",
+   "place": "body",
+   "gain_text": "冲刺拆成两段充能",
+   "backlash_text": "冲刺没有无敌帧",
+   "params": {
+    "success_keep": 0.75
+   }
+  },
+  {
+   "id": "sig_move_turf",
+   "name": "挪地盘",
+   "from": "card_move_turf",
+   "kind": "move_turf",
+   "place": "body",
+   "gain_text": "冲刺把最新摆件搬到脚下，落地立刻触发一次",
+   "backlash_text": "冲刺冷却变长",
+   "params": {
+    "dash_cd_add": 2.0
+   }
+  },
+  {
+   "id": "sig_spellblade",
+   "name": "咒刃回响",
+   "from": "card_spellblade_echo",
+   "kind": "spellblade_echo",
+   "place": "body",
+   "gain_text": "技能后两拳炸元素圈",
+   "backlash_text": "所有技能劲耗变高",
+   "params": {
+    "cost_up": 0.15
+   }
+  },
+  {
+   "id": "sig_installment",
+   "name": "分期",
+   "from": null,
+   "kind": "installment",
+   "place": "body",
+   "gain_text": "劲不够也能放，差额折成额外冷却",
+   "backlash_text": "差额折成的冷却（自带）",
+   "params": {
+    "sec_per_momentum": 0.1
+   }
+  },
+  {
+   "id": "sig_layered",
+   "name": "千层",
+   "from": null,
+   "kind": "layered",
+   "place": "body",
+   "gain_text": "护盾按原值给、不到期，攒下的带进下一球",
+   "backlash_text": "护盾量打折",
+   "params": {
+    "store_max_hp": 0.5,
+    "shield_cut": 0.1,
+    "shield_full": 1
+   }
+  },
+  {
+   "id": "sig_stolen_beat",
+   "name": "抢拍",
+   "from": null,
+   "kind": "stolen_beat",
+   "place": "body",
+   "gain_text": "每一拳都按第三拳结算（加重和顿挫，顿挫计入硬控预算）",
+   "backlash_text": "每一拳伤害降低",
+   "params": {
+    "stagger_sec": 0.15,
+    "punch_cut": 0.05
+   }
+  },
+  {
+   "id": "sig_recoup",
+   "name": "回本",
+   "from": null,
+   "kind": "recoup",
+   "place": "body",
+   "gain_text": "付出的血和挨打掉的一部分血先变虚血，打中对手就回来",
+   "backlash_text": "生命上限降低",
+   "params": {
+    "rally": 0.3,
+    "max_hp_cut": 0.07
+   }
+  },
+  {
+   "id": "sig_mileage",
+   "name": "里程",
+   "from": null,
+   "kind": "mileage",
+   "place": "body",
+   "gain_text": "加攻速，冲刺冷却缩短",
+   "backlash_text": "站定的时候两样都没有",
+   "params": {
+    "attack_speed": 0.15,
+    "dash_cd_cut": 0.4
+   }
+  }
+ ],
+ "roster": [
+  {
+   "id": "mangzi",
+   "name": "莽子",
+   "family": "fists",
+   "style": "莽的：一直贴身，冲刺用来追",
+   "seed": 200,
+   "build": {
+    "q": [
+     "build_no_loitering",
+     "build_no_loitering"
+    ],
+    "w": [
+     "build_mine",
+     "build_mine"
+    ],
+    "e": [
+     "build_mend",
+     "build_swap"
+    ],
+    "body": [
+     "card_hang_on",
+     "build_tally",
+     "build_tally",
+     "card_sticky_fists"
+    ]
+   },
+   "flaw": {
+    "kind": "edge_chase",
+    "share": 0.2,
+    "text": "追到圈边也不留退路，容易被反手推出界：你站在圈边时他输掉这一份输出",
+    "reaction_mean_sec": 0.27,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 150
+  },
+  {
+   "id": "dingge",
+   "name": "钉哥",
+   "family": "push",
+   "style": "钉人的：把你往栏杆和柱子上逼",
+   "seed": 201,
+   "build": {
+    "q": [
+     "build_heavy",
+     "build_tonnage",
+     "build_juggle",
+     "build_tonnage"
+    ],
+    "w": [
+     "build_ball_kick",
+     "build_guard",
+     "build_ball_kick"
+    ],
+    "e": [
+     "build_drain",
+     "build_no_loitering"
+    ],
+    "body": [
+     "card_hulking_presence",
+     "card_third_shove",
+     "card_bump_reset",
+     "card_third_shove",
+     "card_bump_reset"
+    ]
+   },
+   "flaw": {
+    "kind": "predictable_route",
+    "share": 0.25,
+    "text": "在圈中间没办法，急着换位，路线好猜：你守在中间时他的技能落空这一份",
+    "reaction_mean_sec": 0.38,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 250
+  },
+  {
+   "id": "fengzheng",
+   "name": "风筝",
+   "family": "element",
+   "style": "放风筝的：保持距离消耗",
+   "seed": 202,
+   "build": {
+    "q": [
+     "build_blaze",
+     "build_louder_blast",
+     "build_blaze",
+     "build_louder_blast"
+    ],
+    "w": [
+     "build_frost",
+     "build_burn_guard",
+     "build_spark",
+     "build_frost"
+    ],
+    "e": [
+     "card_next_up",
+     "card_combo_chain"
+    ],
+    "body": [
+     "card_third_shove",
+     "card_live_wire",
+     "card_sticky_fists",
+     "card_live_wire"
+    ]
+   },
+   "flaw": {
+    "kind": "early_dash",
+    "share": 0.25,
+    "text": "被逼到边上就慌，冲刺交得早：贴上去之后他少一次回答",
+    "reaction_mean_sec": 0.31,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 550
+  },
+  {
+   "id": "laobao",
+   "name": "老包",
+   "family": "zone",
+   "style": "守家的：占一根柱子摆阵",
+   "seed": 203,
+   "build": {
+    "q": [
+     "build_mine",
+     "build_mine",
+     "build_unpack",
+     "build_gift",
+     "build_gift",
+     "build_unpack"
+    ],
+    "w": [
+     "build_ball_kick",
+     "build_bulk"
+    ],
+    "e": [
+     "build_wall",
+     "build_wall"
+    ],
+    "body": [
+     "card_hulking_presence",
+     "card_third_breath"
+    ]
+   },
+   "flaw": {
+    "kind": "stays_home",
+    "share": 0.3,
+    "text": "不肯离开阵地，缩圈一来就乱：你不进阵时他的摆件白放",
+    "reaction_mean_sec": 0.31,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 450
+  },
+  {
+   "id": "tiemen",
+   "name": "铁门",
+   "family": "counter",
+   "style": "等你出手的：少出手，等着接招",
+   "seed": 204,
+   "build": {
+    "q": [
+     "build_guard",
+     "card_combo_chain",
+     "build_escort"
+    ],
+    "w": [
+     "build_iron_head",
+     "build_mine",
+     "build_mine",
+     "build_mend"
+    ],
+    "e": [
+     "build_leech",
+     "build_shield_strike",
+     "build_shake",
+     "build_shield_strike",
+     "build_leech"
+    ],
+    "body": [
+     "card_heated_up"
+    ]
+   },
+   "flaw": {
+    "kind": "fixed_parry",
+    "share": 0.3,
+    "text": "架招时机固定，可以骗：骗掉架招后他的反打落空",
+    "reaction_mean_sec": 0.42,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 220
+  },
+  {
+   "id": "kuaishou",
+   "name": "快手",
+   "family": "tempo",
+   "style": "连发的：不停放小技能压人",
+   "seed": 205,
+   "build": {
+    "q": [
+     "build_rapid_fire",
+     "build_recoil",
+     "build_recoil",
+     "build_pump"
+    ],
+    "w": [
+     "card_combo_chain",
+     "build_gravity",
+     "build_bolt"
+    ],
+    "e": [
+     "build_heavy",
+     "build_quick_brain",
+     "build_quick_brain",
+     "card_encore"
+    ],
+    "body": [
+     "card_third_breath",
+     "card_bump_reset",
+     "card_bump_reset"
+    ]
+   },
+   "flaw": {
+    "kind": "dry_spell",
+    "sec": 2,
+    "text": "劲用光后有两秒左右什么都放不出",
+    "reaction_mean_sec": 0.44,
+    "reaction_sd_sec": 0.08,
+    "miss_rate": 0.0
+   },
+   "ideal_cm": 250
+  }
+ ],
+ "reference_player": {
+  "note": "Shun in the plan's band: skill hit by the hit model at 0.30 s reaction; a family build of median output",
+  "reaction_mean_sec": 0.3,
+  "reaction_sd_sec": 0.08,
+  "family": "burst",
+  "seed": 101,
+  "build": {
+   "q": [
+    "build_boomerang",
+    "build_bulldozer",
+    "build_desperado"
+   ],
+   "w": [
+    "card_practice",
+    "build_rot",
+    "build_quick_brain"
+   ],
+   "e": [
+    "build_iron_head",
+    "build_charge",
+    "build_iron_head",
+    "build_charge"
+   ],
+   "body": [
+    "card_charge_up"
+   ]
+  }
+ },
+ "arena": {
+  "radius_cm": 700,
+  "gap_share": 0.25,
+  "rail_falls_sec": 18,
+  "shrink_to_cm": 350,
+  "shrink_sec": 15,
+  "ball_cap_sec": 35
+ }
+}

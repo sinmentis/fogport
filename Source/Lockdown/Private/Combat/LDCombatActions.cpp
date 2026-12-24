@@ -1,5 +1,6 @@
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDSkillCraft.h"
+#include "Combat/LDCombatDuel.h"
 #include "Framework/LDPacingTypes.h"
 #include "World/LDBreakableProp.h"
 #include "LDPropHits.h"
@@ -215,8 +216,10 @@ void ALDCombatDirector::CancelWindupForDash(FLDCombatEntityRecord& Record, FLDBo
     if (!Body.Action.IsSet()) { return; }
     const ELDCombatEntry Cancelled=Body.Action->Entry;
     const ELDCombatActionKind WindupKind=Body.Action->Kind;
+    const FLDCombatAction Cut=Body.Action.GetValue();
     // Unreleased: nothing was paid; the receipt says it was cancelled.
     AbandonAction(Body,ELDCombatReject::Cancelled);
+    PayDuelFeint(Record,Body,Cut,NowMs,TEXT("dash"));
     if (WindupKind!=ELDCombatActionKind::Ability || Record.bUnlimitedSkills) { return; }
     const FLDDemoContentSnapshot* Content=Catalog();
     FLDCombatTrack* Track=TrackFor(Record,Cancelled);
@@ -410,7 +413,11 @@ FLDCombatActionReceipt ALDCombatDirector::CancelAction(const FLDCombatCaller& Ca
     if (auto* Body=FindEntityBody(Caller.EntityId); Body && Body->Action.IsSet()
         && Body->Action->Key.Origin==ELDCombatRequestOrigin::Direct
         && Body->Action->Key.DirectSequence<=Record->CancelledThrough)
-    { AbandonAction(*Body,ELDCombatReject::Cancelled); }
+    {
+        const FLDCombatAction Cut=Body->Action.GetValue();
+        AbandonAction(*Body,ELDCombatReject::Cancelled);
+        PayDuelFeint(*Record,*Body,Cut,Mode->GetAuthorityNowMs(),TEXT("stop"));
+    }
     Receipt.Phase=ELDCombatPhase::Finished;
     Receipt.Reject=ELDCombatReject::Cancelled;
     return Receipt;
@@ -510,6 +517,7 @@ FLDCombatActionReceipt ALDCombatDirector::StartNavAttack(const FLDCombatCaller& 
     if (Key.Origin!=ELDCombatRequestOrigin::Nav || Key.Entity!=Caller.EntityId || Key.Life!=Body->Victim.Life
         || Key.Generation!=Caller.Match.Generation || Key.Move.Life!=Key.Life || Key.Move.Match!=Key.Generation)
     { return Refuse(ELDCombatReject::InvalidRequest); }
+    if (!Mode->ModeActionsOpen(Caller.EntityId)) { return Refuse(ELDCombatReject::NotStarted); }
     if (IsActionBlocked(*Body,ELDCombatControlAction::Basic)) { return Refuse(ELDCombatReject::ControlBlocked); }
     if (Body->Action.IsSet()) { return Refuse(ELDCombatReject::Busy); }
     const int64 Now=Mode->GetAuthorityNowMs();
@@ -962,6 +970,8 @@ bool ALDCombatDirector::ProcessDirect(FLDCombatEntityRecord& Record, const FLDCo
     if (Body->Victim.Life!=Request.Life) { return Refuse(ELDCombatReject::StaleLife); }
     const int64 Now=Mode->GetAuthorityNowMs();
     const FLDCombatBodyRef SelfRef{Body->Victim,Body->Identity};
+    // The mode's own closed moment (a brawl countdown): refused before the attempt could cost the protection.
+    if (Record.Kind==ELDVictimKind::Contender && !Mode->ModeActionsOpen(Record.Entity)) { return Refuse(ELDCombatReject::NotStarted); }
     // The innate D dash is movement, not an aggressive intent (APP_SPEC 7.1: a protected body may move).
     if (Record.Kind==ELDVictimKind::Contender && IsAggressiveEntry(SelfRef,Request.Entry))
     {
@@ -1452,6 +1462,27 @@ bool ALDCombatDirector::ReleaseBasic(ALDCharacter& Actor, FLDBodyCombatState& Bo
     }
     UE_LOG(LogLDCombat,Verbose,TEXT("LD_COMBAT_BASIC_RELEASE token=%llu outcome=hit distance_cm=%.0f"),Action.Token,
         FVector::Dist2D(FootOf(Actor),FootOf(*TargetActor)));
+    // 淫人王 step 2 (DUEL.BasicReach): a contender's swing at a contender misses when its target walked further than its range
+    // plus DUEL.BasicSlack during the windup (the cadence stays spent).
+    if (const FLDBrawlCombat& Duel=DuelRules(); Duel.bBasicReach && Body.Victim.Kind==ELDVictimKind::Contender
+        && TargetBody && TargetBody->Victim.Kind==ELDVictimKind::Contender && TargetActor)
+    {
+        const double Distance=FVector::Dist2D(FootOf(Actor),FootOf(*TargetActor));
+        const double Reach=LDCA::ToDouble(Body.AttributeProjection.Final.AttackRangeCm)+Duel.BasicSlackCm;
+        if (Distance>Reach)
+        {
+            Outcome=ELDCombatReject::LockMissOutOfRange;
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_SWING t=%lld by=%s target=%s outcome=walked distance=%.0f reach=%.0f"),
+                Mode->GetAuthorityNowMs(),*LDLog::Id(Body.Victim.EntityId),*LDLog::Id(TargetBody->Victim.EntityId),Distance,Reach);
+            if (Action.Key.Origin!=ELDCombatRequestOrigin::Direct) { LedgerActionRefused(Body.Victim.EntityId,Outcome); }
+            Body.Cues.LastMissAtMs=Mode->GetAuthorityNowMs();
+            FinishAction(Body,Outcome,false);
+            return true;
+        }
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_SWING t=%lld by=%s target=%s outcome=landed distance=%.0f reach=%.0f step=%u"),
+            Mode->GetAuthorityNowMs(),*LDLog::Id(Body.Victim.EntityId),*LDLog::Id(TargetBody->Victim.EntityId),Distance,Reach,
+            uint32(Action.ComboStep));
+    }
     return LandBasic(Actor,Body,Action,Error);
 }
 
@@ -1823,7 +1854,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     // Only an action that displaces its caster is a dash for the root matrix (a ground zone is not).
     Gate.bDash=LDCombatSourceRules::DisplacesCaster(*ValuesDef);
     Gate.Roots=&Body.Roots;
-    Gate.bControlBlocked=IsCastBlocked(Body,Source.Kind);
+    Gate.bControlBlocked=IsCastBlocked(Body,Source.Kind,Action.bAutoRecast);
     Gate.bDisplacementBlocked=IsActionBlocked(Body,ELDCombatControlAction::Displacement);
     Reject=LDCombatSourceRules::ActiveGate(Gate,Content->Get().Policies);
     if (Reject!=ELDCombatReject::None) { return true; }
@@ -1847,7 +1878,8 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         // A locked skill on a body: a target that left the reach (plus LockSlackCm) or the sight during the windup makes
         // the release miss. The miss pays half its momentum and its cooldown runs LockMissCooldownMs.
         const bool bLockedBody=!bInnate && !bRecast && !Prop;
-        const double ReachCm=bLockedBody ? RangeCm+LockSlackCm
+        const FLDBrawlCombat& Duel=DuelRules();
+        const double ReachCm=bLockedBody ? RangeCm+(Duel.bLock ? Duel.LockSlackCm : LockSlackCm)
             : Action.BarrageShot>0 && Action.BarrageBreakBp>0 ? RangeCm*double(Action.BarrageBreakBp)/10000. : RangeCm;
         bool bFault=false;
         // lock_break: a lock started before its target broke it misses.
@@ -1877,6 +1909,16 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
                 MarkViewChanged(Body.Victim.EntityId);
                 UE_LOG(LogLDCombat,Log,TEXT("LD_COMBAT_LOCK_MISS t=%lld src=%s active=%s paid=%s"),Now,*LDLog::Id(Body.Victim.EntityId),
                     *Source.DefinitionId.ToString(),*LDLog::P2(MissP2));
+                // 淫人王 step 2: a lock that missed is a whiff (its recovery and the cast telemetry).
+                if (Duel.AnyOn() && Body.Victim.Kind==ELDVictimKind::Contender)
+                {
+                    const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
+                    const int64 WhiffMs=LDCombatDuel::RecoverMs(Duel,Slot,0,false);
+                    StartDuelRecovery(Body,Source,Action.Entry,0,false,Now);
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=targeted outcome=%s took_ms=0 whiff_ms=%lld gap_cm=%.0f"),
+                        Now,*LDLog::Id(Body.Victim.EntityId),*Source.DefinitionId.ToString(),Slot,bBroken ? TEXT("dashed") : TEXT("walked"),WhiffMs,
+                        FVector::Dist2D(Foot,TargetFoot));
+                }
             }
             return true;
         }
@@ -2021,7 +2063,18 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     LDCombatSourceRules::FLDReleaseGrowthInput GrowthIn;
     GrowthIn.bAllIn=AllIn!=nullptr;GrowthIn.bCharge=!bInnate && !bRecast;
     GrowthIn.PaidP2=PaidP2;GrowthIn.HpP2=Body.Resources.HpP2;GrowthIn.MaxHpP2=Body.Resources.MaxHpP2;
-    if (!bRecast && !bInnate)
+    const FLDBrawlBuild& BuildRules=Content->Get().Build;
+    GrowthIn.CapBp=BuildRules.ReleaseGrowthCapBp;
+    // 淫人王 build rules: a skill holding an amplifier spends its press's one amplifier on it; the body's tally then waits,
+    // its count kept, for a press that may use it.
+    TSharedPtr<FLDCombatPress> Press=Action.Press;
+    if (!Press.IsValid())
+    {
+        Press=MakeShared<FLDCombatPress>();
+        Press->bAmpUsed=BuildRules.AmpsPerRelease>0 && Source.Kind==ELDCombatSourceKind::Learned
+            && LDCombatSourceRules::HoldsAmp(BuildRules,Body.AttributeProjection,Source.DefinitionId);
+    }
+    if (!bRecast && !bInnate && !(BuildRules.AmpsPerRelease>0 && Press->bAmpUsed))
     {
         TArray<FLDPassiveEffectRef> Tallies;
         if (!CollectPassiveEffects(Body.AttributeProjection,ELDDemoEffectOp::TallyDouble,Tallies,Error)) { return false; }
@@ -2038,6 +2091,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     if (Growth.bTallyDouble)
     {
         Body.TallyHits=0;
+        Press->bAmpUsed=true;
         UE_LOG(LogLDCombat,Log,TEXT("LD_COMBAT_TALLY_DOUBLE t=%lld src=%s active=%s"),Now,*LDLog::Id(Body.Victim.EntityId),
             *Source.DefinitionId.ToString());
     }
@@ -2145,6 +2199,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     LedgerEffectReleased(Body,EffectId,bInnate ? ELDBlueprintFact::Count : ELDBlueprintFact::AbilityCasts);
     auto CastLedger=MakeShared<FLDCombatCastLedger>();
     CastLedger->ReleaseCards=MoveTemp(ReleaseCards);
+    CastLedger->Press=Press;
     CastLedger->PaidMomentumP2=PaidP2;
     // A free auto recast paid no momentum, so its riders refund none (it still steals from the target).
     CastLedger->RefundCapP2=Action.bAutoRecast || bInnate ? 0 : ValuesDef->MomentumCostP2;
@@ -2175,6 +2230,39 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     const FLDCombatBodyRef SelfRef{Body.Victim,Body.Identity};
     CastLedger->Caster=SelfRef;
     CastLedger->Exit=Source;
+    // 淫人王 step 2: a contender's damaging Q/W/E release is judged once its flight or landing has had time to strike.
+    if (DuelRules().AnyOn() && !bInnate && !Action.bAutoRecast && Action.BarrageShot==0 && Source.Kind==ELDCombatSourceKind::Learned
+        && Body.Victim.Kind==ELDVictimKind::Contender && LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::Damage))
+    {
+        // ResolveMs: when its last blow can have landed (the telemetry's judgement). PassMs: when it reaches the rival, from
+        // which an E's recovery counts.
+        int64 ResolveMs=0, PassMs=0;
+        const double GapCm=DuelGapCm(Body,Actor);
+        double CastCm=0;
+        FString RangeError;
+        const double SpeedCm=LDCombatSourceRules::FlightSpeedCmPerSec(TargetDef,*ValuesDef);
+        if ((TargetDef.Mode==ELDDemoTargetMode::DirectionProjectile || TargetDef.Mode==ELDDemoTargetMode::Unit) && SpeedCm>0.
+            && CastRangeCm(Body,TargetDef,CastCm,RangeError))
+        {
+            PassMs=LDCombatDuel::PassMs(GapCm,CastCm,SpeedCm);
+            ResolveMs=LDCombatDuel::PassMs(-1.,CastCm,SpeedCm);
+            // A flight that comes back may strike on its way home.
+            if (LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::ProjectileReturn)) { ResolveMs*=2; }
+        }
+        for (const ELDDemoEffectOp Travel : {ELDDemoEffectOp::Leap,ELDDemoEffectOp::Dash})
+        {
+            if (const FLDDemoEffectDefinition* Move=LDCA::FindEffect(*ValuesDef,Travel)) { PassMs=FMath::Max(PassMs,Move->DurationMs); }
+        }
+        if (const FLDDemoEffectDefinition* Landing=LDCA::FindEffect(*ValuesDef,ELDDemoEffectOp::GroundImpact))
+        { PassMs=FMath::Max(PassMs,Landing->DelayMs); }
+        if (Terms.BarrageShots>1) { PassMs+=Terms.BarrageWindowMs; ResolveMs+=Terms.BarrageWindowMs; }
+        ResolveMs=FMath::Max(ResolveMs,PassMs)+150;
+        const bool bLaid=LDCombatDuel::Lays(TargetDef.Mode,*ValuesDef);
+        const int32 Slot=Action.Entry==ELDCombatEntry::Q ? 0 : Action.Entry==ELDCombatEntry::W ? 1 : Action.Entry==ELDCombatEntry::E ? 2 : INDEX_NONE;
+        WatchDuelCast(Body,CastLedger,Action.Entry,Source.DefinitionId,TargetDef.Mode,Now,ResolveMs,
+            LDCombatDuel::RecoverMs(DuelRules(),Slot,PassMs,bLaid),bLaid,GapCm);
+        StartDuelRecovery(Body,Source,Action.Entry,PassMs,bLaid,Now);
+    }
     // A ground or locked release may carry the line its tape or wall lies along (a drag from where it was pressed).
     if (TargetDef.Mode==ELDDemoTargetMode::GroundPoint || TargetDef.Mode==ELDDemoTargetMode::Unit)
     { CastLedger->LineAlong=FVector(Action.Target.Direction).GetSafeNormal2D(); }
@@ -2306,6 +2394,13 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
             if (bInnate)
             {
                 Body.LockBrokenAtMs=Body.DashLockBrokenAtMs=Now;
+                // 淫人王 step 2 (DUEL.DashGuard): nothing lands on the dasher for its first beat.
+                if (const FLDBrawlCombat& Duel=DuelRules(); Duel.bDashGuard && Body.Victim.Kind==ELDVictimKind::Contender)
+                {
+                    Body.DuelGuardUntilMs=Now+Duel.DashGuardMs;
+                    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_DASH t=%lld body=%s guard_until=%lld"),Now,*LDLog::Id(Body.Victim.EntityId),
+                        Body.DuelGuardUntilMs);
+                }
                 ++Body.StateRevision;
             }
             const bool bClampedZeroStop=Distance<=0.;
@@ -2572,7 +2667,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         FLDCombatHit Template;
         if (!BuildReleasePayload(Body,Source,Terms,ReleaseFoot,EffectId,Action.Token,CastLedger,Template,Error)) { return false; }
         // 连珠炮 (Phase 2E): every shot after the first is a derived copy (no crit, rider, refund, momentum or trigger of its own).
-        if (Action.BarrageShot>0) { Template.bDerived=true; }
+        if (Action.BarrageShot>0) { Template.bDerived=true; Template.bBarrageShot=true; }
         // element_handoff: another skill's hit handed its elements to this release (once, within its window).
         if (Source.Kind==ELDCombatSourceKind::Learned && Body.HandoffElements!=0 && Body.HandoffUntilMs>=Now
             && Body.HandoffFrom!=Source.DefinitionId)
@@ -2677,7 +2772,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         if (Zone.EffectId==EffectId && Zone.bDamage) { Zone.PackageScaleBp=Terms.PackageScaleBp; }
     }
     // K06: the repeats of this release.
-    if (!ScheduleAutoRecasts(Body,Source,Terms,Action,Now,Error)) { return false; }
+    if (!ScheduleAutoRecasts(Body,Source,Terms,Action,Press,Now,Error)) { return false; }
     if (bDealsDamage) { MarkEngaged(Body,Now); }
     // #198: an offensive release is a combat action of the build safe window; a self buff, shield or plain dash is not.
     if (LDCombatSourceRules::IsOffensive(*ValuesDef)) { MarkBuildUnsafe(Body.Victim.EntityId,Now); }
@@ -2810,7 +2905,8 @@ bool ALDCombatDirector::BuildReleasePayload(const FLDBodyCombatState& Body, cons
     if (!SnapshotOnHit(Body,0,Template,Error)) { return false; }
     FillMechanicsTemplate(Values,ReleaseFoot,Template);
     // The push of this exit: its wall stun rides on it.
-    if (Template.KnockbackCm>0) { Template.KnockbackSource=Source; }
+    if (Template.KnockbackCm>0) { Template.KnockbackSource=Source; Template.DuelPushBaseCm=Terms.DuelPushBaseCm; }
+    Template.bDuelHeavy=Terms.bHeavyCommit;
     // The knockback's own wall stun and impact join what push_crash and impact_magic already set above (never replace them).
     if (const FLDDemoEffectDefinition* Push=LDCA::FindEffect(Values,ELDDemoEffectOp::Knockback))
     {
@@ -3093,7 +3189,8 @@ bool ALDCombatDirector::ReadCombatBody(const FLDCombatBodyRef& Ref, FLDCombatBod
     Out.AttackRangeCm=LDCA::ToDouble(Body->AttributeProjection.Final.AttackRangeCm);
     Out.bAttackAllowed=!Body->bPendingDeath && !IsActionBlocked(*Body,ELDCombatControlAction::Basic);
     Out.bMovementAllowed=!Body->bPendingDeath && Now>=Body->MonsterRecoverUntilMs && !IsActionBlocked(*Body,ELDCombatControlAction::Move);
-    Out.bBasicAttackReady=Out.bAttackAllowed && !Out.bActionInProgress && Now>=Out.NextAttackAtMs;
+    Out.bBasicAttackReady=Out.bAttackAllowed && !Out.bActionInProgress && Now>=Out.NextAttackAtMs
+        && (Ref.Victim.Kind!=ELDVictimKind::Contender || Mode->ModeActionsOpen(Ref.Victim.EntityId));
     return true;
 }
 
@@ -3137,6 +3234,16 @@ bool ALDCombatDirector::IsActionBlocked(const FLDBodyCombatState& Body, ELDComba
 }
 
 bool ALDCombatDirector::IsActionBlockedAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const
+{
+    // 淫人王 step 2: a release's or a parry's recovery leaves no basic, skill or dash until it ends (walking stays free), a
+    // stagger holds the walk alone.
+    if (AtMs<FMath::Max(Body.DuelActLockUntilMs,Body.DuelRecoverUntilMs) && (Action==ELDCombatControlAction::Basic
+        || Action==ELDCombatControlAction::Cast || Action==ELDCombatControlAction::Skill)) { return true; }
+    if (AtMs<Body.DuelStaggerUntilMs && Action==ELDCombatControlAction::Move) { return true; }
+    return IsControlledAt(Body,Action,AtMs);
+}
+
+bool ALDCombatDirector::IsControlledAt(const FLDBodyCombatState& Body, ELDCombatControlAction Action, int64 AtMs) const
 {
     const auto* Mode=Core();
     const auto* Content=Catalog();

@@ -997,6 +997,8 @@ FLDCombatEntryView ALDCombatDirector::EntryView(const FLDCombatEntityRecord& Rec
     if (View.Unavailable==ELDCombatReject::None && Body->Action.IsSet() && Body->Action->Kind==ELDCombatActionKind::Ability
         && !DashCancelsOwnWindup(*Body,Entry,NowMs))
     { View.Unavailable=ELDCombatReject::Busy; }
+    if (const ALDGameMode* Mode=Core(); Mode && Body->Victim.Kind==ELDVictimKind::Contender && !Mode->ModeActionsOpen(Body->Victim.EntityId))
+    { View.Unavailable=ELDCombatReject::NotStarted; }
     return View;
 }
 
@@ -1422,6 +1424,16 @@ bool ALDCombatDirector::BuildOwnerView(const FLDCombatCaller& Caller, FLDCombatO
             Out.LastEmpowerAtMs=Body->LastEmpowerAtMs;
         }
     }
+    if (DuelRules().bParry || DuelRules().bWhiff)
+    {
+        Out.bDuelParry=DuelRules().bParry;
+        if (Body)
+        {
+            Out.DuelParryReadyAtMs=Body->DuelParryReadyAtMs;
+            Out.DuelParryUntilMs=Body->bDuelParryOpen ? Body->DuelParryUntilMs : 0;
+            Out.DuelActLockUntilMs=DuelOpenUntil(*Body,NowMs);
+        }
+    }
     if (Body)
     {
         Out.HPP2=Body->Resources.HpP2;
@@ -1595,7 +1607,8 @@ bool ALDCombatDirector::BuildOwnerView(const FLDCombatCaller& Caller, FLDCombatO
                     return false;
                 }
             }
-            Out.bRooted=LDCombatControl::Blocks(Body->Roots,Body->Disarms,Body->Stuns,NowMs,Policies,ELDCombatControlAction::Move)
+            Out.bRooted=NowMs<Body->DuelStaggerUntilMs
+                || LDCombatControl::Blocks(Body->Roots,Body->Disarms,Body->Stuns,NowMs,Policies,ELDCombatControlAction::Move)
                 || Body->Knockbacks.ContainsByPredicate([NowMs](const FLDCombatRoot& Row) { return Row.ExpiresAtMs>NowMs; });
             const auto& Parameters=Content->Get().Parameters;
             const LDTactical::FOutOfCombatRecovery Recovery{Parameters.OutOfCombatRegenDelayMs,Parameters.OutOfCombatMaxHPRegenBp};

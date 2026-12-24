@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 function Get-LDDemoMaps {
-    @('/Game/Lockdown/Generated/Maps/L_Frontend', '/Game/Lockdown/Generated/Maps/L_Demo', '/Game/测试关卡')
+    @('/Game/Lockdown/Generated/Maps/L_Frontend', '/Game/Lockdown/Generated/Maps/L_Demo', '/Game/测试关卡', '/Game/Lockdown/Brawl/Maps/L_BrawlArena')
 }
 
 function Assert-LDDemoInputs {

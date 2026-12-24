@@ -160,6 +160,9 @@ private:
         TArray<FItem> HostCards[5];
         // Turf Rush: emblems delivered.
         int32 TurfScore=0;
+        // 淫人王: the final place (0: not a brawl), the round robin's record in words and its net knockouts.
+        int32 BrawlPlace=0,BrawlNetKOs=0;
+        FString BrawlRecord;
         // P3-E: the frozen style title beside the name (empty without one).
         FString StyleTitle;
         TArray<int32> Points;
@@ -175,6 +178,7 @@ private:
         FString SlotIcon[3],SlotEmblem[3],SlotName[3];
     };
     TArray<FSeat> Seats;
+    bool bBrawl=false;
     // Seat indices in the match's own order: the champion, then delivered emblems, then completed sprays (LDHUD::StandsBefore).
     TArray<int32> Order;
     // The place of each row of Order (ties share one, LDHUD::StandingPlaces).

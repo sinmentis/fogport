@@ -9,6 +9,8 @@
 #include "UI/LDTerms.h"
 #include "UI/LDUIFonts.h"
 #include "UI/LDPracticeSteps.h"
+#include "UI/LDBrawlHud.h"
+#include "Framework/LDBrawlBoard.h"
 #include "LDUIRoot.generated.h"
 
 class UBorder;
@@ -239,6 +241,8 @@ private:
     UPROPERTY() TObjectPtr<UWidget> PracticeCard;
     LDPracticeSteps::FTracker PracticeSteps;
     void TickPracticeSteps(const ALDPlayerController& PC,bool bShown);
+    // 淫人王: builds the brawl read model, plays its moments and shows its layer (LDBrawlHud).
+    void TickBrawlBoard(const ALDPlayerController& PC,bool bShown);
     // Title and room entry share the left edge, not the match workshop's layout.
     UPROPERTY() TObjectPtr<USizeBox> FrontendPage;
     UPROPERTY() TObjectPtr<UVerticalBox> MainMenu;
@@ -325,6 +329,49 @@ private:
     UPROPERTY() TObjectPtr<UTextBlock> LobbyMeterLabel;
     UPROPERTY() TObjectPtr<UWidget> AIRow;
     UPROPERTY() TObjectPtr<UWidget> PracticeRow;
+    UPROPERTY() TObjectPtr<UWidget> BrawlRow;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlState;
+    // 淫人王: the painted layer (LDBrawlHud) and the next opponent's build shown in a pick window.
+    UPROPERTY() TObjectPtr<UWidget> BrawlLayer;
+    UPROPERTY() TObjectPtr<USizeBox> BrawlFoeBuild;
+    uint32 BrawlFoeBuildKey=0;
+    // The settle's skip (button and key) and whether this settle's skip was already sent.
+    UPROPERTY() TObjectPtr<UWidget> BrawlSkipBox;
+    UPROPERTY() TObjectPtr<ULDCommandButton> BrawlSkipButton;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlSkipCaption;
+    bool bBrawlSkipSent=false;
+    bool bBrawlSkipKeyDown=false;
+    // The ranks this round was paired by (LDBrawlHud::FInputs::PairedRanks).
+    TArray<uint8> BrawlPairedRanks;
+    void SkipBrawlSettle();
+    LDBrawlHud::FModel BrawlModel;
+    LDBrawlHud::FMoments BrawlMoments;
+    // The duel this machine watches while its own is decided or waits, with moments of its own; the ring they belong to.
+    LDBrawlHud::FModel BrawlWatched;
+    LDBrawlHud::FMoments BrawlWatchedMoments;
+    int32 BrawlWatchedRing=INDEX_NONE;
+    bool bBrawlWatchKeyDown=false;
+    // The placement round's duels as last seen (LDBrawlHud::FInputs::Placed).
+    TArray<LDBrawlHud::FInputs::FPlaced> BrawlPlaced;
+    bool bBrawlTableHeld=false;
+    double BrawlProbeAskedAt=-10.;
+    int64 BrawlPreviewStartMs=-1;
+    FLDBrawlBoardView BrawlPreview;
+    double BrawlSignOnAt=-1.;
+    double BrawlEnterAt=-1.;
+    // The results page opened (local seconds; negative: not yet); the build shown beside the champion.
+    double BrawlResultsAt=-1.;
+    // Since when the own opponent stands open (LDObservation::DuelOpen); negative: it does not.
+    double BrawlOpenSince=-1.;
+    // The pick page opens by itself once a round after the reveal and closes when nothing is left to pick or the window ends.
+    int32 BrawlPickRound=INDEX_NONE;
+    uint32 BrawlPickMatch=0;
+    double BrawlPickEmptySince=-1.;
+    void TickBrawlPick(const ALDPlayerController& PC,double Now);
+    // A knockout's sting waits until the blow itself has been heard.
+    TArray<TPair<double,ELDAudioCue>> BrawlLateCues;
+    UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
+    UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;
     // The line-up's places (RebuildRoster changes only the ones that changed) and the two 「+ AI」 places, right and left.
     TArray<FLDLobbyPlace> LobbySeats;
@@ -358,6 +405,7 @@ private:
     UPROPERTY() TObjectPtr<ULDCommandButton> ReadyButton;
     UPROPERTY() TObjectPtr<ULDCommandButton> StartMatchButton;
     UPROPERTY() TObjectPtr<ULDCommandButton> PracticeSwitch;
+    UPROPERTY() TObjectPtr<ULDCommandButton> BrawlSwitch;
     UPROPERTY() TObjectPtr<UTextBlock> LobbyBlocker;
     UPROPERTY() TObjectPtr<UTextBlock> LobbyFeedback;
     UPROPERTY() TObjectPtr<USizeBox> MenuPage;

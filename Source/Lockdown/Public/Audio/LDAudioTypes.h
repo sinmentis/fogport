@@ -265,6 +265,18 @@ enum class ELDAudioCue : uint8
     SelfKill,
     // One double beat of the own heart while the own health is low, in step with the screen edges (LDFx::Heartbeat).
     LowHealthHeart,
+    // 淫人王 (docs/systems/BRAWL_UI.md): the next opponent stepping up in a pick window and the championship's, the own ball
+    // going live, a ball scored for or against the local player, the own duel won or lost, the local player crowned and
+    // anyone else crowned (the north wall's neon sign switching on). Played only in the brawl world.
+    BrawlReveal,
+    BrawlFinalIntro,
+    BrawlBell,
+    BrawlScoreFor,
+    BrawlScoreAgainst,
+    BrawlDuelWon,
+    BrawlDuelLost,
+    BrawlChampion,
+    BrawlCrowned,
     Count UMETA(Hidden)
 };
 

@@ -853,6 +853,29 @@ void ALDPlayerController::ServerSetEmpowerHost_Implementation(uint32 Generation,
     if (!Mode->Combat->SubmitEmpowerHost(Caller,Sequence,Host,Reason)) { ClientEmpowerHostRefused(Sequence,Reason); }
 }
 
+void ALDPlayerController::ServerDuelParry_Implementation(uint32 Generation)
+{
+    auto* Mode=GetWorld()->GetAuthGameMode<ALDGameMode>();
+    FLDCombatCaller Caller;
+    FString Reason;
+    if (!Mode || !Mode->Combat || !Mode->Combat->ResolveControllerCaller(*this,Caller,Reason) || Generation!=Caller.Match.Generation)
+    {
+        ClientDuelParryRefused(TEXT("对局已变化"));
+        return;
+    }
+    if (!Mode->Combat->StartDuelParry(Caller,Reason))
+    {
+        UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PARRY_REFUSED src=%s reason=%s"),*LDLog::Id(Caller.EntityId),*Reason);
+        ClientDuelParryRefused(Reason);
+    }
+}
+
+void ALDPlayerController::ClientDuelParryRefused_Implementation(const FString& Reason)
+{
+    ++ParryRefusals;
+    PostIntentNotice(Reason);
+}
+
 void ALDPlayerController::SyncBarrageAim()
 {
     if (!IsLocalController() || CombatView.BarrageSequence==0 || CombatView.Generation!=OwnerState.Match || CombatView.Life!=OwnerState.Life

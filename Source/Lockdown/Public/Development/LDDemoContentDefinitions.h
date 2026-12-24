@@ -1888,6 +1888,127 @@ struct FLDDemoContentIdentity
     UPROPERTY() FString ApprovalDecision;
 };
 
+// 淫人王 plan v2 §战斗 (step 2): the brawl ruleset's combat changes, each behind its own switch (SourceData/Demo/Rulesets/
+// brawl.json "combat", Scripts/DemoRulesets.py COMBAT). Only the brawl catalog (LDDemoRuleset::Load) sets any of them; the
+// classic and practice catalogs keep every switch off, so their combat runs exactly as before. Times ms, lengths cm, ratios bp.
+struct LOCKDOWN_API FLDBrawlCombat
+{
+    // Directional flights leave at ProjectileSpeed instead of their blank's speed (cards keep their share of it).
+    bool bProjectile=false;
+    double ProjectileSpeedCmPerSec=1400.;
+    // A ground impact lands GroundDelayMs after its release (its blank's delay replaced; cards keep their share).
+    bool bGroundDelay=false;
+    int64 GroundDelayMs=500;
+    // Lock-on (Unit) releases: at least LockWindupMs of windup, LockSlackCm past range before the lock misses, direct damage x
+    // LockDamageBp.
+    bool bLock=false;
+    int64 LockWindupMs=400;
+    double LockSlackCm=60.;
+    int64 LockDamageBp=8000;
+    // A basic attack whose target stands further than its range + BasicSlackCm at release misses.
+    bool bBasicReach=false;
+    double BasicSlackCm=30.;
+    // The innate D: no hit lands on the dasher for its first DashGuardMs.
+    bool bDashGuard=false;
+    int64 DashGuardMs=100;
+    // Everyone's innate parry (ELDCombatEntry::Parry): a ParryWindowMs window that catches one hit (no damage, no control) and
+    // slows its attacker; ParryCooldownMs; a window that caught nothing leaves its owner unable to act for ParryWhiffMs.
+    bool bParry=false;
+    int64 ParryWindowMs=400, ParryCooldownMs=12000, ParryWhiffMs=850, ParrySlowBp=3000, ParrySlowMs=600;
+    // Every damaging Q/W/E release starts its own recovery at once: no basic, skill or dash for WhiffQWMs after a Q or W, and
+    // after an E until WhiffEMs past the moment it reaches the rival (its flight passes him, its landing bursts). A hit of
+    // that skill ends it. An E's and a parry whiff's recovery moves at WhiffMoveBp of the walk and shows on the body.
+    bool bWhiff=false;
+    int64 WhiffQWMs=250, WhiffEMs=750, WhiffMoveBp=5000;
+    // Cancelling the own skill windup (S, the dash, a parry) costs FeintMomentumP2 and puts the skill on FeintRecastMs.
+    bool bFeint=false;
+    int64 FeintRecastMs=1000, FeintMomentumP2=500;
+    // A heavy move's hit, a third punch and a crit stagger a contender StaggerMs (it stands, its windup runs on) and slow it
+    // StaggerSlowBp for StaggerSlowMs (never on top of another slow); at most once per StaggerGapMs per target. The stagger is
+    // no control: it takes no step of the hard-control chain or budget and leaves the dash free.
+    bool bStagger=false;
+    int64 StaggerMs=150, StaggerSlowBp=3000, StaggerSlowMs=400, StaggerGapMs=1500;
+    // E carries AcePushCm of its own and the third punch ThirdPushCm; another contender's push travels
+    // base x (PushFloorBp + PushPerLostBp x missing life share), its cards growing it at most PushCardCapBp; 梭哈 grows no distance.
+    bool bPush=false;
+    double AcePushCm=320., ThirdPushCm=120.;
+    int64 PushFloorBp=5000, PushPerLostBp=15000, PushCardCapBp=15000;
+    // Every body's final max HP x HealthScaleBp.
+    bool bHealth=false;
+    int64 HealthScaleBp=8000;
+    // The opponents' 1v1 fight brain (LDOpponentPolicy, brawl duels).
+    bool bBrain=false;
+
+    bool AnyOn() const
+    {
+        return bProjectile || bGroundDelay || bLock || bBasicReach || bDashGuard || bParry || bWhiff || bFeint || bStagger || bPush
+            || bHealth || bBrain;
+    }
+};
+
+// 打法族 (brawl.json "families"): the first pick of a brawl takes one, its three deliveries and its core card.
+struct LOCKDOWN_API FLDBrawlFamily
+{
+    FName Id;
+    FString Name;
+    FName Core;
+    // The Q, W and E delivery rows.
+    TArray<FName> Skills;
+    TArray<FName> Cards;
+};
+
+// 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7; brawl.json "build", Scripts/DemoRulesets.py BUILD): what one release may
+// grow to, what a build may hold and what its cards cost. The defaults are the classic rules, and only the brawl catalog
+// (LDDemoRuleset::Load) changes them. Ratios bp; a count of 0 is no limit. The section's per-row skill scales are not here:
+// they are compiled into the ruleset's ability rows, as the card damage and card cost shares are into its cards.
+struct LOCKDOWN_API FLDBrawlBuild
+{
+    // A release's summed growth (梭哈, 蓄力, 亡命 …) holds at this share of its compiled package.
+    int64 ReleaseGrowthCapBp = 30000;
+    // What a press's further hits on a body it already struck (barrage, fan, repeat) deal (FLDCombatPress).
+    int64 FollowupShareBp = 10000;
+    // Every heal and shield.
+    int64 SustainBp = 10000;
+    // Amplifiers one release counts: the skill's own first, then the body's, then a waiting 先手铺垫 mark.
+    int32 AmpsPerRelease = 0;
+    // Amplifiers one skill may hold.
+    int32 AmpsPerSkill = 0;
+    // The damage rows build cards add to their skill. Already in the ruleset's cards (DemoRulesets.py): never applied again.
+    int64 CardDamageBp = 10000;
+    // The share of the usual crit bonus 手感火热's sure crit adds.
+    int64 HotHandCritBp = 10000;
+    // The momentum and cooldown a card adds to its skill (never its windup); amplifiers have their own share. Already in the
+    // ruleset's cards too.
+    int64 CardCostBp = 10000;
+    int64 AmpCardCostBp = 10000;
+    // Cards one host may hold: Q, W, E (the craft slots 0..2) and the body.
+    static constexpr int32 BodySlot = 3;
+    int32 SlotCaps[4] = {0, 0, 0, 0};
+    TArray<FName> AmpCards;
+    TArray<FName> BodyAmps;
+    // Never offered.
+    TArray<FName> BannedCards;
+
+    // The families (empty in the classic match, whose offers never read them) and the share of brawl offers whose first card
+    // comes from the picker's own (BRAWL.FamilyBias).
+    TArray<FLDBrawlFamily> Families;
+    int64 FamilyBiasBp = 0;
+
+    bool IsAmp(FName Card) const { return AmpCards.Contains(Card) || BodyAmps.Contains(Card); }
+    const FLDBrawlFamily* Family(FName Id) const
+    {
+        return Families.FindByPredicate([Id](const FLDBrawlFamily& Each) { return Each.Id == Id; });
+    }
+    // The family a BrawlFamily offer's option stands for.
+    const FLDBrawlFamily* FamilyOfCore(FName Card) const
+    {
+        return Families.FindByPredicate([Card](const FLDBrawlFamily& Each) { return Each.Core == Card; });
+    }
+    // Whether a place can be full while the workshop still has room.
+    bool HasInstallLimits() const
+    { return AmpsPerSkill > 0 || SlotCaps[0] > 0 || SlotCaps[1] > 0 || SlotCaps[2] > 0 || SlotCaps[BodySlot] > 0; }
+};
+
 USTRUCT()
 struct LOCKDOWN_API FLDDemoContentDefinitions
 {
@@ -1910,6 +2031,10 @@ struct LOCKDOWN_API FLDDemoContentDefinitions
     UPROPERTY() FLDDemoProgressionDefinition Progression;
     UPROPERTY() FLDDemoWorldReferences World;
     UPROPERTY() TArray<FLDDemoDisplayDefinition> Display;
+    // Not authored content: the ruleset's combat switches (all off outside the brawl catalog; LDDemoRuleset::Load).
+    FLDBrawlCombat Combat;
+    // Likewise the ruleset's build rules (the classic ones outside the brawl catalog).
+    FLDBrawlBuild Build;
 
     // #198: the point-bought stats in their design order 体格, 脸皮, 力道, 脑力, 身手 (ascending native id). Stats itself is
     // id-sorted like every catalog list; every per-stat array (build points, AllocatePoints counts, received points, owner

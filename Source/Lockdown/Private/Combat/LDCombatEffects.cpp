@@ -310,6 +310,7 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         bRecordedDamage ? 0 : Hit.ADRatioBp,bRecordedDamage ? 0 : Hit.APRatioBp,bRecordedDamage ? 0 : Hit.MaxHPRatioBp);
     Evaluation.HitClass=Hit.HitClass;
     Evaluation.bCritical=!bRecordedDamage && bCritical;
+    Evaluation.CritShareBp=Hit.CritShareBp;
     Evaluation.SourceADP2=Hit.SourceADP2;
     Evaluation.SourceAPP2=Hit.SourceAPP2;
     if (Hit.MaxHPRatioBp!=0) { Evaluation.SourceMaxHPP2=Hit.SourceMaxHPP2; }
@@ -372,6 +373,17 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         if(!Content->FindMonsterByName(Body->MonsterId,Monster,Error)){return false;}
         Evaluation.DeliveryScaleBp=Evaluation.DeliveryScaleBp*(10000-Monster->Skill.PassiveBp)/10000;
     }
+    // 淫人王 build rules: a press's further strikes on a body it already struck (another fanned flight, a flight's way back, a
+    // barrage shot, a repeat) deal BUILD.FollowupShare. Pulses, riders, settles and other derived hits have their own numbers:
+    // they stay whole and open nothing.
+    const bool bPressStrike=!bRecordedDamage && Hit.CastLedger && Hit.CastLedger->Press.IsValid() && !Hit.bPeriodic
+        && Hit.SourceEntity!=Body->Victim.EntityId && (bNativeDirect || Hit.bBarrageShot)
+        && (Hit.BaseP2>0 || Hit.ADRatioBp>0 || Hit.APRatioBp>0 || Hit.MaxHPRatioBp>0);
+    if (const int64 ShareBp=Content->Get().Build.FollowupShareBp; bPressStrike && ShareBp<10000
+        && Hit.CastLedger->Press->Struck.Contains(Hit.Target))
+    {
+        Evaluation.DeliveryScaleBp=Evaluation.DeliveryScaleBp*ShareBp/10000;
+    }
     Evaluation.PackageScaleBp=bRecordedDamage ? 10000 : Hit.PackageScaleBp;
     const FLDDamageEvaluationResult Evaluated=LDTactical::EvaluateDamage(Evaluation,*Content);
     if (!Evaluated.IsSuccess())
@@ -384,6 +396,7 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         return false;
     }
     FLDDamageEvaluation Damage=Evaluated.Value.GetValue();
+    if (bPressStrike) { Hit.CastLedger->Press->Struck.AddUnique(Hit.Target); }
     // Y03: during the holder's stand every hostile hit deals at most one point.
     if (Hit.SourceEntity!=Body->Victim.EntityId && Body->LastStandUntilMs>NowMs && Damage.DamageP2>100)
     {
@@ -500,6 +513,26 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
     if (Ended.bRootsChanged || Ended.bShieldChanged || bShieldBroken) { ++Body->StateRevision; }
     // A positive mitigated hit is combat even when the barrier absorbed all of it.
     if (Damage.DamageP2>0) { MarkEngaged(*Body,NowMs); }
+    // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff and its recovery ends), and the first blow a
+    // body takes while it stands open is a punished whiff (telemetry).
+    // A skill turned 非攻击 deals no damage and still lands: what it does to him is its hit.
+    if (Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId && DuelRules().AnyOn())
+    {
+        if (Hit.CastLedger && Source && !bProtected) { NoteDuelStrike(*Source,Hit,NowMs); }
+        if (Damage.DamageP2>0 && !Body->bDuelPunished && !Hit.bPeriodic && !Hit.bBurnTick && !Hit.bDotTick && !Hit.bStatusSettle && !Hit.bRider && !Hit.bReflect
+            && DuelOpenUntil(*Body,NowMs)>0)
+        {
+            Body->bDuelPunished=true;
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PUNISH t=%lld body=%s by=%s source=%s basic=%d left_ms=%lld"),NowMs,
+                *LDLog::Id(Body->Victim.EntityId),*LDLog::Id(Hit.SourceEntity),*LDLog::Source(Hit.Source),
+                int32(Hit.Source.Kind==ELDCombatSourceKind::Basic),DuelOpenUntil(*Body,NowMs)-NowMs);
+        }
+    }
+    if (Body->Victim.Kind==ELDVictimKind::Contender && Hit.CreditOwner.IsValid() && Hit.CreditOwner!=Body->Victim.EntityId)
+    {
+        if (ALDGameMode* Rules=Core())
+        { Rules->NoteModeDamage(Hit.CreditOwner,Body->Victim.EntityId,Damage.HPLostP2+Damage.ShieldAbsorbedP2,Body->Resources.MaxHpP2); }
+    }
     // #198 build safe window: hostile positive damage marks its victim and the contender credited with it (burn ticks
     // and zone pulses included); a self-inflicted hit marks nobody.
     if (Damage.DamageP2>0 && Hit.SourceEntity!=Body->Victim.EntityId)
@@ -567,6 +600,23 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         }
         if (Hit.SlowDurationMs>0 && Hit.SlowBp>0 && !Control(ELDControlKind::Slow,Hit.SlowDurationMs,Hit.SlowBp,bApplied))
         { return false; }
+        // 淫人王 step 2 (DUEL.Stagger): a heavy move's hit, a third punch or a crit holds the target's walk for a beat and slows it
+        // unless it is slowed already. It is no control: the next stun keeps its whole length and the dash stays free.
+        if (Damage.DamageP2>0 && ShouldDuelStagger(*Body,Hit,NowMs))
+        {
+            const FLDBrawlCombat& Duel=DuelRules();
+            Body->DuelStaggerReadyAtMs=NowMs+Duel.StaggerGapMs;
+            const bool bHeld=true;
+            bool bSlowed=false;
+            Body->DuelStaggerUntilMs=NowMs+Duel.StaggerMs;
+            ++Body->StateRevision;
+            MarkViewChanged(Body->Victim.EntityId);
+            if (Duel.StaggerSlowBp>0 && Duel.StaggerSlowMs>0 && LDTactical::StrongestSlowBp(Body->Slows,NowMs)<=0
+                && !Control(ELDControlKind::Slow,Duel.StaggerSlowMs,Duel.StaggerSlowBp,bSlowed)) { return false; }
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_STAGGER t=%lld body=%s by=%s heavy=%d third=%d crit=%d held=%d slowed=%d"),NowMs,
+                *LDLog::Id(Body->Victim.EntityId),*LDLog::Id(Hit.SourceEntity),int32(Hit.bDuelHeavy),
+                int32(Hit.HitClass==ELDCombatHitClass::BasicPrimary && Hit.ComboStep==3),int32(Hit.bCritical),int32(bHeld),int32(bSlowed));
+        }
     }
     // #147: the shared breach and burn this hit (its payload, its card fire or its source's basic triggers) adds.
     if (bControllable && !ApplyKeywordStacks(*Body,Hit,Source,NowMs,Error)) { return false; }

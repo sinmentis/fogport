@@ -76,6 +76,12 @@ class LOCKDOWN_API ALDGameMode : public AGameModeBase, public ILDLifeAuthority
 public:
     ALDGameMode();
     virtual bool IsVFXTestMode() const { return false; }
+    // 淫人王 plan v2: the ruleset this match plays (LDRuleset.h). The classic match is Classic.
+    virtual ELDRuleset GetRuleset() const { return ELDRuleset::Classic; }
+    // A match that starts straight on its field, with no timeline rests, pacing, airdrops or world camps: the practice field
+    // and the brawl arena, each of which adds its own flow. Exactly IsVFXTestMode() before the brawl existed.
+    bool IsDirectFieldMode() const { return GetRuleset() != ELDRuleset::Classic; }
+    bool IsBrawlMode() const { return GetRuleset() == ELDRuleset::Brawl; }
     // The opponent AI names of Slots against the humans in this room (LDMatchLifecycle::ResolveOpponentAINames).
     TArray<FString> OpponentAINames(TConstArrayView<FGuid> Slots) const;
     virtual void InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage) override;
@@ -104,7 +110,7 @@ public:
     bool IsRestPhase(const FLDMatchContext& Context) const;
     // Build-command stage for the growth domain: Live in the field, Rest in the open rest steps (build/training and the
     // payout), RestLocked in every other rest step, Closed otherwise.
-    LDProgression::EMatchStage ReadBuildStage(const FLDMatchContext& Match) const;
+    virtual LDProgression::EMatchStage ReadBuildStage(const FLDMatchContext& Match) const;
     // Field progress T (ms) at the current authority instant; frozen outside the field, 0 before the first field.
     int64 GetFieldNowMs() const;
     bool IsFieldRunning() const;
@@ -236,6 +242,8 @@ public:
     const FLDObjectiveState& GetObjective() const { return Objective; }
     // The one-way rail applies to contender bodies on the field, never to projectiles, monsters or read-only traces.
     const FLDObjectiveView* ArenaFenceFor(const FLDCombatBodyRef& Body) const;
+    // Where Body's own leap or reel From -> To may go: held by the one-way rail, and in 淫人王 by the ring's standing rails.
+    FVector BoundTravel(const FLDCombatBodyRef& Body, const FVector& From, const FVector& To) const;
     bool ArenaBlocksTeleport(const FLDCombatBodyRef& Body, const FVector& FromFoot, const FVector& ToFoot) const;
     const FLDLockerState& GetLockers() const { return Lockers; }
     const FLDPeddlerPlan& GetPeddler() const { return Peddler; }
@@ -347,7 +355,7 @@ public:
     // ---- P4-B 候补席 (Framework/LDGameModeSession.cpp) ----
     // The one public focus a bench spectator follows: the final's emblem carrier, then the escort box's carrier, then the
     // public trending leader (alive), then the Lobby Host. Invalid outside a match.
-    FGuid ReadBenchFocus() const;
+    virtual FGuid ReadBenchFocus() const;
     // The connected bench spectators (bodiless late joiners), in arrival order.
     void ReadBenchViewers(TArray<ALDPlayerController*>& Out) const;
     bool IsBenchViewer(const ALDPlayerController* Controller) const;
@@ -402,6 +410,7 @@ public:
 #endif
 private:
     friend class ALDVFXTestGameMode;
+    friend class ALDBrawlGameMode;
 #if WITH_DEV_AUTOMATION_TESTS
     bool bDevShowdownEntryPending = false;
     bool bRuntimeDevTest = false;
@@ -517,6 +526,8 @@ friend struct FLDChaseAccess;
     TArray<FGuid> LobbyAISlots;
     // The frontend's "创建房间" asks for its default opponents (?LDOpponents=); they join the room once its Host is admitted.
     uint8 HostDefaultOpponents = 0;
+    // The opponents the room held before it travelled to the brawl arena (?LDRoomAI=), handed back with the room (BeginRoomTravel).
+    uint8 RoomOpponents = 0;
     FGuid PreviousLobbyResultId;
     TMap<FGuid, FGuid> PreviousLobbyAI;
     // ---- the results page (App Spec §7, Framework/LDGameModeSession.cpp) ----
@@ -576,7 +587,45 @@ friend struct FLDChaseAccess;
     void ReturnForRematch(FGuid Result);
     bool AdmitRoomMember(ALDPlayerController* Controller, FString& Reason, bool bFromRoomTravel = false);
     bool BeginPracticeTravel(bool bEntering, FString& Detail);
-    bool bPracticeRoomSelected = false;
+    // 淫人王 plan v2: the room's selected ruleset for its next start (Classic by default). The selection travels with the
+    // room (?LDRoomRuleset= on the return travel) so a room that played the brawl comes back with it selected.
+    ELDRuleset RoomRuleset = ELDRuleset::Classic;
+    bool IsPracticeRoomSelected() const { return RoomRuleset == ELDRuleset::Practice; }
+    bool IsBrawlRoomSelected() const { return RoomRuleset == ELDRuleset::Brawl; }
+    // Leaves a match world for the room (L_Demo) or, from the room, enters the brawl arena; seamless, every member along.
+    bool BeginRoomTravel(ELDRuleset Target, FString& Detail);
+public:
+    // Back to the room after the results page (the return button or the rematch vote): the classic room retires the match
+    // in place; a match played on its own map (the brawl arena) travels the room back to L_Demo.
+    virtual bool ReturnToRoom(FString& Error);
+    // 淫人王 plan v2 hooks, read by the shared authority on the brawl arena only (classic: nothing happens).
+    // RespawnsAndWorld: the mode's own world step (ALDBrawlGameMode: rounds, balls, resets).
+    virtual bool AdvanceModeWorld(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // Transactions, after the growth commands: the mode's own build work (ALDBrawlGameMode: the picks nobody made in time).
+    virtual bool AdvanceModeTransactions(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // Whether a contender may act now (attack, cast, dash, parry). Closed, every such request is refused as NotStarted before
+    // it costs anything (its protection included), and the contender cannot be hurt.
+    virtual bool ModeActionsOpen(const FGuid& Contender) const { return true; }
+    // Effects: a contender's hit took AmountP2 from another contender (life and shield together).
+    virtual void NoteModeDamage(const FGuid& Source, const FGuid& Victim, int64 AmountP2, int64 VictimMaxHpP2) {}
+    // Close: the mode's own result (ALDBrawlGameMode: the champion once the placement round is played).
+    virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) { Error.Reset(); return true; }
+    // DeathsAndRewards: a contender death the mode scores (after EndContenderLife committed it).
+    virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) {}
+    // Presentation of a contender's fall in the mode's own way, as its body is about to leave the world (false: the shared one).
+    virtual bool PresentModeFall(uint8 Seat, const FVector& FloorCm, float YawDeg, const FVector& Away) { return false; }
+    // Close: what the mode's own rules add to the result before it locks (ALDBrawlGameMode: places and records).
+    virtual void FillModeResult(FLDResultView& View) const {}
+    // The contender a seated one without a living body watches now (its relay carries that one's legal view, as a bench
+    // spectator's does); invalid: none, it sees only its own last place.
+    virtual FGuid ModeWatchFocus(const FGuid& Contender) const { return FGuid(); }
+    // The authority instant the mode needs a boundary at (MAX_int64: none).
+    virtual int64 NextModeDueMs() const { return MAX_int64; }
+    // Where a body the shared flow would draw a spawn for stands instead (false: the shared draw).
+    virtual bool ModeSpawnPoint(const FGuid& Contender, FVector& OutFootCm, FName& OutSurface, FRotator& OutRotation) const { return false; }
+    // The combat isolation group of a contender between lives (false: the shared rule, the rest room or none).
+    virtual bool ModeIsolationGroup(const FGuid& Contender, FGuid& OutGroup) const { return false; }
+private:
     bool bRoomTravelPending = false;
     TMap<TWeakObjectPtr<ALDPlayerController>,FTimerHandle> PendingReconnects;
     bool AdvanceRoster(FString& Reason, bool bClearReady = true);

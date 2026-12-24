@@ -811,4 +811,11 @@ struct FLDCombatOwnerView
     UPROPERTY() int64 EmpowerCostP2=0;
     UPROPERTY() int32 Empowerments=0;
     UPROPERTY() int64 LastEmpowerAtMs=0;
+    // 淫人王 step 2 (DUEL.Parry / DUEL.Whiff; all 0 outside a brawl): the innate parry (F): whether this ruleset has it, when it
+    // is ready again, until when its window is open (0 when closed), and until when a whiff or a parry that caught nothing
+    // leaves the owner unable to start a basic or a skill (walking stays free).
+    UPROPERTY() bool bDuelParry=false;
+    UPROPERTY() int64 DuelParryReadyAtMs=0;
+    UPROPERTY() int64 DuelParryUntilMs=0;
+    UPROPERTY() int64 DuelActLockUntilMs=0;
 };

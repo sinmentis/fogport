@@ -1,0 +1,642 @@
+{
+  "ruleset": "brawl",
+  "decision": "淫人王改造方案（第二版） https://claude.ai/artifact/YUgp3Ye2PTQ2FFPVVoydtX, approved by Shun 2026-12-24 for step 0/1; step 2 combat (§战斗) and the opponents' fight brain, each change behind its DUEL.* switch",
+  "parameters": {
+    "MOMENTUM.Start": {
+      "unit": "momentum",
+      "value": 100
+    },
+    "VISION.RadiusCm": {
+      "unit": "cm",
+      "value": 4200
+    },
+    "UNIT.MoveSpeedCmPerSec": {
+      "unit": "cm/s",
+      "value": 300
+    },
+    "COMBAT.ElementSkillRatio": {
+      "unit": "ratio",
+      "value": 0.25
+    },
+    "CARDS.DuplicateCopyShare": {
+      "unit": "ratio",
+      "value": 1
+    },
+    "MOMENTUM.CombatPerSec": {
+      "unit": "momentum/s",
+      "value": 7
+    },
+    "MOMENTUM.BasicPerRefInterval": {
+      "unit": "momentum",
+      "value": 10.5
+    },
+    "MOMENTUM.IdleReturnPerSec": {
+      "unit": "momentum/s",
+      "value": 7
+    },
+    "MOMENTUM.SkillHit": {
+      "unit": "momentum",
+      "value": 7
+    }
+  },
+  "rules": {
+    "BRAWL.Seats": {
+      "unit": "count",
+      "value": 6
+    },
+    "BRAWL.Level": {
+      "unit": "count",
+      "value": 8
+    },
+    "BRAWL.PickFirstSec": {
+      "unit": "s",
+      "value": 45
+    },
+    "BRAWL.PickSec": {
+      "unit": "s",
+      "value": 30
+    },
+    "BRAWL.EntrySec": {
+      "unit": "s",
+      "value": 3
+    },
+    "BRAWL.BallResetSec": {
+      "unit": "s",
+      "value": 4
+    },
+    "BRAWL.BallFinishSec": {
+      "unit": "s",
+      "value": 1.5
+    },
+    "BRAWL.BallCapSec": {
+      "unit": "s",
+      "value": 60
+    },
+    "BRAWL.RoundSettleSec": {
+      "unit": "s",
+      "value": 8
+    },
+    "BRAWL.DuelWins": {
+      "unit": "count",
+      "value": 2
+    },
+    "BRAWL.PlacementWins": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.FinalWins": {
+      "unit": "count",
+      "value": 3
+    },
+    "BRAWL.FinalLeaderHead": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.FirstRoundPicks": {
+      "unit": "count",
+      "value": 4
+    },
+    "BRAWL.RoundPicks": {
+      "unit": "count",
+      "value": 2
+    },
+    "BRAWL.OfferSize": {
+      "unit": "count",
+      "value": 3
+    },
+    "BRAWL.LoserOfferSize": {
+      "unit": "count",
+      "value": 4
+    },
+    "BRAWL.PickRerolls": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.LoserExtraRerolls": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.FamilyBias": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "BRAWL.RailDropSec": {
+      "unit": "s",
+      "value": 18
+    },
+    "BRAWL.ShrinkSec": {
+      "unit": "s",
+      "value": 17
+    },
+    "BRAWL.ShrunkRadius": {
+      "unit": "cm",
+      "value": 120
+    }
+  },
+  "combat": {
+    "DUEL.Projectile": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.ProjectileSpeed": {
+      "unit": "cm/s",
+      "value": 1400
+    },
+    "DUEL.GroundDelay": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.GroundDelaySec": {
+      "unit": "s",
+      "value": 0.5
+    },
+    "DUEL.Lock": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.LockWindupSec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.LockSlack": {
+      "unit": "cm",
+      "value": 60
+    },
+    "DUEL.LockDamage": {
+      "unit": "ratio",
+      "value": 1
+    },
+    "DUEL.BasicReach": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.BasicSlack": {
+      "unit": "cm",
+      "value": 30
+    },
+    "DUEL.DashGuard": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.DashGuardSec": {
+      "unit": "s",
+      "value": 0.1
+    },
+    "DUEL.Parry": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.ParryWindowSec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.ParryCooldownSec": {
+      "unit": "s",
+      "value": 12
+    },
+    "DUEL.ParryWhiffSec": {
+      "unit": "s",
+      "value": 0.85
+    },
+    "DUEL.ParrySlow": {
+      "unit": "ratio",
+      "value": 0.3
+    },
+    "DUEL.ParrySlowSec": {
+      "unit": "s",
+      "value": 0.6
+    },
+    "DUEL.Whiff": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.WhiffQWSec": {
+      "unit": "s",
+      "value": 0.25
+    },
+    "DUEL.WhiffESec": {
+      "unit": "s",
+      "value": 0.75
+    },
+    "DUEL.WhiffMoveScale": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "DUEL.Feint": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.FeintRecastSec": {
+      "unit": "s",
+      "value": 1
+    },
+    "DUEL.FeintMomentum": {
+      "unit": "count",
+      "value": 5
+    },
+    "DUEL.Stagger": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.StaggerSec": {
+      "unit": "s",
+      "value": 0.15
+    },
+    "DUEL.StaggerSlow": {
+      "unit": "ratio",
+      "value": 0.3
+    },
+    "DUEL.StaggerSlowSec": {
+      "unit": "s",
+      "value": 0.4
+    },
+    "DUEL.StaggerGapSec": {
+      "unit": "s",
+      "value": 1.5
+    },
+    "DUEL.Push": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.AcePush": {
+      "unit": "cm",
+      "value": 320
+    },
+    "DUEL.ThirdPush": {
+      "unit": "cm",
+      "value": 120
+    },
+    "DUEL.PushFloor": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "DUEL.PushPerLost": {
+      "unit": "ratio",
+      "value": 1.5
+    },
+    "DUEL.PushCardCap": {
+      "unit": "ratio",
+      "value": 1.5
+    },
+    "DUEL.Health": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.HealthScale": {
+      "unit": "ratio",
+      "value": 0.9
+    },
+    "DUEL.Brain": {
+      "unit": "switch",
+      "value": 1
+    }
+  },
+  "build": {
+    "rules": {
+      "BUILD.ReleaseGrowthCap": {
+        "unit": "ratio",
+        "value": 1.5
+      },
+      "BUILD.FollowupShare": {
+        "unit": "ratio",
+        "value": 0.4
+      },
+      "BUILD.SustainScale": {
+        "unit": "ratio",
+        "value": 0.6
+      },
+      "BUILD.AmpsPerRelease": {
+        "unit": "count",
+        "value": 1
+      },
+      "BUILD.AmpsPerSkill": {
+        "unit": "count",
+        "value": 1
+      },
+      "BUILD.CardDamageScale": {
+        "unit": "ratio",
+        "value": 0.8
+      },
+      "BUILD.HotHandCritShare": {
+        "unit": "ratio",
+        "value": 0.5
+      },
+      "BUILD.CardCostScale": {
+        "unit": "ratio",
+        "value": 0.5
+      },
+      "BUILD.AmpCardCostScale": {
+        "unit": "ratio",
+        "value": 0
+      },
+      "BUILD.SlotCapQ": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapW": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapE": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapBody": {
+        "unit": "count",
+        "value": 3
+      }
+    },
+    "amp_cards": [
+      "build_all_in",
+      "build_charge",
+      "build_desperado",
+      "build_hot_hand",
+      "card_setup_line",
+      "card_combo_chain",
+      "build_let_fly",
+      "card_practice",
+      "card_crowd_hit",
+      "card_encore",
+      "build_rapid_fire",
+      "build_fan_shot",
+      "build_tab",
+      "card_long_reach",
+      "build_run_hit"
+    ],
+    "body_amps": [
+      "build_tally",
+      "card_charge_up",
+      "card_pin_amp"
+    ],
+    "banned_cards": [
+      "build_bouncy",
+      "build_contagion",
+      "build_gang",
+      "build_hot_hand",
+      "build_long_soak",
+      "build_pass_it_on",
+      "build_reaction_refund",
+      "build_refresh",
+      "build_run_hit",
+      "build_skewer",
+      "build_soak",
+      "build_tape",
+      "build_turf",
+      "build_wave",
+      "card_crowd_hit",
+      "card_eagle_stance",
+      "card_fuel_the_fire",
+      "card_hands_first",
+      "card_heavy_mallet",
+      "card_held_breath",
+      "card_ice_trail",
+      "card_pin_amp",
+      "card_setup_line",
+      "card_skate_blade",
+      "card_takedown",
+      "card_wide_swing"
+    ],
+    "skills": {
+      "craft_q_directional": {
+        "damage": 0.75
+      },
+      "craft_q_ground": {
+        "cadence": 0.95
+      },
+      "craft_q_targeted": {
+        "cadence": 0.91
+      },
+      "craft_q_self": {
+        "cadence": 0.83
+      },
+      "craft_w_directional": {
+        "damage": 0.8
+      },
+      "craft_w_targeted": {
+        "cadence": 0.74
+      },
+      "craft_e_directional": {
+        "damage": 0.8
+      },
+      "craft_e_ground": {
+        "damage": 0.85
+      },
+      "craft_e_targeted": {
+        "damage": 0.9,
+        "cadence": 0.72
+      },
+      "craft_e_self": {
+        "cadence": 0.74
+      },
+      "craft_w_self": {
+        "cadence": 0.92
+      }
+    }
+  },
+  "families": [
+    {
+      "id": "fists",
+      "name": "拳脚",
+      "core": "build_snare",
+      "skills": [
+        "craft_q_targeted",
+        "craft_w_self",
+        "craft_e_directional"
+      ],
+      "cards": [
+        "card_third_breath",
+        "card_wide_swing",
+        "card_muscle_memory",
+        "card_takedown",
+        "card_hang_on",
+        "card_thick_hide",
+        "card_punch_heal",
+        "card_kill_streak",
+        "build_gouge",
+        "build_breach",
+        "build_bleed",
+        "build_tally",
+        "card_charge_up",
+        "card_eagle_stance",
+        "card_heated_up",
+        "card_sticky_fists",
+        "card_hands_first",
+        "build_tonnage",
+        "build_leech",
+        "build_snare",
+        "build_stance",
+        "build_ball_kick"
+      ]
+    },
+    {
+      "id": "push",
+      "name": "推人撞墙",
+      "core": "build_heavy",
+      "skills": [
+        "craft_q_directional",
+        "craft_w_ground",
+        "craft_e_targeted"
+      ],
+      "cards": [
+        "card_third_shove",
+        "card_heavy_mallet",
+        "card_skate_blade",
+        "card_hulking_presence",
+        "build_heavy",
+        "build_run_hit",
+        "build_skid",
+        "build_turf",
+        "build_bulldozer",
+        "build_bouncy",
+        "build_ap_push",
+        "build_bowling",
+        "build_juggle"
+      ]
+    },
+    {
+      "id": "element",
+      "name": "元素",
+      "core": "build_blaze",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_directional",
+        "craft_e_targeted"
+      ],
+      "cards": [
+        "card_live_wire",
+        "card_fuel_the_fire",
+        "build_blaze",
+        "build_frost",
+        "build_soak",
+        "build_spark",
+        "build_rot",
+        "build_long_soak",
+        "build_louder_blast",
+        "build_reaction_refund",
+        "build_ice",
+        "build_wave",
+        "build_pass_it_on"
+      ]
+    },
+    {
+      "id": "burst",
+      "name": "弹道爆发",
+      "core": "build_fan_shot",
+      "skills": [
+        "craft_q_directional",
+        "craft_w_ground",
+        "craft_e_targeted"
+      ],
+      "cards": [
+        "card_long_reach",
+        "card_practice",
+        "build_hot_hand",
+        "build_skewer",
+        "build_contagion",
+        "build_boomerang",
+        "build_let_fly",
+        "build_fan_shot",
+        "build_desperado",
+        "build_charge",
+        "build_blood_money",
+        "build_tab",
+        "build_shield_store",
+        "build_no_loitering"
+      ]
+    },
+    {
+      "id": "zone",
+      "name": "摆件阵地",
+      "core": "build_mine",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_ground",
+        "craft_e_ground"
+      ],
+      "cards": [
+        "card_crowd_hit",
+        "build_wall",
+        "build_mine",
+        "build_bulk",
+        "build_double_stall",
+        "build_tape",
+        "build_demolish",
+        "build_gift",
+        "build_unpack",
+        "build_gang"
+      ]
+    },
+    {
+      "id": "counter",
+      "name": "架招反打",
+      "core": "build_guard",
+      "skills": [
+        "craft_q_self",
+        "craft_w_directional",
+        "craft_e_targeted"
+      ],
+      "cards": [
+        "card_held_breath",
+        "build_guard",
+        "build_iron_head",
+        "build_shake",
+        "build_hit_back",
+        "build_burn_guard",
+        "build_escort",
+        "build_flop",
+        "build_share",
+        "build_shield_strike",
+        "card_spiky_hide"
+      ]
+    },
+    {
+      "id": "tempo",
+      "name": "快手",
+      "core": "build_rapid_fire",
+      "skills": [
+        "craft_q_targeted",
+        "craft_w_directional",
+        "craft_e_self"
+      ],
+      "cards": [
+        "card_next_up",
+        "card_encore",
+        "card_bump_reset",
+        "build_drain",
+        "build_recoil",
+        "build_quick_brain",
+        "build_rapid_fire",
+        "build_bolt",
+        "build_pump",
+        "build_refresh",
+        "card_setup_line",
+        "card_combo_chain",
+        "build_mend"
+      ]
+    },
+    {
+      "id": "hook",
+      "name": "钩锁游走",
+      "core": "build_hook",
+      "skills": [
+        "craft_q_ground",
+        "craft_w_self",
+        "craft_e_directional"
+      ],
+      "cards": [
+        "card_pass_through",
+        "card_head_down",
+        "card_ice_trail",
+        "build_gravity",
+        "build_hook",
+        "build_swap",
+        "build_leash",
+        "build_leap",
+        "build_vanish",
+        "card_pin_amp",
+        "build_on_my_way",
+        "build_shove_through"
+      ]
+    }
+  ]
+}

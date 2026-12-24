@@ -149,6 +149,8 @@ struct FLDProgressionState
     // CARDS.FreeRerolls at match start plus CARDS.RerollsPerRest at each mid-match rest, and the ones used.
     int32 CardRerollsGranted = 0;
     int32 CardRerollsUsed = 0;
+    // The 打法族 taken by the first pick of a brawl (FLDBrawlBuild::Families); None otherwise.
+    FName Family;
     // #198 G: every field reward received, oldest first.
     TArray<FLDFieldRewardView> FieldRewards;
     // Spec §3.13 the rest shop.
@@ -182,7 +184,9 @@ namespace LDProgression
     // build window; RestLocked in the return countdown, which closes only the shop and the respec; Closed otherwise
     // (results and every other phase).
     // The VFX test field permits live loadout edits without offering rest-only services.
-    enum class EMatchStage : uint8 { Live, Rest, RestLocked, Closed, VFXTestField, FinalField };
+    // 淫人王 (StageForBrawl): BrawlPick is the pick window, where everything but the shop and the respec is open; BrawlFight
+    // is every other stage of a running brawl, where the build is closed (BrawlFight).
+    enum class EMatchStage : uint8 { Live, Rest, RestLocked, Closed, VFXTestField, FinalField, BrawlPick, BrawlFight };
 
     // The server's view of one contender when a build command commits.
     struct FBuildContext
@@ -206,6 +210,8 @@ namespace LDProgression
     LOCKDOWN_API bool IsRestWindow(const FBuildContext& Context);
     // The stage a client or the AI reads from the public match view: the same rule as ALDGameMode::ReadBuildStage.
     LOCKDOWN_API EMatchStage StageForPublic(ELDMatchPhase Phase, const FLDTimelineView& Timeline);
+    // The stage of a running brawl (FLDBrawlBoardView::Stage, ALDBrawlGameMode::EStage): the server, the HUD and the AI read it.
+    LOCKDOWN_API EMatchStage StageForBrawl(uint8 BoardStage);
 
     // Highest level whose cumulative threshold XP has reached; thresholds are strictly increasing from 0.
     LOCKDOWN_API ELDGrowthReason LevelForXP(const FLDDemoProgressionDefinition& Progression, int64 XP, uint8& OutLevel);
@@ -264,7 +270,8 @@ namespace LDProgression
     // than CardCapacity of its level.
     LOCKDOWN_API ELDGrowthReason ValidateBuild(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build);
     // Whether Context may change the build now: in a rest or the final field alive or dead, on a timed field (Live) only in
-    // the death wait (FieldBuild for a living contender). PhaseClosed or LifePhaseChanged otherwise.
+    // the death wait (FieldBuild for a living contender), in a brawl only in the pick window (BrawlFight). PhaseClosed or
+    // LifePhaseChanged otherwise.
     LOCKDOWN_API ELDGrowthReason LearnGate(const FBuildContext& Context);
     // The legality matrix of one command kind (GROWTH_TRANSACTIONS). AllocatePoints is open in Live, Rest and RestLocked,
     // alive or dead; SetDelivery, SetNonAttack and the card commands follow LearnGate. The rest shop and Respec keep the rest window:
@@ -348,7 +355,10 @@ namespace LDProgression
     // composed cost past the bar folds into cooldown (LDSkillCraft::FoldOverBar; CostP2 reports the cost before the fold), a
     // health cost is held at LDSkillCraft::MaxCastHealthBp and a stacked term at its domain. Serial (an owned copy) leaves its
     // place first, so a move or a re-target counts only once. Reason: what the server returns (None when it Fits).
-    enum class EInstallFit : uint8 { Fits, Target, Delivery, MissingTerms, Full };
+    // SlotFull and AmpFull: a ruleset's limits of one place (FLDBrawlBuild::SlotCaps, AmpsPerSkill), off in the classic match.
+    enum class EInstallFit : uint8 { Fits, Target, Delivery, MissingTerms, Full, SlotFull, AmpFull };
+    // The place takes the card once a card leaves it (or the workshop): what a replace frees.
+    inline bool IsRoomShort(EInstallFit Fit) { return Fit == EInstallFit::Full || Fit == EInstallFit::SlotFull || Fit == EInstallFit::AmpFull; }
     struct FInstallCheck
     {
         EInstallFit Fit = EInstallFit::Fits;
@@ -362,6 +372,8 @@ namespace LDProgression
         // The composed momentum cost with the card on the skill, before the part past the bar folds into cooldown (0 off a
         // skill, or before the cost is reached).
         int64 CostP2 = 0;
+        // SlotFull, AmpFull: what the place holds and its limit.
+        int32 Held = 0, Limit = 0;
     };
     LOCKDOWN_API FInstallCheck CheckInstall(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, FName Id,
         const FLDCardTarget& Target, uint16 Serial = 0);
@@ -392,7 +404,20 @@ namespace LDProgression
     // a learned skill can carry (fewer when fewer can); ElementCard and RestMechanism one element or mechanism build card first,
     // then build cards; the ordinary draw when no build card can be carried; otherwise the ordinary draw at the source's size.
     LOCKDOWN_API ELDGrowthReason DrawCardOfferForSource(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build,
-        ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out);
+        ELDCardOfferSource Source, uint64 Seed, uint32 Rerolls, TArray<FName>& Out, FName Family = NAME_None);
+    // The first offer of a match: Opening, or BrawlFamily when the ruleset has families.
+    LOCKDOWN_API ELDCardOfferSource OpeningSource(const FLDDemoContentDefinitions& Content);
+    // Whether one more copy of Card completes a recipe (配方) of a learned skill that takes it, or of the body ("差这一张").
+    // A brawl offer weighs such a card double.
+    LOCKDOWN_API bool CompletesRecipe(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Build, FName Card);
+    // Takes a brawl family: its three deliveries, its core card (received as OfferOrdinal and installed on its default place)
+    // and the family itself on Progression. No gate: ApplyPickCard asks CommandGate first, the match start needs none.
+    LOCKDOWN_API ELDGrowthReason TakeBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+        const FLDBrawlFamily& Family, uint16 OfferOrdinal, FLDGrowthBuild& Out, FLDProgressionState& Progression, uint16& OutSerial,
+        bool& bOutInstalled);
+    // An opponent's family at the match start: TakeBrawlFamily, resolving its waiting BrawlFamily offer.
+    LOCKDOWN_API ELDGrowthReason StartBrawlFamily(const FLDDemoContentDefinitions& Content, const FLDGrowthBuild& Current,
+        const FLDProgressionState& Progression, FName Family, FLDGrowthBuild& Out, FLDProgressionState& OutProgression);
     // Private random material of one card offer ordinal and its Reroll-th reroll.
     LOCKDOWN_API uint64 CardOfferSeed(const FGuid& MatchSecret, const FGuid& Contender, uint16 Ordinal, uint32 Reroll);
     // Count more offers of Source join the queue; OutFirst..OutLast are their ordinals. CapacityExceeded past the uint16 range.

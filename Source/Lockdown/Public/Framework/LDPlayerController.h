@@ -54,6 +54,11 @@ public:
     void SetDemoReady(bool Ready);
     void SetDemoAICount(uint8 Count);
     void SetPracticeMode(bool bEnabled);
+    void SetBrawlMode(bool bEnabled);
+    // 淫人王: skip the round's results (the settle ends once every present human skipped it).
+    void SkipBrawlSettle();
+    // 淫人王: while watching, the next or previous ring still fighting.
+    void CycleBrawlWatch(bool bNext);
     void ReturnFromPractice();
     void StartDemoMatch();
     // Host only: end the running match without a winner / take the room back to a new Lobby.
@@ -67,6 +72,9 @@ public:
     // bodiless for the next one, following BenchFocus, the one public focus whose legal view its relay mirrors.
     UPROPERTY(Replicated) bool bBenchSpectator=false;
     UPROPERTY(Replicated) FGuid BenchFocus;
+    // This machine's view follows BenchFocus: a bench spectator, or a seated player without a body whose mode lets it watch
+    // (淫人王: its own duel is decided, or it waits for the championship).
+    bool IsWatching() const { return bBenchSpectator || (BenchFocus.IsValid() && !GetPawn()); }
     // The locked result while its winner moment (App Spec §7) runs on this machine: the public room names the moment's
     // end in server world seconds, so every client ends it together; Esc skips only the local one. Null otherwise.
     const struct FLDResultView* ActiveWinnerMoment() const;
@@ -79,6 +87,10 @@ public:
     UFUNCTION(Client,Reliable) void ClientReconnectChallenge();
     UFUNCTION(Server,Reliable) void ServerReconnectRoom(const FGuid& Ticket);
     UFUNCTION(Server,Reliable) void ServerLeaveDemoRoom();
+    UFUNCTION(Server,Reliable) void ServerSkipBrawlSettle();
+    UFUNCTION(Server,Reliable) void ServerCycleBrawlWatch(bool bNext);
+    // 淫人王: this machine's effects are loaded and warmed for the arena, once per arena (ALDBrawlGameMode::NoteEffectsReady).
+    UFUNCTION(Server,Reliable) void ServerBrawlEffectsReady();
     UFUNCTION(Client,Reliable) void ClientRestoreRequestCursors(uint32 Generation,uint64 BuildNext,uint64 BuildPending,
         uint64 DevNext,uint64 DevPending,uint64 DirectThrough,uint64 SessionThrough,uint32 MoveOrder,uint32 MoveEpoch);
     UFUNCTION(Server,Reliable) void ServerDemoSessionCommand(const FLDSessionRequest& Request);
@@ -294,6 +306,7 @@ public:
     // One player-facing notice (a failure or a removed protection) for the HUD's single toast line; every post shows,
     // even when it repeats the previous text. Order progress and arrival are never posted (UI review P1).
     void PostIntentNotice(const FString& Text);
+    uint32 GetParryRefusals() const { return ParryRefusals; }
     // A child confirmation or a text edit owns input (MOVEMENT_INPUT_AND_CAMERA input ownership): no new world command, armed preview or camera input
     // starts; accepted orders keep running.
     bool IsWorldInputCaptured() const;
@@ -314,6 +327,10 @@ public:
         return EmpowerHostRefusedSequence;
     }
     UFUNCTION(Server,Reliable) void ServerSetEmpowerHost(uint32 Generation,uint64 Sequence,ELDCombatEntry Host);
+    // 淫人王 step 2: the innate parry (F in a brawl; ALDCombatDirector::StartDuelParry). A refusal is only logged.
+    UFUNCTION(Server,Reliable) void ServerDuelParry(uint32 Generation);
+    // The parry was refused: Reason is posted as a notice and the F slot flashes (LDBrawlHud, ParryRefusals counts them).
+    UFUNCTION(Client,Reliable) void ClientDuelParryRefused(const FString& Reason);
     // 连珠炮 (Review1-A): while the own barrage fires (CombatView.BarrageSequence / BarrageUntilMs) the owner client sends its
     // pointer heading and ground point every BarrageAimIntervalSeconds (SyncBarrageAim); the server takes it only for the
     // current life and barrage (ALDCombatDirector::SubmitBarrageAim). Never sent outside that window.
@@ -342,6 +359,7 @@ private:
     // The last refused host request (its sequence and reason; 0 = none yet).
     uint64 EmpowerHostRefusedSequence=0;
     FString EmpowerHostRefusal;
+    uint32 ParryRefusals=0;
     // 连珠炮 (Review1-A): the owner client's aim sync for its own open barrage, throttled (the next send no earlier than this
     // real time).
     void SyncBarrageAim();
@@ -357,6 +375,9 @@ private:
     // Posts a room command refusal as IntentFeedback under a new serial marked refused.
     void PostRoomRefusal(const FString& Reason);
     bool bControlsSuppressed=false;
+    // The brawl board this machine reported its loaded effects for.
+    TWeakObjectPtr<const AActor> EffectsReportedFor;
+    void ReportBrawlEffects();
     UPROPERTY() TObjectPtr<class UInputMappingContext> NavigationInputContext;
     bool bNavigationContextActive=false;
     // Keys that were physically down when local input was released: each is ignored until it is let go once, so a

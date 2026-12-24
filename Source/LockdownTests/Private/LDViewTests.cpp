@@ -83,6 +83,10 @@ bool FLDViewSchemaTest::RunTest(const FString& Parameters)
         TEXT("Deaths"),TEXT("Assists"),TEXT("FinalLevel"),TEXT("CompletedSprays"),TEXT("TurfScore"),
         // P3-E: when the score was reached (the timeout tiebreak) and the style title read from the frozen Build below.
         TEXT("TurfReachedAtMs"),TEXT("StyleTitle"),TEXT("Build"),
+        // 淫人王: the final place and the round robin record, public on the brawl board all match long.
+        TEXT("BrawlPlace"),TEXT("BrawlWins"),TEXT("BrawlDraws"),TEXT("BrawlLosses"),TEXT("BrawlNetKOs"),
+        // The seat's move on the 后街排行 this match, shown to the room on the result page.
+        TEXT("BrawlLadderFrom"),TEXT("BrawlLadderTo"),
         TEXT("Combat"),TEXT("Growth")},
         TEXT("Result rows carry settled totals and frozen build, combat, and growth summaries"));
     ExpectStruct(FLDResultCombat::StaticStruct(),{TEXT("bAvailable"),TEXT("HitToPlayersP2"),
@@ -123,6 +127,8 @@ bool FLDViewSchemaTest::RunTest(const FString& Parameters)
         TEXT("DevTestSession"),TEXT("DevContentReload"),
         // Both room-wide practice switches are visible to every member.
         TEXT("PracticeSelected"),TEXT("bVFXDummyInfiniteHealth"),
+        // 淫人王 plan v2: the ruleset the room's next start plays, shown to every member.
+        TEXT("Ruleset"),
         // The results page's room state: the winner moment's end, the automatic return and the 再来一局 votes.
         TEXT("WinnerMomentEndsAt"),TEXT("RematchHumans"),TEXT("RematchVotes"),
         // P4-B 柔性回房: when the room returns by itself and who asked 等我十秒 (roster identities); both drawn by every

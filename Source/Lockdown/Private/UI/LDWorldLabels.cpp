@@ -276,6 +276,12 @@ TArray<LDWorldLabels::FLabel::FStatusPart> LDWorldLabels::CueParts(uint16 CueFla
     if(CueFlags&LDObservation::ProtoAgencyGuard){Add(TEXT("急眼了"),TEXT("急"));}
     if(CueFlags&LDObservation::ControlImmune){Add(TEXT("免控"),TEXT("免"));}
     if(CueFlags&LDObservation::PushSteady){Add(TEXT("站稳"),TEXT("稳"));}
+    // 淫人王: open after a whiffed E or parry. It hurts its bearer, so it takes the other tone.
+    if(CueFlags&LDObservation::DuelOpen)
+    {
+        Add(TEXT("收招"),TEXT("空"));
+        Parts.Last().bPositive=false;Parts.Last().Tone=EStatusTone::Hurts;
+    }
     return Parts;
 }
 

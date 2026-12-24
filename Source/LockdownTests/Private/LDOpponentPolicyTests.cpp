@@ -1,4 +1,5 @@
 #include "AI/LDOpponentPolicy.h"
+#include "Framework/LDDemoEntry.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -1223,6 +1224,16 @@ bool RunProjections(FAutomationTestBase& Test)
         LDOpponentFrame::ReadPublicPOIs(Without(ELDDemoWorldAnchorKind::Dorm, 2), C, POIs, Error));
     bGood &= Test.TestTrue(TEXT("A world without fallback airdrop anchors still resolves"),
         LDOpponentFrame::ReadPublicPOIs(Without(ELDDemoWorldAnchorKind::Airdrop, 3), C, POIs, Error));
+    // The classic map plays on its own scene's geometry: a scene layout with every approved camp. Only the brawl arena has none.
+    auto ClassicScene = World;
+    ClassicScene.bSceneLayout = true;
+    bGood &= Test.TestTrue(TEXT("The classic scene layout keeps its camps"), LDOpponentFrame::ReadPublicPOIs(ClassicScene, C, POIs, Error)
+        && POIs.FilterByPredicate([](const FLDOpponentPOI& P) { return P.Kind == ELDOpponentPOIKind::Camp; }).Num() == C.Get().Camps.Num());
+    auto Arena = Without(ELDDemoWorldAnchorKind::Camp, MAX_int32);
+    Arena.bSceneLayout = true;
+    bGood &= Test.TestFalse(TEXT("A classic scene without camps is refused"), LDOpponentFrame::ReadPublicPOIs(Arena, C, POIs, Error));
+    Arena.MapId = LDDemoEntry::BrawlWorldId;
+    bGood &= Test.TestTrue(TEXT("The brawl arena has no camps"), LDOpponentFrame::ReadPublicPOIs(Arena, C, POIs, Error));
     auto Unplaced = World;
     Unplaced.Anchors.Add(Anchor(TEXT("x9"), ELDDemoWorldAnchorKind::Camp, 0, 0, 2));
     bGood &= Test.TestFalse(TEXT("A camp anchor outside the approved roster is refused"), LDOpponentFrame::ReadPublicPOIs(Unplaced, C, POIs, Error));
@@ -2156,6 +2167,194 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
         const TOptional<FLDOpponentBodyIntent> Dashed = LDOpponentPolicy::DodgeWarning(Frame, C, Late);
         bGood &= Test.TestTrue(TEXT("One about to land is dashed out of"), Dashed.IsSet() && Dashed->Kind == EBody::Activate
             && Dashed->Source == ELDOpponentSourceSlot::Dash);
+    }
+
+    // 淫人王 step 2, the duel brain: a lock-on winding up on the own body waits out the drawn reaction time, then is walked out
+    // of when the walk beats the blow, else parried (no dash here); fixed_parry parries at its fixed moment even when the blow
+    // lands after the window; a brawl duel never retreats.
+    {
+        auto Frame = Base;
+        WithoutCamps(Frame);
+        Frame.Units = {Unit(2, ELDOpponentUnitKind::Contender, 200, 0)};
+        FLDOpponentDuel& Duel = Frame.Self.Duel;
+        Duel.bOn = true;
+        Duel.Family = ELDOpponentDuelFamily::Fists;
+        Duel.ReactionMeanMs = 300;
+        Duel.ReactionSdMs = 0;
+        Duel.TickMs = 100;
+        Duel.PreferCm = 150;
+        Duel.RingCentreCm = FVector::ZeroVector;
+        Duel.RingRadiusCm = 700;
+        Duel.bParry = true;
+        Duel.ParryWindowMs = 400;
+        FLDOpponentDuelThreat Lock;
+        Lock.Kind = ELDOpponentDuelThreatKind::Lock;
+        Lock.Handle = FGuid(0xD7, 0, 0, 1);
+        Lock.OriginCm = FVector(200, 0, 0);
+        Lock.ReachCm = 300;
+        Lock.StartAtMs = Frame.Public.NowMs;
+        Lock.ImpactInMs = 900;
+        Frame.DuelThreats = {Lock};
+        FLDOpponentPolicyState State;
+        const auto Early = LDOpponentPolicy::Decide(Frame, C, State);
+        bGood &= Test.TestTrue(TEXT("Before its reaction time the lock is not answered yet"), Early.DuelAnswer == 0 && !Early.bDuelParry
+            && State.Duel.WakeAtMs == Frame.Public.NowMs + 250 && Early.Mode == EMode::Engage);
+        auto Seen = Frame;
+        Seen.Public.NowMs += 250;
+        Seen.DuelThreats[0].ImpactInMs = 650;
+        const auto Walked = LDOpponentPolicy::Decide(Seen, C, State);
+        bGood &= Test.TestTrue(TEXT("With time enough it walks out of the lock's reach"), Walked.DuelAnswer == 1 && !Walked.bDuelParry
+            && Walked.Body.Kind == EBody::MoveGround && FVector::Dist2D(Walked.Body.Point, Lock.OriginCm) > Lock.ReachCm);
+        FLDOpponentPolicyState Late;
+        auto Close = Frame;
+        Close.DuelThreats[0].ImpactInMs = 250;
+        Close.DuelThreats[0].StartAtMs = Frame.Public.NowMs - 300;
+        const auto Parried = LDOpponentPolicy::Decide(Close, C, Late);
+        bGood &= Test.TestTrue(TEXT("Too late to walk and no dash: the parry"), Parried.DuelAnswer == 3 && Parried.bDuelParry);
+        Close.Self.Duel.ParryReadyAtMs = Close.Public.NowMs + 5000;
+        FLDOpponentPolicyState Spent;
+        const auto Taken = LDOpponentPolicy::Decide(Close, C, Spent);
+        bGood &= Test.TestTrue(TEXT("With the parry cooling it is too late"), Taken.DuelAnswer == 5 && !Taken.bDuelParry);
+        auto Fixed = Frame;
+        Fixed.Self.Duel.Flaw = ELDOpponentDuelFlaw::FixedParry;
+        Fixed.Public.NowMs += 250;
+        Fixed.DuelThreats[0].ImpactInMs = 650;
+        FLDOpponentPolicyState Baited;
+        LDOpponentPolicy::Decide(Frame, C, Baited);
+        const auto Bait = LDOpponentPolicy::Decide(Fixed, C, Baited);
+        bGood &= Test.TestTrue(TEXT("fixed_parry parries at its fixed moment, the blow still 650 ms away"), Bait.bDuelParry);
+        auto Low = Frame;
+        Low.DuelThreats.Reset();
+        Low.Self.HpP2 = Low.Self.MaxHpP2 / 5;
+        // Outside a live ball (pick window, countdown, after a knockout) nothing is sent: no attack, no parry, no walk to a camp.
+        auto Waiting = Frame;
+        Waiting.Self.Duel.bLive = false;
+        FLDOpponentPolicyState Waits;
+        const auto Idle = LDOpponentPolicy::Decide(Waiting, C, Waits);
+        bGood &= Test.TestTrue(TEXT("Between balls a duelist stands still"), !Idle.bDuelParry && Idle.Mode == EMode::Engage
+            && (Idle.Body.Kind == EBody::None || Idle.Body.Kind == EBody::Stop));
+        FLDOpponentPolicyState Stays;
+        bGood &= Test.TestTrue(TEXT("A low body in a duel fights on"), LDOpponentPolicy::Decide(Low, C, Stays).Mode == EMode::Engage);
+        // An open rival is gone in on after half a reaction by a body that takes the moment, and left alone by one that never does.
+        auto Open = Frame;
+        Open.DuelThreats.Reset();
+        Open.Self.Duel.PunishBp = 10000;
+        Open.Units = {Unit(2, ELDOpponentUnitKind::Contender, 450, 0)};
+        Open.Units[0].bDuelOpen = true;
+        FLDOpponentPolicyState Taker;
+        LDOpponentPolicy::Decide(Open, C, Taker);
+        bGood &= Test.TestTrue(TEXT("The open moment is taken a little later"), Taker.Duel.bPunish
+            && Taker.Duel.PunishAtMs == Open.Public.NowMs + 100 && Taker.Duel.WakeAtMs == Taker.Duel.PunishAtMs);
+        Open.Public.NowMs += 100;
+        const auto Punished = LDOpponentPolicy::Decide(Open, C, Taker);
+        bGood &= Test.TestTrue(TEXT("and it goes in"), Punished.Body.Kind == EBody::AttackUnit || Punished.Body.Kind == EBody::Activate
+            || Punished.Body.Kind == EBody::Keep);
+        Open.Self.Duel.PunishBp = 0;
+        FLDOpponentPolicyState Passive;
+        LDOpponentPolicy::Decide(Open, C, Passive);
+        bGood &= Test.TestTrue(TEXT("A body that never punishes draws no"), Passive.Duel.FoeOpenSinceMs == Open.Public.NowMs && !Passive.Duel.bPunish);
+        // Its own miss leaves it open: it neither casts nor punches, it gets away.
+        auto Missed = Frame;
+        Missed.DuelThreats.Reset();
+        Missed.Self.Duel.ActLockUntilMs = Missed.Public.NowMs + 500;
+        FLDOpponentPolicyState Sorry;
+        const auto Backing = LDOpponentPolicy::Decide(Missed, C, Sorry);
+        bGood &= Test.TestTrue(TEXT("In its own recovery it walks away"), Backing.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(Backing.Body.Point, Missed.Units[0].FootCm) > 200.);
+        // A windup that goes before its release is remembered as a feint of that skill; one that ran out, or a body that was
+        // pushed out of it, is not. A new rival starts clean.
+        auto Bluff = Frame;
+        Bluff.DuelThreats.Reset();
+        Bluff.Units[0].DuelCast = 7;
+        Bluff.Units[0].DuelCastLeftMs = 500;
+        FLDOpponentPolicyState Watch;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        Bluff.Public.NowMs += 200;
+        Bluff.Units[0].DuelCast = 0;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        bGood &= Test.TestTrue(TEXT("A windup cut short is remembered"), Watch.DuelFeints.FindRef(7) == 1);
+        Bluff.Units[0].DuelCast = 7;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        Bluff.Public.NowMs += 500;
+        Bluff.Units[0].DuelCast = 0;
+        LDOpponentPolicy::Decide(Bluff, C, Watch);
+        bGood &= Test.TestTrue(TEXT("One that ran out is not"), Watch.DuelFeints.FindRef(7) == 1);
+        // A push moves him as fast as a dash and spends none.
+        auto Pushed = Frame;
+        Pushed.DuelThreats.Reset();
+        FLDOpponentPolicyState Sees;
+        LDOpponentPolicy::Decide(Pushed, C, Sees);
+        Pushed.Public.NowMs += 100;
+        Pushed.Units[0].FootCm = FVector(500, 0, 0);
+        Pushed.Units[0].bShoved = true;
+        auto Dashed = Pushed;
+        Dashed.Units[0].bShoved = false;
+        FLDOpponentPolicyState SeesDash = Sees;
+        LDOpponentPolicy::Decide(Pushed, C, Sees);
+        LDOpponentPolicy::Decide(Dashed, C, SeesDash);
+        bGood &= Test.TestTrue(TEXT("A push is not read as the rival's dash; a dash is"), Sees.Duel.FoeDashAtMs < 0
+            && SeesDash.Duel.FoeDashAtMs == Dashed.Public.NowMs);
+        // With the rails down and the edge upon it, it walks in before it fights on.
+        auto Edge = Frame;
+        Edge.DuelThreats.Reset();
+        Edge.Self.Duel.bRailsDown = true;
+        Edge.Self.FootCm = FVector(0, 680, 0);
+        FLDOpponentPolicyState Rim;
+        const auto In = LDOpponentPolicy::Decide(Edge, C, Rim);
+        bGood &= Test.TestTrue(TEXT("The edge upon it, it walks in"), In.Body.Kind == EBody::MoveGround && In.Body.Point.Size2D() < 560.);
+        // A bluff is cut at its share of the windup.
+        auto Cut = Frame;
+        Cut.DuelThreats.Reset();
+        Cut.Order.Kind = ELDOpponentOrderKind::Action;
+        Cut.Order.Status = ELDOpponentOrderStatus::Active;
+        Cut.Self.Duel.WindupFromMs = Cut.Public.NowMs - 100;
+        Cut.Self.Duel.WindupUntilMs = Cut.Public.NowMs + 400;
+        FLDOpponentPolicyState Bluffs;
+        LDOpponentPolicy::Decide(Cut, C, Bluffs);
+        Bluffs.Duel.bFeint = true;
+        Bluffs.Duel.CastAtMs = Cut.Public.NowMs - 100;
+        bGood &= Test.TestTrue(TEXT("The bluff runs on at first"), !LDOpponentPolicy::Decide(Cut, C, Bluffs).bDuelFeint
+            && Bluffs.Duel.WakeAtMs == Cut.Public.NowMs + 200);
+        Cut.Public.NowMs += 200;
+        bGood &= Test.TestTrue(TEXT("and is cut short of its release"), LDOpponentPolicy::Decide(Cut, C, Bluffs).bDuelFeint);
+        // stays_home holds its spot, but a rival who keeps away for DuelHomePatienceMs still gets a fight: it moves next to him.
+        auto Home = Frame;
+        Home.DuelThreats.Reset();
+        Home.Self.Duel.Flaw = ELDOpponentDuelFlaw::StaysHome;
+        Home.Self.Duel.Family = ELDOpponentDuelFamily::Zone;
+        Home.Self.Duel.PreferCm = 450;
+        Home.Units = {Unit(2, ELDOpponentUnitKind::Contender, 0, 650)};
+        FLDOpponentPolicyState Holder;
+        const auto Held = LDOpponentPolicy::Decide(Home, C, Holder);
+        bGood &= Test.TestTrue(TEXT("stays_home holds its spot at first"), Held.Body.Kind != EBody::MoveGround && Held.Body.Kind != EBody::AttackUnit);
+        Home.Public.NowMs += LDOpponentPolicy::DuelHomePatienceMs;
+        const auto Moved = LDOpponentPolicy::Decide(Home, C, Holder);
+        bGood &= Test.TestTrue(TEXT("and goes for a rival who keeps away"), Moved.Body.Kind == EBody::AttackUnit
+            && Moved.Body.Handle == Home.Units[0].Handle);
+        // A ranged family's rhythm: nothing to cast, it comes in to punch (that fills its bar); right after a cast it steps back;
+        // a cast that is up but out of reach is walked into its reach, not waited for at the family's distance.
+        auto Far = Frame;
+        Far.DuelThreats.Reset();
+        Far.Self.Duel.Family = ELDOpponentDuelFamily::Element;
+        Far.Self.Duel.PreferCm = 550;
+        FLDOpponentPolicyState Empty;
+        bGood &= Test.TestTrue(TEXT("With nothing to cast a ranged body comes in to punch"),
+            LDOpponentPolicy::Decide(Far, C, Empty).Body.Kind == EBody::AttackUnit);
+        Empty.Duel.CastAtMs = Far.Public.NowMs;
+        const auto Kite = LDOpponentPolicy::Decide(Far, C, Empty);
+        bGood &= Test.TestTrue(TEXT("Right after a cast it steps back"), Kite.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(Kite.Body.Point, Far.Units[0].FootCm) > 200.);
+        FLDOpponentSource Short;
+        Short.Slot = ELDOpponentSourceSlot::Q;
+        Short.DefinitionId = Far.Self.Actives[0].DefinitionId;
+        Short.bReady = true;
+        Short.RangeCm = 420;
+        Far.Self.Sources = {Short};
+        Far.Units[0].FootCm = FVector(0, 600, 0);
+        FLDOpponentPolicyState Reaching;
+        const auto StepIn = LDOpponentPolicy::Decide(Far, C, Reaching);
+        bGood &= Test.TestTrue(TEXT("A cast out of reach is walked into reach"), StepIn.Body.Kind == EBody::MoveGround
+            && FVector::Dist2D(StepIn.Body.Point, Far.Units[0].FootCm) < Short.RangeCm);
     }
 
     // 回头拼: a recovering body with a nearly dead pursuer in attack range turns on him.

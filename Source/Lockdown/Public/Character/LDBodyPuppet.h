@@ -16,8 +16,21 @@ public:
     virtual void Tick(float Delta) override;
     // An observed body's published death: the fall plays at once. Null when the world cannot spawn it.
     static ALDBodyPuppet* SpawnFall(const ULDHumanoidVisualComponent& Source);
+    // 淫人王: a contender knocked out at FloorCm (its feet): the seat's body holds the blow, is thrown along Away until a rail
+    // or a pillar stops it (LDBrawlShow::ThrowAt) and lies there until its owner (ULDBrawlStage) removes it.
+    static ALDBodyPuppet* SpawnThrown(UWorld& World, uint8 Seat, const FVector& FloorCm, float YawDeg, const FVector& Away);
+    // A seat's body that only stands there (ULDBrawlPortraits); its owner poses and removes it.
+    static ALDBodyPuppet* SpawnModel(UWorld& World, uint8 Seat, const FTransform& At);
     ULDHumanoidVisualComponent* FallingBody() const;
 private:
     static ALDBodyPuppet* Spawn(const ULDHumanoidVisualComponent& Source);
     UPROPERTY() TObjectPtr<ULDHumanoidVisualComponent> Body;
+    void TickThrown(float Delta);
+    bool bThrown = false;
+    bool bStruckRail = false;
+    bool bDropped = false;
+    float ThrownAge = 0.f;
+    FVector ThrownFrom = FVector::ZeroVector;
+    FVector ThrownAlong = FVector::ZeroVector;
+    double ThrownReach = 1.;
 };

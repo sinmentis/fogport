@@ -49,6 +49,8 @@ bool ALDCombatDirector::ActingGroup(const FGuid& Entity, FGuid& OutGroup) const
         // A contender between lives keeps the group of the space it is in: its released effects never cross it.
         const ALDGameMode* Mode=Core();
         if (Mode && Mode->IsInRestSpace(Entity)) { OutGroup=ALDGameMode::RestIsolationGroup(); }
+        // 淫人王 plan v2: a brawl contender between lives keeps its ring's group.
+        else if (Mode) { Mode->ModeIsolationGroup(Entity,OutGroup); }
     }
     return true;
 }
@@ -77,6 +79,27 @@ bool ALDCombatDirector::SetRestIsolation(const FLDCombatBodyRef& Ref, bool bRest
         return false;
     }
     const FGuid Group=bRest ? ALDGameMode::RestIsolationGroup() : FGuid();
+    if (Body->IsolationGroup!=Group)
+    {
+        Body->IsolationGroup=Group;
+        ++Body->StateRevision;
+        MarkViewChanged(Ref.Victim.EntityId);
+    }
+    Error.Reset();
+    return true;
+}
+
+bool ALDCombatDirector::SetIsolationGroup(const FLDCombatBodyRef& Ref, const FGuid& Group, const FLDGameplayWritePermit& Permit,
+    FString& Error)
+{
+    const ALDGameMode* Mode=Core();
+    FLDBodyCombatState* Body=FindBody(Ref);
+    if (!Mode || Mode->ValidateWritePermit(Permit,ELDCommitPhase::RespawnsAndWorld)!=ELDCommitReject::None
+        || !Body || Body->bPendingDeath || Ref.Victim.Kind!=ELDVictimKind::Contender || Group==ALDGameMode::RestIsolationGroup())
+    {
+        Error=TEXT("A ring isolation group needs a living contender body and the current RespawnsAndWorld permit.");
+        return false;
+    }
     if (Body->IsolationGroup!=Group)
     {
         Body->IsolationGroup=Group;
@@ -196,6 +219,25 @@ void ALDCombatDirector::RetireBodyForPhase(const FLDCombatBodyRef& Body)
     // Its own unsettled effects end with the life; already committed damage and receipts stay.
     CancelEntityEffects(Body.Victim.EntityId);
     RemoveRegisteredBody(Body);
+}
+
+bool ALDCombatDirector::EndEntityEffects(const FGuid& Entity, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    const ALDGameMode* Mode=Core();
+    if (!Mode || Mode->ValidateWritePermit(Permit,ELDCommitPhase::RespawnsAndWorld)!=ELDCommitReject::None)
+    {
+        Error=TEXT("Ending an entity's effects needs the current RespawnsAndWorld permit.");
+        return false;
+    }
+    CancelEntityEffects(Entity);
+    Tethers.RemoveAll([&Entity](const FLDCombatTether& Tie)
+        { return Tie.Caster.Victim.EntityId==Entity || Tie.Target.Victim.EntityId==Entity; });
+    AutoRecasts.RemoveAll([&Entity](const FLDCombatAutoRecast& Row) { return Row.Body.Victim.EntityId==Entity; });
+    DuelCasts.RemoveAll([&Entity](const FDuelCastWatch& Watch) { return Watch.Caster.Victim.EntityId==Entity; });
+    ALDCharacter* Actor=nullptr;
+    FLDBodyCombatState* Body=FindEntityBody(Entity,&Actor);
+    Error.Reset();
+    return !Body || Body->bPendingDeath || ClearBodyForPhase(*Body,Actor,Mode->GetAuthorityNowMs(),Error);
 }
 
 bool ALDCombatDirector::ClearBodyForPhase(FLDBodyCombatState& Body, ALDCharacter* Actor, int64 NowMs, FString& Error)
