@@ -336,9 +336,17 @@ bool FLDBrawlHudParryTest::RunTest(const FString&)
     In.ParryUntilMs = 0; In.ActLockUntilMs = 1750;
     M = Observe(1400, 1.4);
     TestTrue(TEXT("A whiff locks and sounds"), M.ActLockIn > 0.f && Moments.ParryWhiffAge(1.5) >= 0. && Cues == TArray<ELDAudioCue>({ELDAudioCue::LockoutOn}));
+    // Its recovery drains; a longer one over it starts full, and none is empty.
+    TestTrue(TEXT("The lock starts full"), FMath::IsNearlyEqual(Moments.ActLockShare(), 1.f, .001f));
+    Observe(1575, 1.575);
+    TestTrue(TEXT("Half of it is gone"), FMath::IsNearlyEqual(Moments.ActLockShare(), .5f, .01f));
+    In.ActLockUntilMs = 2000;
+    Observe(1600, 1.6);
+    TestTrue(TEXT("A longer lock starts it again"), FMath::IsNearlyEqual(Moments.ActLockShare(), 1.f, .001f));
     // Ready again: the slot pings once.
     In.ActLockUntilMs = 0;
     Observe(12000, 12.);
+    TestEqual(TEXT("No lock, nothing left"), Moments.ActLockShare(), 0.f);
     M = Observe(13000, 13.);
     TestTrue(TEXT("Ready again pings"), M.ParryReadyIn == 0.f && Cues == TArray<ELDAudioCue>({ELDAudioCue::UISlotReady}));
     // A window that closes with no lock caught something: silent here (the world plays SelfParry).
