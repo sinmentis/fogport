@@ -1882,9 +1882,10 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     {
         const bool bSting=Cue==ELDAudioCue::BrawlScoreFor||Cue==ELDAudioCue::BrawlScoreAgainst||Cue==ELDAudioCue::BrawlDuelWon||Cue==ELDAudioCue::BrawlDuelLost;
         if(bSting){BrawlLateCues.Emplace(Now+.3,Cue);continue;}
-        // The bell stands clear of the three ticks before it (5 dB).
-        ULDAudioSubsystem* Audio=Cue==ELDAudioCue::CountdownTick&&GetGameInstance()?GetGameInstance()->GetSubsystem<ULDAudioSubsystem>():nullptr;
-        if(Audio){Audio->Play(Cue,.56f);}else{LDWidgets::PlayCue(this,Cue);}
+        // The bell stands clear of the three ticks before it (over 4 dB), and the crown over everything else in the match.
+        const float Gain=Cue==ELDAudioCue::BrawlBell?2.4f:Cue==ELDAudioCue::BrawlChampion?2.2f:Cue==ELDAudioCue::BrawlCrowned?1.7f:1.f;
+        ULDAudioSubsystem* Audio=GetGameInstance()?GetGameInstance()->GetSubsystem<ULDAudioSubsystem>():nullptr;
+        if(Audio){Audio->Play(Cue,Gain);}
     }
     for(int32 Index=BrawlLateCues.Num()-1;Index>=0;--Index)
     {

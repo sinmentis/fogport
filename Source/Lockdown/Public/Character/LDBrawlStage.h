@@ -5,6 +5,7 @@
 
 class ALDBodyPuppet;
 class ALDBrawlArena;
+class ALDBrawlCrowd;
 class ALDCharacter;
 class ALDPlayerController;
 class ULDHumanoidVisualComponent;
@@ -97,6 +98,11 @@ private:
         double At = 0.;
     };
     TArray<FFallen> Fallen;
+    // The onlookers stand round the ring on screen and move with it.
+    void SeatCrowd();
+    TWeakObjectPtr<ALDBrawlCrowd> Crowd;
+    int32 CrowdRing = INDEX_NONE;
+    double CrowdAskedAt = -10.;
     // Bodies whose pose this holds now, released once their reason ends.
     TArray<TWeakObjectPtr<ULDHumanoidVisualComponent>> Posed;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> Dance;

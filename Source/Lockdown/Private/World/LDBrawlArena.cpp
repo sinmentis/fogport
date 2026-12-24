@@ -40,7 +40,10 @@ const FLinearColor BrawlShutterPaint(.22f, .225f, .23f);
 const FLinearColor BrawlCableInk(.02f, .02f, .02f);
 const FLinearColor BrawlBulbGlow(9.f, 5.2f, 2.2f);
 const FLinearColor BrawlCapGlow(6.f, 6.f, 6.2f);
-const FLinearColor BrawlNeonRed(1.f, .06f, .1f);
+// Each ring's own colour, on its sign, the tube under its rail, the paint sprayed outside it and its two rim lights: crimson,
+// teal, violet. Outside the rail only; the fighters' ground stays grey.
+const FLinearColor BrawlAccents[] = {FLinearColor(1.f, .06f, .1f), FLinearColor(.02f, .85f, .72f), FLinearColor(.5f, .12f, 1.f)};
+FLinearColor BrawlAccent(int32 Index) { return BrawlAccents[FMath::Clamp(Index, 0, int32(UE_ARRAY_COUNT(BrawlAccents)) - 1)]; }
 const FLinearColor BrawlKeyColour(1.f, .94f, .86f);
 const FLinearColor BrawlMoonColour(.55f, .68f, 1.f);
 
@@ -238,7 +241,9 @@ ALDBrawlArena::ALDBrawlArena()
     RailPosts = BrawlMakeInstances(*this, Root, TEXT("RailPosts"), Cylinder.Object);
     RailBars = BrawlMakeInstances(*this, Root, TEXT("RailBars"), Cube.Object);
     GapCaps = BrawlMakeInstances(*this, Root, TEXT("GapCaps"), Sphere.Object);
-    for (auto* Part : {RailPosts.Get(), RailBars.Get(), GapCaps.Get()}) { Part->SetMobility(EComponentMobility::Movable); }
+    RailTubes = BrawlMakeInstances(*this, Root, TEXT("RailTubes"), Cube.Object);
+    RailTubes->SetCastShadow(false);
+    for (auto* Part : {RailPosts.Get(), RailBars.Get(), GapCaps.Get(), RailTubes.Get()}) { Part->SetMobility(EComponentMobility::Movable); }
     GapCaps->SetCastShadow(false);
 
     Pillars = BrawlMakeInstances(*this, Root, TEXT("Pillars"), Cylinder.Object);
@@ -296,6 +301,13 @@ ALDBrawlArena::ALDBrawlArena()
     LampLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("LampLight"));
     LampLight->SetupAttachment(Root);
     LampLight->SetMobility(EComponentMobility::Movable);
+    for (int32 I = 0; I < 2; ++I)
+    {
+        auto* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("RimLight%d"), I));
+        Light->SetupAttachment(Root);
+        Light->SetMobility(EComponentMobility::Movable);
+        RimLights.Add(Light);
+    }
     BackLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BackLight"));
     BackLight->SetupAttachment(Root);
     BackLight->SetMobility(EComponentMobility::Movable);
@@ -461,7 +473,7 @@ void ALDBrawlArena::BuildStatic()
     SignText->SetHorizontalAlignment(EHTA_Center);
     SignText->SetVerticalAlignment(EVRTA_TextCenter);
     SignText->SetWorldSize(110.f);
-    SignText->SetTextRenderColor(FColor(255, 40, 60));
+    SignText->SetTextRenderColor((BrawlAccent(ArenaIndex) * .85f + FLinearColor(.15f, .15f, .15f)).ToFColor(true));
     // Facing south (towards the ring and the camera): the text's front is its local +X.
     SignText->SetRelativeLocationAndRotation(FVector(0, Face + 16., 470.), FRotator(0., 90., 0.));
 
@@ -556,10 +568,22 @@ void ALDBrawlArena::BuildStatic()
     BackLight->SetCastShadows(false);
     SignLight->SetRelativeLocation(FVector(0, Face + 140., 430.));
     SignLight->SetIntensityUnits(ELightUnits::Candelas);
-    SignLight->SetLightColor(BrawlNeonRed);
-    SignLight->SetAttenuationRadius(1500.f);
+    SignLight->SetLightColor(BrawlAccent(ArenaIndex));
+    SignLight->SetAttenuationRadius(1700.f);
     SignLight->SetCastShadows(false);
-    SignLight->SetIntensity(260.f);
+    SignLight->SetIntensity(520.f);
+    // Two low lights in the ring's colour behind the west and east onlookers: they edge the figures, the walls and the props,
+    // and stop short of the ring's middle.
+    for (int32 I = 0; I < RimLights.Num(); ++I)
+    {
+        if (!RimLights[I]) { continue; }
+        RimLights[I]->SetRelativeLocation(FVector(I == 0 ? -1260. : 1260., -260., 300.));
+        RimLights[I]->SetIntensityUnits(ELightUnits::Candelas);
+        RimLights[I]->SetLightColor(BrawlAccent(ArenaIndex));
+        RimLights[I]->SetAttenuationRadius(1000.f);
+        RimLights[I]->SetSourceRadius(40.f);
+        RimLights[I]->SetCastShadows(false);
+    }
 
     LayRails(State.bGaps);
 }
@@ -570,7 +594,7 @@ void ALDBrawlArena::PaintAll()
     Paint(*Walls, BrawlWallPaint, .9f, FLinearColor::Black, true);
     Paint(*WallTrim, BrawlTrimPaint, .8f, FLinearColor::Black, true);
     Paint(*Shutters, BrawlShutterPaint, .45f, FLinearColor::Black, true);
-    Paint(*Signs, FLinearColor(.02f, .02f, .02f), .5f, BrawlNeonRed * 4.f, false);
+    Paint(*Signs, FLinearColor(.02f, .02f, .02f), .5f, BrawlAccent(ArenaIndex) * 4.f, false);
     Paint(*Cables, BrawlCableInk, .9f, FLinearColor::Black, false);
     // Props wear one neutral paint on every slot: the court around the ring stays out of the seat colours.
     for (int32 K = 0; K < BrawlPropKinds().Num() && K < Props.Num(); ++K)
@@ -586,6 +610,7 @@ void ALDBrawlArena::PaintAll()
     Paint(*PillarBands, BrawlTapePaint, .35f, FLinearColor(.05f, .05f, .05f), true);
     Paint(*RailPosts, BrawlPostPaint, .6f, FLinearColor::Black, false);
     Paint(*RailBars, BrawlRailPaint, .4f, FLinearColor(.015f, .015f, .014f), false);
+    Paint(*RailTubes, FLinearColor(.02f, .02f, .02f), .4f, BrawlAccent(ArenaIndex) * 2.2f, false);
     CapPaint = Paint(*GapCaps, FLinearColor::White, .2f, BrawlCapGlow, false);
 }
 
@@ -608,7 +633,7 @@ void ALDBrawlArena::LayRails(bool bGaps)
 {
     TArray<LDBrawlArena::FRailSlab> Slabs;
     LDBrawlArena::RailSlabs(bGaps, Slabs);
-    RailCollision->ClearInstances(); RailPosts->ClearInstances(); RailBars->ClearInstances(); GapCaps->ClearInstances();
+    RailCollision->ClearInstances(); RailPosts->ClearInstances(); RailBars->ClearInstances(); GapCaps->ClearInstances(); RailTubes->ClearInstances();
     const double Z = 0.;
     const double Mid = LDBrawlArena::RingRadiusCm + LDBrawlArena::RailThicknessCm * .5;
     for (const LDBrawlArena::FRailSlab& Slab : Slabs)
@@ -617,6 +642,9 @@ void ALDBrawlArena::LayRails(bool bGaps)
         // Look: a top bar and a mid bar along the slab; a post at its start joint.
         RailBars->AddInstance(BrawlBox(FVector(Slab.Centre, Z + LDBrawlArena::RailHeightCm - 4.), Slab.YawDeg, FVector(Slab.LengthCm, 7., 7.)));
         RailBars->AddInstance(BrawlBox(FVector(Slab.Centre, Z + 52.), Slab.YawDeg, FVector(Slab.LengthCm, 5., 5.)));
+        // A light tube at the rail's foot, outside it, in the ring's colour: the edge reads from any distance.
+        const FVector2D Foot = Slab.Centre * ((Mid + 8.) / FMath::Max(1., Slab.Centre.Size()));
+        RailTubes->AddInstance(BrawlBox(FVector(Foot, Z + 12.), Slab.YawDeg, FVector(Slab.LengthCm, 4., 4.)));
     }
     // Posts at every joint (a full ring closes on itself; with gaps each arc also gets its end post).
     const auto PostAt = [&](double Angle, double Radius, double Height)
@@ -682,7 +710,8 @@ void ALDBrawlArena::Apply(bool bAnimate)
     KeyLight->SetIntensity(State.bLive ? 5200.f : 1300.f);
     BackLight->SetIntensity(State.bLive ? 320.f : 120.f);
     LampLight->SetIntensity(State.bLive ? 900.f : 400.f);
-    for (UPointLightComponent* Light : StringLights) { if (Light) { Light->SetIntensity(State.bLive ? 380.f : 120.f); } }
+    for (UPointLightComponent* Light : StringLights) { if (Light) { Light->SetIntensity(State.bLive ? 620.f : 260.f); } }
+    for (UPointLightComponent* Light : RimLights) { if (Light) { Light->SetIntensity(State.bLive ? 900.f : 520.f); } }
     if (BulbPaint) { BulbPaint->SetVectorParameterValue(ULDArtCatalog::FlashParameter, State.bLive ? BrawlBulbGlow : BrawlBulbGlow * .35f); }
 
     if (FloorPaint)
@@ -696,6 +725,7 @@ void ALDBrawlArena::Apply(bool bAnimate)
         const auto Seat = [](uint8 Slot) { return Slot < 8 ? ULDHumanoidVisualComponent::ContenderTint(Slot).CopyWithNewOpacity(1.f) : FLinearColor::Transparent; };
         FloorPaint->SetVectorParameterValue(TEXT("SeatA"), Seat(State.SeatA));
         FloorPaint->SetVectorParameterValue(TEXT("SeatB"), Seat(State.SeatB));
+        FloorPaint->SetVectorParameterValue(TEXT("Accent"), BrawlAccent(ArenaIndex));
         FloorPaint->SetScalarParameterValue(TEXT("Live"), State.bLive ? 1.f : 0.f);
         FloorPaint->SetScalarParameterValue(TEXT("Pillars"), State.bPillars ? 1.f : 0.f);
     }
@@ -703,8 +733,9 @@ void ALDBrawlArena::Apply(bool bAnimate)
 
 void ALDBrawlArena::SinkRails()
 {
-    for (auto* Part : {RailPosts.Get(), RailBars.Get(), GapCaps.Get()})
+    for (auto* Part : {RailPosts.Get(), RailBars.Get(), GapCaps.Get(), RailTubes.Get()})
     {
+        if (!Part) { continue; }
         Part->SetRelativeLocation(FVector(0, 0, -RailSink));
         Part->SetVisibility(RailSink < float(LDBrawlArena::RailHeightCm + 29.));
     }

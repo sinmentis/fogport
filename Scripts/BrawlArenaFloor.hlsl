@@ -2,7 +2,7 @@
 // built by the LDBrawlArenaMap commandlet. Plan coordinates in cm round the arena centre, +X east, +Y south (north is -Y).
 // Inputs: WP world position; Centre (x, y, z, yaw deg); Ring (ring radius, live boundary radius, gaps 0/1, rails down 0/1);
 // Geo (pillar ring, pillar radius, entry ring, gap half angle rad); SeatA / SeatB (seat tint, alpha 1 when a fighter stands
-// there); Live (0/1); Pillars (0/1); T time (s).
+// there); Live (0/1); Pillars (0/1); T time (s); Accent the ring's own colour (sprayed outside the rail only).
 // Returns base colour; additional outputs Rough (roughness) and Emis (emissive).
 // Everything here is grey or white: the seat tints are the only colours a fighter stands on.
 float2 P = WP.xy - Centre.xy;
@@ -34,6 +34,20 @@ float3 Col = lerp(Asphalt, Slab, Inside);
 float Wet = smoothstep(0.55, 0.95, N1 * 0.75 + N2 * 0.25) * (1.0 - Inside);
 Rough = lerp(lerp(0.8, 0.66, Inside), 0.34, Wet);
 Col *= lerp(1.0, 0.9, Wet);
+// Wide stains and worn-through patches, so the slab is never one flat grey; a lit middle falling off to the rail.
+Q = P / 310.0 + 7.3; I0 = floor(Q); F0 = frac(Q); U = F0 * F0 * (3.0 - 2.0 * F0);
+float N0 = lerp(lerp(LDH(I0), LDH(I0 + float2(1, 0)), U.x), lerp(LDH(I0 + float2(0, 1)), LDH(I0 + float2(1, 1)), U.x), U.y);
+float Stain = smoothstep(0.35, 0.75, N0 * 0.7 + N1 * 0.3);
+Col *= lerp(1.22, 0.6, Stain);
+Rough = lerp(Rough, Rough - 0.16, Stain * Inside);
+Col *= lerp(1.0, lerp(1.25, 0.72, saturate(Dist / R)), Inside);
+// Scuffs: short dark skids where feet turned, thickest between the corners and the middle.
+float2 SkidP = float2(P.x * 0.82 + P.y * 0.57, -P.x * 0.57 + P.y * 0.82);
+float2 SkidC = SkidP / float2(120.0, 16.0);
+float SkidH = LDH(floor(SkidC) + 3.1);
+float2 SkidF = abs(frac(SkidC) - 0.5);
+float Skid = step(0.86, SkidH) * (1.0 - smoothstep(0.25, 0.48, SkidF.x)) * (1.0 - smoothstep(0.12, 0.38, SkidF.y)) * Inside * smoothstep(0.3, 0.6, N2);
+Col *= 1.0 - 0.5 * Skid;
 // Slab joints: a 1.75 m grid of hairline cracks inside the ring.
 float2 Cell = abs(frac(P / 175.0 + 0.5) - 0.5) * 175.0;
 float Joint = (1.0 - smoothstep(0.6, 1.6, min(Cell.x, Cell.y))) * Inside;
@@ -116,6 +130,12 @@ Col = lerp(Col, TintA * 0.9, PadA * 0.92);
 Col = lerp(Col, TintB * 0.9, PadB * 0.92);
 Emis += TintA * PadA * SeatA.a * 0.35 + TintB * PadB * SeatB.a * 0.35;
 Paint = max(Paint, max(RimA, RimB));
+
+// Spray paint outside the rail in the ring's own colour: a ragged band with drips of overspray, never inside the line.
+float SprayBand = smoothstep(R + 14.0, R + 40.0, Dist) * (1.0 - smoothstep(R + 70.0, R + 190.0 + 120.0 * N1, Dist));
+float Spray = SprayBand * smoothstep(0.42, 0.7, N1 * 0.6 + N2 * 0.4) * (0.55 + 0.45 * Grit);
+Col = lerp(Col, Accent.rgb * 0.32, Spray * 0.8);
+Emis += Accent.rgb * Spray * 0.03;
 
 // Paint and hazard over the ground.
 float PaintMask = Paint * lerp(0.55, 1.0, Wear);

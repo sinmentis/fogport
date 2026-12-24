@@ -4,6 +4,7 @@
 #include "Character/LDCastLook.h"
 #include "Character/LDHumanoidVisualComponent.h"
 #include "Combat/LDCombatElements.h"
+#include "Framework/LDRuleset.h"
 #include "Vision/LDViewTypes.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -270,7 +271,15 @@ void LDAudioFeel::BodyEvent(const UObject& BodyContext, bool bOwnBody, uint8 Eve
     switch (Event)
     {
     // Turned back by a stance: the parry's ring for the own body, a plain blow for another.
-    case LDObservation::EventRebound: Body(*Audio, bOwnBody ? ELDAudioCue::SelfParry : ELDAudioCue::HitBasic, bOwnBody, At); break;
+    case LDObservation::EventRebound:
+        if (LDRuleset::OfWorld(BodyContext.GetWorld()) == ELDRuleset::Brawl)
+        {
+            // 淫人王: nearly always the steel rail. The parry's ring stays the parry's own (ULDBrawlStage::NoteParry).
+            Body(*Audio, ELDAudioCue::HitBasic, bOwnBody, At, .8f, .8f);
+            Body(*Audio, ELDAudioCue::PropSparks, bOwnBody, At, .7f, 1.15f);
+            break;
+        }
+        Body(*Audio, bOwnBody ? ELDAudioCue::SelfParry : ELDAudioCue::HitBasic, bOwnBody, At); break;
     case LDObservation::EventAttached: Body(*Audio, ELDAudioCue::HitMagic, bOwnBody, At, .6f); break;
     case LDObservation::EventResisted:
     case LDObservation::EventImmune:

@@ -18,6 +18,7 @@
 #include "UI/LDHUDModel.h"
 #include "Vision/LDWorldViewRelay.h"
 #include "World/LDBrawlArena.h"
+#include "World/LDBrawlCrowd.h"
 
 namespace LDBrawlStageDetail
 {
@@ -132,6 +133,29 @@ void ULDBrawlStage::Tick(float DeltaSeconds)
         Fallen.RemoveAt(I);
     }
     PoseFighters();
+    SeatCrowd();
+}
+
+void ULDBrawlStage::SeatCrowd()
+{
+    if (Ring == INDEX_NONE || !FApp::CanEverRender()) { return; }
+    if (!Crowd.IsValid())
+    {
+        if (Clock - CrowdAskedAt < 2.) { return; }
+        CrowdAskedAt = Clock;
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        auto* Made = GetWorld()->SpawnActor<ALDBrawlCrowd>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+        if (!Made || !Made->Fill()) { if (Made) { Made->Destroy(); } return; }
+        Crowd = Made;
+        CrowdRing = INDEX_NONE;
+    }
+    if (CrowdRing == Ring) { return; }
+    if (const ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring))
+    {
+        Crowd->SetActorLocationAndRotation(Arena->CentreWorld(), Arena->GetActorRotation());
+        CrowdRing = Ring;
+    }
 }
 
 void ULDBrawlStage::PoseFighters()
@@ -206,6 +230,7 @@ void ULDBrawlStage::NoteFall(uint8 Seat, const FVector& Floor, float Yaw, const 
     FallAt = Clock;
     FallCm = Floor + Away * LDBrawlShow::ThrowCm * .5;
     HoldRing(LDBrawlShow::HoldSeconds);
+    if (Crowd.IsValid()) { Crowd->Cheer(); }
     if (ULDImpactFxSubsystem* Effects = World->GetSubsystem<ULDImpactFxSubsystem>())
     {
         LDHitVfx::FScreenFlash Flash;
