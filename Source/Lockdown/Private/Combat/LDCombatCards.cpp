@@ -1005,15 +1005,22 @@ LDCombatSourceRules::FLDReleaseGrowth LDCombatSourceRules::ReleaseGrowth(const F
         Out.LowHpBp+=MissingTenths*Low->RatioBp;
     }
     Out.bTallyDouble=Input.bTallyDue;
+    Out.CapBp=Input.CapBp;
     return Out;
+}
+
+bool LDCombatSourceRules::HoldsAmp(const FLDBrawlBuild& Rules, const FLDAttributeProjection& Projection, FName Active)
+{
+    return !Active.IsNone() && Projection.InstalledCards.ContainsByPredicate([&Rules,Active](const FLDInstalledCardTerm& Card)
+    { return Card.TargetKind==ELDCardTargetKind::Skill && Card.Active==Active && Rules.AmpCards.Contains(Card.CardId); });
 }
 
 int64 LDCombatSourceRules::ReleasePackageBp(int64 CompiledBp, const FLDReleaseGrowth& Growth, bool* bOutClamped)
 {
     int64 GrowthBp=10000;
     for (const int64 Step : {Growth.AllInBp, Growth.ChargeBp, Growth.AmpBp()}) { GrowthBp+=FMath::Max<int64>(Step-10000,0); }
-    const bool bGrowthCut=GrowthBp>ReleaseGrowthCapBp;
-    const int64 Bp=GrowthBp==10000 ? CompiledBp : GrowByBp(CompiledBp, FMath::Min(GrowthBp,ReleaseGrowthCapBp));
+    const bool bGrowthCut=GrowthBp>Growth.CapBp;
+    const int64 Bp=GrowthBp==10000 ? CompiledBp : GrowByBp(CompiledBp, FMath::Min(GrowthBp,Growth.CapBp));
     const bool bClamped=bGrowthCut || Bp>ReleasePackageCapBp;
     if (bOutClamped) { *bOutClamped=bClamped; }
     return FMath::Min(Bp,ReleasePackageCapBp);
@@ -1177,8 +1184,28 @@ bool ALDCombatDirector::HitFactors(FLDBodyCombatState* Source, FLDBodyCombatStat
             if (FarBp>0) { Out.Add({Reaches[0].Key,FarBp}); }
         }
     }
+    // 淫人王 build rules: one amplifier a press (FLDBrawlBuild::AmpsPerRelease), its skill's own first, then the body's, then a
+    // waiting 先手铺垫 mark. The mark a press may not use stays on its body for the next one. Off, Press never holds any back.
+    FLDCombatPress* const Press=Content->Get().Build.AmpsPerRelease>0 && Hit.CastLedger ? Hit.CastLedger->Press.Get() : nullptr;
+    // Y22: every full interval its holder dealt no damage charges the next damage, up to the card's max stacks (Count);
+    // damage over time neither takes nor resets it.
+    if (!Hit.bBurnTick && !Hit.bDotTick && Source->IdleSinceMs>0 && !(Press && Press->bAmpUsed))
+    {
+        TArray<FLDPassiveEffectRef> Charges;
+        if (!CollectPassiveEffects(Source->AttributeProjection,ELDDemoEffectOp::IdleCharge,Charges,Error)) { return false; }
+        for (const FLDPassiveEffectRef& Ref : Charges)
+        {
+            const int64 From=FMath::Max<int64>(Source->IdleSinceMs,IdleCountFloorMs(*Source,NowMs));
+            const int64 Steps=FMath::Min<int64>(Ref.Effect.IntervalMs>0 ? (NowMs-From)/Ref.Effect.IntervalMs : 0,Ref.Effect.Count);
+            if (Steps>0)
+            {
+                Out.Add({Ref.Key,Steps*Ref.Effect.RatioBp});
+                if (Press) { Press->bAmpUsed=true; }
+            }
+        }
+    }
     // K04: a different skill's native hit takes the holder's marks on this life (and consumes them).
-    if (IsNativeDirectHit(Hit) && !Source->SetupMarks.IsEmpty())
+    if (IsNativeDirectHit(Hit) && !Source->SetupMarks.IsEmpty() && !(Press && Press->bAmpUsed))
     {
         TArray<FLDPassiveEffectRef> Setups;
         if (!CollectPassiveEffects(Source->AttributeProjection,ELDDemoEffectOp::SetupMark,Setups,Error)) { return false; }
@@ -1190,19 +1217,8 @@ bool ALDCombatDirector::HitFactors(FLDBodyCombatState* Source, FLDBodyCombatStat
             if (!Installed) { continue; }
             Out.Add({Installed->Key,Installed->Effect.RatioBp});
             OutTaken.Add(Mark);
-        }
-    }
-    // Y22: every full interval its holder dealt no damage charges the next damage, up to the card's max stacks (Count);
-    // damage over time neither takes nor resets it.
-    if (!Hit.bBurnTick && !Hit.bDotTick && Source->IdleSinceMs>0)
-    {
-        TArray<FLDPassiveEffectRef> Charges;
-        if (!CollectPassiveEffects(Source->AttributeProjection,ELDDemoEffectOp::IdleCharge,Charges,Error)) { return false; }
-        for (const FLDPassiveEffectRef& Ref : Charges)
-        {
-            const int64 From=FMath::Max<int64>(Source->IdleSinceMs,IdleCountFloorMs(*Source,NowMs));
-            const int64 Steps=FMath::Min<int64>(Ref.Effect.IntervalMs>0 ? (NowMs-From)/Ref.Effect.IntervalMs : 0,Ref.Effect.Count);
-            if (Steps>0) { Out.Add({Ref.Key,Steps*Ref.Effect.RatioBp}); }
+            // Several marks on one body are one amplifier: this hit takes them all.
+            if (Press) { Press->bAmpUsed=true; }
         }
     }
     // card_heavy_mallet (Phase 2E): attack speed past its threshold adds to the third primary punch's damage (+convert_ratio per
@@ -2285,6 +2301,7 @@ bool ALDCombatDirector::OnCardHit(const FLDCombatHit& Hit, FLDBodyCombatState& T
             FLDCombatHit Rider=MakeHit(*Source,Lends[0].Source,Hit.Target,Hit.EffectId);
             Rider.ADRatioBp=ADBp;
             Rider.bCritical=Hit.bCritical;
+            Rider.CritShareBp=Hit.CritShareBp;
             Rider.Factors=Hit.Factors;
             if (Hit.CastLedger) { Rider.Factors.Append(Hit.CastLedger->Factors); }
             Rider.bRider=true;
@@ -2689,10 +2706,10 @@ bool ALDCombatDirector::MakeBasicStrike(const FLDBodyCombatState& Body, const FL
 // ---------------------------------------------------------------- K06 repeats
 
 bool ALDCombatDirector::ScheduleAutoRecasts(FLDBodyCombatState& Body, const FLDCombatSourceRef& Source,
-    const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action, int64 NowMs, FString& Error)
+    const FLDCombatActiveTerms& Terms, const FLDCombatAction& Action, const TSharedPtr<FLDCombatPress>& Press, int64 NowMs, FString& Error)
 {
     if (Action.bAutoRecast || Source.Kind!=ELDCombatSourceKind::Learned) { return true; }
-    if (Terms.BarrageShots>1 && !ScheduleBarrage(Body,Terms,Action,NowMs,Error)) { return false; }
+    if (Terms.BarrageShots>1 && !ScheduleBarrage(Body,Terms,Action,Press,NowMs,Error)) { return false; }
     if (Terms.AutoRecasts<=0) { return true; }
     for (int32 Index=1; Index<=Terms.AutoRecasts; ++Index)
     {
@@ -2706,6 +2723,7 @@ bool ALDCombatDirector::ScheduleAutoRecasts(FLDBodyCombatState& Body, const FLDC
         Repeat.Action.bEmpowered=false;
         Repeat.Action.EmpowerProcessor=ELDEmpowerProcessor::None;
         Repeat.Action.AutoRecastScaleBp=Terms.AutoRecastScaleBp;
+        Repeat.Action.Press=Press;
         Repeat.Card=FName(TEXT("card_encore"));
         Repeat.Action.ChainId=CurrentChain;
         if (!LDMatchLifecycle::AddDurationMs(NowMs,Terms.AutoRecastDelayMs*Index,Repeat.DueMs,Error)) { return false; }

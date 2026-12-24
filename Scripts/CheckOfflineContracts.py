@@ -386,7 +386,48 @@ def check_brawl(root):
     if not (root / "SourceData" / "Brawl" / "brawl_mode.json").is_file():
         return []
     import BrawlModel
-    return BrawlModel.check(BrawlModel.BrawlModel(*BrawlModel.load(root)))
+    content, brawl = BrawlModel.load(root)
+    return BrawlModel.check(BrawlModel.BrawlModel(content, brawl)) + check_brawl_ruleset(root, brawl)
+
+
+# The model's rules beside the ruleset key that carries each to the engine.
+BRAWL_RULE_KEYS = {"release_growth_cap": "BUILD.ReleaseGrowthCap", "followup_same_target_share": "BUILD.FollowupShare",
+                   "amps_per_release": "BUILD.AmpsPerRelease", "card_damage_scale": "BUILD.CardDamageScale",
+                   "sweet_spot_crit_share": "BUILD.HotHandCritShare"}
+
+
+def check_brawl_ruleset(root, brawl):
+    """The numbers the offline model balances are the ones the brawl match plays: every parameter, build rule, amplifier list
+    and craft-row scale of brawl_mode.json equals the ruleset overlay's (SourceData/Demo/Rulesets/brawl.json), and the lock-on's
+    cut is not charged a second time over its row scales."""
+    overlay = load_json(root, "SourceData/Demo/Rulesets/brawl.json")
+    build, errors = overlay["build"], []
+
+    def same(name, model, game):
+        if model != game:
+            errors.append(f"brawl model and ruleset differ: {name} is {model} in brawl_mode.json, {game} in Rulesets/brawl.json")
+
+    for key, row in brawl["parameters"].items():
+        same(f"parameter {key}", row, overlay["parameters"].get(key))
+    rules = {key: row["value"] for key, row in build["rules"].items()}
+    for key, name in BRAWL_RULE_KEYS.items():
+        same(name, brawl["rules"][key], rules[name])
+    same("BUILD.AmpsPerSkill", brawl["build"]["amp_per_skill"], rules["BUILD.AmpsPerSkill"])
+    for name in ("BUILD.CardCostScale", "BUILD.AmpCardCostScale"):
+        same(name, brawl["build"]["card_cost_scale"], rules[name])
+    for slot, name in (("q", "Q"), ("w", "W"), ("e", "E"), ("body", "Body")):
+        same(f"BUILD.SlotCap{name}", brawl["build"]["slot_caps"][slot], rules[f"BUILD.SlotCap{name}"])
+    body = set(brawl["build"]["body_amps"])
+    same("build.body_amps", sorted(body), sorted(build["body_amps"]))
+    same("build.amp_cards", sorted({card for row in brawl["build"]["amp_classes"].values() for card in row} - body), sorted(build["amp_cards"]))
+    scales = {}
+    for field, table in (("damage", "ability_damage_scale"), ("cadence", "ability_cadence_scale")):
+        for row, value in brawl["combat"][table].items():
+            scales.setdefault(row, {})[field] = value
+    same("build.skills", scales, build["skills"])
+    if any(row.endswith("_targeted") and "damage" in scale for row, scale in build["skills"].items()):
+        same("DUEL.LockDamage (the lock-on's price is in its row scales)", 1, overlay["combat"]["DUEL.LockDamage"]["value"])
+    return errors
 
 
 def run(root, base, skip_git=False):

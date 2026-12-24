@@ -36,6 +36,12 @@ const FLDResultRow* RowOf(const FLDResultView& Result,const FGuid& Id)
 {
     return Id.IsValid()?Result.Rows.FindByPredicate([&Id](const FLDResultRow& Row){return Row.ContenderId==Id;}):nullptr;
 }
+// 淫人王: a round robin record in words ("4 胜 1 负", "3 胜 1 平 1 负").
+FString BrawlRecordOf(const FLDResultRow& Row)
+{
+    return Row.BrawlDraws>0?FString::Printf(TEXT("%d 胜 %d 平 %d 负"),Row.BrawlWins,Row.BrawlDraws,Row.BrawlLosses)
+        :FString::Printf(TEXT("%d 胜 %d 负"),Row.BrawlWins,Row.BrawlLosses);
+}
 }
 
 void ULDResultReport::MomentLines(const FLDResultView& Result,FString& OutTitle,FString& OutName,FString& OutReason)
@@ -55,6 +61,7 @@ void ULDResultReport::MomentLines(const FLDResultView& Result,FString& OutTitle,
         return;
     }
     OutTitle=TEXT("淫人王");
+    if(Champion->BrawlPlace>0){OutReason=TEXT("赢下冠军战 · 循环赛 ")+BrawlRecordOf(*Champion);return;}
     const int32 Score=Champion->TurfScore;
     switch(Result.Decider)
     {
@@ -68,7 +75,9 @@ void ULDResultReport::MomentLines(const FLDResultView& Result,FString& OutTitle,
 
 FString ULDResultReport::SealOf(const FLDResultView& Result)
 {
-    if(!RowOf(Result,Result.Winner)){return FString();}
+    const FLDResultRow* Champion=RowOf(Result,Result.Winner);
+    if(!Champion){return FString();}
+    if(Champion->BrawlPlace>0){return TEXT("冠军战定局！");}
     return Result.Decider==ELDResultDecider::Delivery?FString(LDTerms::SealDelivery):FString(LDTerms::SealTimeout);
 }
 
@@ -76,6 +85,7 @@ FString ULDResultReport::VerdictOf(const FLDResultView& Result,const FString& Wi
 {
     bOutCrowned=Result.Winner.IsValid()&&!WinnerName.IsEmpty();
     if(!bOutCrowned){FString Title,Name,Reason;MomentLines(Result,Title,Name,Reason);return Reason.IsEmpty()?Title:Reason+TEXT(" · ")+Title;}
+    if(const FLDResultRow* Champion=RowOf(Result,Result.Winner);Champion&&Champion->BrawlPlace>0){return WinnerName+TEXT(" 赢下冠军战 · ");}
     switch(Result.Decider)
     {
     case ELDResultDecider::Score: return WinnerName+TEXT(" 时间到徽章最多 · ");
@@ -183,6 +193,12 @@ ULDResultReport::FWaveStrip ULDResultReport::WaveStrip(const FLDResultView& Resu
     int32 TopScore=0,Delivered=0;
     for(const FLDResultRow& Row:Result.Rows){TopScore=FMath::Max(TopScore,Row.TurfScore);Delivered+=FMath::Max(0,Row.TurfScore);}
     const FString Winner=StripSeatName(Result,ChampionSeat,SelfSeat);
+    if(ChampionSeat!=INDEX_NONE&&Result.Rows[ChampionSeat].BrawlPlace>0)
+    {
+        Out.Ending=EStripEnding::Factual;
+        Out.Lead=Winner+TEXT(" 赢下冠军战 · 循环赛 ")+BrawlRecordOf(Result.Rows[ChampionSeat]);
+        return Out;
+    }
     if(Result.Reason==ELDMatchEndReason::ScoreReached&&ChampionSeat!=INDEX_NONE){Out.Ending=EStripEnding::Decisive;}
     else if(Result.Reason==ELDMatchEndReason::ScoreTimeout&&ChampionSeat!=INDEX_NONE)
     {
@@ -335,7 +351,7 @@ void ULDResultReport::Present(const FLDResultView& Result,const FGuid& SelfId,co
     const bool bNewResult=Result.ResultId!=ShownResult||Result.ResultSerial!=ShownSerial;
     ShownResult=Result.ResultId;ShownSerial=Result.ResultSerial;ShownSelf=SelfId;ShownSummary=SummaryKey;ShownContent=Content;
     if(bNewResult){ShownView=Result;}
-    Seats.Reset();Order.Reset();Places.Reset();Self=INDEX_NONE;WinnerSeat=INDEX_NONE;StatNames.Reset();bSkillsWhole=false;
+    Seats.Reset();Order.Reset();Places.Reset();bBrawl=false;Self=INDEX_NONE;WinnerSeat=INDEX_NONE;StatNames.Reset();bSkillsWhole=false;
     WinScore=Content?int32(Content->Parameters.TurfWinScore):0;
     const TArray<const FLDDemoStatDefinition*> Stats=Content?Content->StatsInDesignOrder():TArray<const FLDDemoStatDefinition*>();
     for(const FLDDemoStatDefinition* Stat:Stats){StatNames.Add(LDHUD::ContentName(Content,Stat->Id));}
@@ -400,6 +416,8 @@ void ULDResultReport::Present(const FLDResultView& Result,const FGuid& SelfId,co
             Seat.HostCards[Host].Add(Icon(Card.DefinitionId,EItem::Card,Row.FinalLevel));
         }
         Seat.TurfScore=Row.TurfScore;
+        Seat.BrawlPlace=Row.BrawlPlace;
+        if(Row.BrawlPlace>0){bBrawl=true;Seat.BrawlNetKOs=Row.BrawlNetKOs;Seat.BrawlRecord=BrawlRecordOf(Row);}
         Seat.StyleTitle=Row.StyleTitle;
         Seat.Points=Row.Build.StatPoints;
         if(Seat.bWinner){WinnerSeat=Index;}
@@ -419,6 +437,13 @@ void ULDResultReport::Present(const FLDResultView& Result,const FGuid& SelfId,co
         TArray<LDHUD::FStandingKey> Keys;
         for(const int32 Index:Order){Keys.Add(KeyOf(Index));}
         Places=LDHUD::StandingPlaces(Keys);
+    }
+    // 淫人王: the placement round decides every place.
+    if(bBrawl)
+    {
+        const auto PlaceOf=[this](int32 Index){return Seats[Index].BrawlPlace>0?Seats[Index].BrawlPlace:MAX_int32;};
+        Order.StableSort([&PlaceOf](int32 A,int32 B){return PlaceOf(A)<PlaceOf(B);});
+        for(int32 Place=0;Place<Order.Num();++Place){Places[Place]=Place+1;}
     }
     const FSeat* Winner=WinnerSeat!=INDEX_NONE?&Seats[WinnerSeat]:nullptr;
     Verdict=VerdictOf(Result,Winner?Winner->Name:FString(),bCrowned);
@@ -829,7 +854,7 @@ int32 ULDResultReport::NativePaint(const FPaintArgs& Args,const FGeometry& Geome
         const TCHAR* const Heads[5]={TEXT("交付徽章"),TEXT("喷满次数"),TEXT("对选手伤害"),TEXT("承伤"),TEXT("击杀/阵亡/助攻")};
         Text(Layer+2,TEXT("名次"),Label(19.f),At(88.f,HeadY),LDBroadcast::Grey);
         Text(Layer+2,TEXT("选手"),Label(19.f),At(252.f,HeadY),LDBroadcast::Grey);
-        for(int32 Col=0;Col<5;++Col){Text(Layer+2,Heads[Col],Label(19.f),At(Cols[Col],HeadY),LDBroadcast::Grey,FVector2D(1.,.5));}
+        for(int32 Col=0;Col<5;++Col){Text(Layer+2,bBrawl&&Col<2?(Col==0?TEXT("循环赛战绩"):TEXT("净胜球")):Heads[Col],Label(19.f),At(Cols[Col],HeadY),LDBroadcast::Grey,FVector2D(1.,.5));}
         LDBroadcastPaint::Block(P,Layer+1,Box(64.f,RuleTop,1856.f,RuleTop+2.f),Rule);
         constexpr float Top=TableTop;
         const float RowH=TableRowHeight(Order.Num());
@@ -889,7 +914,8 @@ int32 ULDResultReport::NativePaint(const FPaintArgs& Args,const FGeometry& Geome
             if(Seat.bSelf){Text(Layer+2,TEXT("你"),Label(FMath::Min(20.f,NamePx*.7f)),At(AfterName,Mid+2.f),LDBroadcast::Orange);}
             else if(Seat.bLeft){Text(Layer+2,TEXT("已离开"),Label(FMath::Min(20.f,NamePx*.7f),false),At(AfterName,Mid+2.f),LDBroadcast::Grey);}
             // One diamond per emblem that wins, gold for each delivered.
-            const int32 Marks=FMath::Clamp(WinScore,0,6);
+            const int32 Marks=bBrawl?0:FMath::Clamp(WinScore,0,6);
+            if(bBrawl){Text(Layer+2,Seat.BrawlRecord,Label(FMath::Min(26.f,ValuePx*.8f)),At(Cols[0],Mid),LDBroadcast::White,FVector2D(1.,.5));}
             for(int32 Mark=0;Mark<Marks;++Mark)
             {
                 const float CX=Cols[0]-Diamond*.75f-(Marks-1-Mark)*Diamond*1.4f;
@@ -898,7 +924,7 @@ int32 ULDResultReport::NativePaint(const FPaintArgs& Args,const FGeometry& Geome
                     LDUIPaint::FFill::Solid(Mark<Seat.TurfScore?LDBroadcast::Gold:LDInk::MarkWell));
             }
             if(Seat.TurfScore>Marks){Text(Layer+2,FString::Printf(TEXT("×%d"),Seat.TurfScore),Figure(ValuePx*.7f),At(Cols[0]-Marks*Diamond*1.4f-8.f,Mid),LDBroadcast::Gold,FVector2D(1.,.5));}
-            const FString Figures[4]={FString::Printf(TEXT("%lld"),Rolled(Seat.Sprays)),Seat.bCombat?Whole(Seat.Damage*double(Counted)):FString(TEXT("—")),
+            const FString Figures[4]={bBrawl?FString::Printf(TEXT("%+d"),Seat.BrawlNetKOs):FString::Printf(TEXT("%lld"),Rolled(Seat.Sprays)),Seat.bCombat?Whole(Seat.Damage*double(Counted)):FString(TEXT("—")),
                 Seat.bCombat?Whole(Seat.Taken*double(Counted)):FString(TEXT("—")),
                 FString::Printf(TEXT("%lld/%lld/%lld"),Rolled(Seat.Kills),Rolled(Seat.Deaths),Rolled(Seat.Assists))};
             FBox2D FigureBoxes[4];

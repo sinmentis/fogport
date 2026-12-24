@@ -89,7 +89,7 @@
     },
     "DUEL.Lock": 1,
     "DUEL.LockDamage": {
-      "bp": 8000,
+      "bp": 10000,
       "unit": "ratio"
     },
     "DUEL.LockSlack": {
@@ -182,11 +182,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 18000,
+              "bp": 17100,
               "unit": "ratio"
             },
             "base": {
-              "p2": 18000,
+              "p2": 17100,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -234,7 +234,7 @@
       },
       {
         "cooldown": {
-          "ms": 8000,
+          "ms": 5680,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -282,7 +282,7 @@
         "hit_type": "area",
         "id": "craft_e_ground",
         "momentum_cost": {
-          "p2": 3500,
+          "p2": 2485,
           "unit": "momentum"
         },
         "native_id": 145,
@@ -305,7 +305,7 @@
       },
       {
         "cooldown": {
-          "ms": 9600,
+          "ms": 8736,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -344,7 +344,7 @@
         "hit_type": "area",
         "id": "craft_e_self",
         "momentum_cost": {
-          "p2": 3500,
+          "p2": 3185,
           "unit": "momentum"
         },
         "native_id": 148,
@@ -372,11 +372,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 13500,
+              "bp": 10125,
               "unit": "ratio"
             },
             "base": {
-              "p2": 13500,
+              "p2": 10125,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -424,11 +424,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 10000,
+              "bp": 7000,
               "unit": "ratio"
             },
             "base": {
-              "p2": 10000,
+              "p2": 7000,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -476,7 +476,7 @@
       },
       {
         "cooldown": {
-          "ms": 4000,
+          "ms": 3080,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_q",
@@ -524,7 +524,7 @@
         "hit_type": "area",
         "id": "craft_q_ground",
         "momentum_cost": {
-          "p2": 2000,
+          "p2": 1540,
           "unit": "momentum"
         },
         "native_id": 137,
@@ -547,7 +547,7 @@
       },
       {
         "cooldown": {
-          "ms": 4800,
+          "ms": 3552,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_q",
@@ -586,7 +586,7 @@
         "hit_type": "area",
         "id": "craft_q_self",
         "momentum_cost": {
-          "p2": 2000,
+          "p2": 1480,
           "unit": "momentum"
         },
         "native_id": 140,
@@ -614,11 +614,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 7500,
+              "bp": 7125,
               "unit": "ratio"
             },
             "base": {
-              "p2": 7500,
+              "p2": 7125,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -666,11 +666,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 13000,
+              "bp": 9750,
               "unit": "ratio"
             },
             "base": {
-              "p2": 13000,
+              "p2": 9750,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -718,7 +718,7 @@
       },
       {
         "cooldown": {
-          "ms": 5500,
+          "ms": 4400,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -766,7 +766,7 @@
         "hit_type": "area",
         "id": "craft_w_ground",
         "momentum_cost": {
-          "p2": 2500,
+          "p2": 2000,
           "unit": "momentum"
         },
         "native_id": 141,
@@ -789,7 +789,7 @@
       },
       {
         "cooldown": {
-          "ms": 6600,
+          "ms": 5082,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -828,7 +828,7 @@
         "hit_type": "area",
         "id": "craft_w_self",
         "momentum_cost": {
-          "p2": 2500,
+          "p2": 1925,
           "unit": "momentum"
         },
         "native_id": 144,
@@ -856,11 +856,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 9750,
+              "bp": 8775,
               "unit": "ratio"
             },
             "base": {
-              "p2": 9750,
+              "p2": 8775,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -4026,7 +4026,7 @@
           },
           {
             "momentum": {
-              "p2": 1200,
+              "p2": 600,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4066,7 +4066,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4103,7 +4103,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4131,7 +4131,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -4159,7 +4159,7 @@
           },
           {
             "momentum": {
-              "p2": 400,
+              "p2": 200,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4653,11 +4653,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 3000,
+              "bp": 2400,
               "unit": "ratio"
             },
             "base": {
-              "p2": 3000,
+              "p2": 2400,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -4712,7 +4712,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -4739,7 +4739,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 5000,
+              "bp": 4000,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -4747,7 +4747,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 4000,
+              "p2": 3200,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -4772,7 +4772,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4805,7 +4805,7 @@
           },
           {
             "momentum": {
-              "p2": 800,
+              "p2": 400,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4840,7 +4840,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -4872,11 +4872,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 2500,
+              "bp": 2000,
               "unit": "ratio"
             },
             "base": {
-              "p2": 2000,
+              "p2": 1600,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -4888,7 +4888,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -4985,7 +4985,7 @@
           },
           {
             "momentum": {
-              "p2": 1200,
+              "p2": 600,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5042,7 +5042,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5100,7 +5100,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5144,11 +5144,11 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5168,7 +5168,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 2000,
+              "bp": 1600,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -5176,7 +5176,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 1500,
+              "p2": 1200,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5196,7 +5196,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5243,7 +5243,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5299,7 +5299,7 @@
           },
           {
             "momentum": {
-              "p2": 800,
+              "p2": 400,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5319,7 +5319,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 1000,
+              "bp": 800,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -5327,7 +5327,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 1000,
+              "p2": 800,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5351,7 +5351,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5401,7 +5401,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 2000,
+              "bp": 1600,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -5409,7 +5409,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 1500,
+              "p2": 1200,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5434,7 +5434,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5463,11 +5463,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 2500,
+              "bp": 2000,
               "unit": "ratio"
             },
             "base": {
-              "p2": 2000,
+              "p2": 1600,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5479,7 +5479,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5564,7 +5564,7 @@
               "unit": "points"
             },
             "max_hp_ratio": {
-              "bp": 500,
+              "bp": 400,
               "unit": "ratio"
             },
             "op": "damage",
@@ -5589,7 +5589,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5667,7 +5667,7 @@
             "op": "damage",
             "opcode": 1,
             "resist_ratio": {
-              "bp": 8000,
+              "bp": 6400,
               "unit": "ratio"
             }
           },
@@ -5701,7 +5701,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5751,7 +5751,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5791,7 +5791,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5815,7 +5815,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 500,
+              "bp": 400,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -5823,7 +5823,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 500,
+              "p2": 400,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5898,7 +5898,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -5922,7 +5922,7 @@
         "effects": [
           {
             "ad_ratio": {
-              "bp": 1000,
+              "bp": 800,
               "unit": "ratio"
             },
             "ap_ratio": {
@@ -5930,7 +5930,7 @@
               "unit": "ratio"
             },
             "base": {
-              "p2": 1000,
+              "p2": 800,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -5946,7 +5946,7 @@
           },
           {
             "cooldown": {
-              "ms": 3500,
+              "ms": 1750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -5976,7 +5976,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6017,7 +6017,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6050,7 +6050,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6088,7 +6088,7 @@
           },
           {
             "momentum": {
-              "p2": 800,
+              "p2": 400,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6203,7 +6203,7 @@
           },
           {
             "momentum": {
-              "p2": 1500,
+              "p2": 750,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6227,7 +6227,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6296,7 +6296,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6359,7 +6359,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6390,7 +6390,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6431,7 +6431,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6465,7 +6465,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6509,7 +6509,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6544,7 +6544,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6582,7 +6582,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6610,7 +6610,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6641,7 +6641,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6710,7 +6710,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6736,7 +6736,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -6776,7 +6776,7 @@
           },
           {
             "momentum": {
-              "p2": 400,
+              "p2": 200,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6815,7 +6815,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6889,7 +6889,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6931,7 +6931,7 @@
           },
           {
             "momentum": {
-              "p2": 1000,
+              "p2": 500,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -6990,7 +6990,7 @@
           },
           {
             "cooldown": {
-              "ms": 3500,
+              "ms": 1750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7023,11 +7023,11 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "momentum": {
-              "p2": 1500,
+              "p2": 750,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7072,7 +7072,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7097,7 +7097,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7140,7 +7140,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7169,7 +7169,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7216,7 +7216,7 @@
           },
           {
             "cooldown": {
-              "ms": 2000,
+              "ms": 1000,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7258,7 +7258,7 @@
           },
           {
             "cooldown": {
-              "ms": 3500,
+              "ms": 1750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7351,7 +7351,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7410,7 +7410,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7435,7 +7435,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7473,7 +7473,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7510,7 +7510,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7555,7 +7555,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7588,7 +7588,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7620,7 +7620,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7672,7 +7672,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7738,7 +7738,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -7774,7 +7774,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -7963,7 +7963,7 @@
           },
           {
             "cooldown": {
-              "ms": 1000,
+              "ms": 500,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -8007,7 +8007,7 @@
           },
           {
             "momentum": {
-              "p2": 600,
+              "p2": 300,
               "unit": "momentum"
             },
             "op": "craft_cost",
@@ -8082,7 +8082,7 @@
           },
           {
             "cooldown": {
-              "ms": 1500,
+              "ms": 750,
               "unit": "ms"
             },
             "op": "craft_cost",
@@ -10704,7 +10704,7 @@
       },
       "CARDS.CapacityBase": 6,
       "CARDS.DuplicateCopyShare": {
-        "bp": 6500,
+        "bp": 10000,
         "unit": "ratio"
       },
       "CARDS.FistSkillCooldownSec": {
@@ -10954,7 +10954,7 @@
         "unit": "ratio"
       },
       "COMBAT.ElementSkillRatio": {
-        "bp": 5000,
+        "bp": 2500,
         "unit": "ratio"
       },
       "COMBAT.FermentHealCut": {
@@ -11770,7 +11770,7 @@
         "unit": "ms"
       },
       "MOMENTUM.BasicPerRefInterval": {
-        "p2": 750,
+        "p2": 1050,
         "unit": "momentum"
       },
       "MOMENTUM.BasicRefIntervalSec": {
@@ -11779,7 +11779,7 @@
       },
       "MOMENTUM.CombatPerSec": {
         "denominator": 1,
-        "numerator": 5,
+        "numerator": 7,
         "unit": "momentum/s"
       },
       "MOMENTUM.IdleDelaySec": {
@@ -11800,7 +11800,7 @@
         "unit": "momentum"
       },
       "MOMENTUM.SkillHit": {
-        "p2": 500,
+        "p2": 700,
         "unit": "momentum"
       },
       "MOMENTUM.Start": {
@@ -14742,6 +14742,11 @@
   "format": "lockdown-ruleset",
   "format_revision": 1,
   "overridden": [
+    "CARDS.DuplicateCopyShare",
+    "COMBAT.ElementSkillRatio",
+    "MOMENTUM.BasicPerRefInterval",
+    "MOMENTUM.CombatPerSec",
+    "MOMENTUM.SkillHit",
     "UNIT.MoveSpeedCmPerSec",
     "VISION.RadiusCm"
   ],
@@ -14752,6 +14757,10 @@
     },
     "BRAWL.BallCapSec": {
       "ms": 35000,
+      "unit": "ms"
+    },
+    "BRAWL.BallFinishSec": {
+      "ms": 1500,
       "unit": "ms"
     },
     "BRAWL.BallResetSec": {

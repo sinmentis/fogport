@@ -73,6 +73,7 @@ void ALDGameMode::InitGame(const FString& MapName,const FString& Options,FString
     // 淫人王 plan v2: a room coming back from the brawl arena keeps the brawl selected (BeginRoomTravel).
     if (GetRuleset()==ELDRuleset::Classic && UGameplayStatics::GetIntOption(Options,TEXT("LDRoomRuleset"),0)==int32(ELDRuleset::Brawl))
     { RoomRuleset=ELDRuleset::Brawl; }
+    RoomOpponents=uint8(FMath::Clamp(UGameplayStatics::GetIntOption(Options,TEXT("LDRoomAI"),0),0,LDMatchLifecycle::MaxContenders-1));
     RosterRevision=1;
     bEntryAccepted=true;
     HostTravelHandle=FCoreUObjectDelegates::PreLoadMapWithContext.AddUObject(this,&ALDGameMode::HostWorldUnloading);
@@ -229,8 +230,16 @@ void ALDGameMode::HandleSeamlessTravelPlayer(AController*& Controller)
     Super::HandleSeamlessTravelPlayer(Controller);
     auto* Player=Cast<ALDPlayerController>(Controller);
     if (!Player || !IsDemoRoom()) { return; }
+    // A person who travelled along always has a seat: an opponent handed back with the room gives way.
+    while (GetRuleset()==ELDRuleset::Classic && MatchPhase==ELDMatchPhase::Lobby && !LobbyAISlots.IsEmpty()
+        && Contenders.Num()+LobbyAISlots.Num()>=LDMatchLifecycle::MaxContenders) { LobbyAISlots.Pop(); }
     FString Error;
     if (!AdmitRoomMember(Player, Error, true)) { FaultAuthority(Error); return; }
+    // Back from the brawl arena, the host's room holds the opponents it left with; the arena fills its own seats.
+    if (GetRuleset()==ELDRuleset::Classic && MatchPhase==ELDMatchPhase::Lobby && LobbyHost==Player && LobbyAISlots.IsEmpty())
+    {
+        while (LobbyAISlots.Num()<RoomOpponents) { LobbyAISlots.Add(FGuid::NewGuid()); }
+    }
     if (LobbyHost.IsValid()) { PublishLobby(); }
 }
 

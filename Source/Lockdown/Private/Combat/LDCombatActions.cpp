@@ -511,6 +511,7 @@ FLDCombatActionReceipt ALDCombatDirector::StartNavAttack(const FLDCombatCaller& 
     if (Key.Origin!=ELDCombatRequestOrigin::Nav || Key.Entity!=Caller.EntityId || Key.Life!=Body->Victim.Life
         || Key.Generation!=Caller.Match.Generation || Key.Move.Life!=Key.Life || Key.Move.Match!=Key.Generation)
     { return Refuse(ELDCombatReject::InvalidRequest); }
+    if (!Mode->ModeActionsOpen(Caller.EntityId)) { return Refuse(ELDCombatReject::NotStarted); }
     if (IsActionBlocked(*Body,ELDCombatControlAction::Basic)) { return Refuse(ELDCombatReject::ControlBlocked); }
     if (Body->Action.IsSet()) { return Refuse(ELDCombatReject::Busy); }
     const int64 Now=Mode->GetAuthorityNowMs();
@@ -963,6 +964,8 @@ bool ALDCombatDirector::ProcessDirect(FLDCombatEntityRecord& Record, const FLDCo
     if (Body->Victim.Life!=Request.Life) { return Refuse(ELDCombatReject::StaleLife); }
     const int64 Now=Mode->GetAuthorityNowMs();
     const FLDCombatBodyRef SelfRef{Body->Victim,Body->Identity};
+    // The mode's own closed moment (a brawl countdown): refused before the attempt could cost the protection.
+    if (Record.Kind==ELDVictimKind::Contender && !Mode->ModeActionsOpen(Record.Entity)) { return Refuse(ELDCombatReject::NotStarted); }
     // The innate D dash is movement, not an aggressive intent (APP_SPEC 7.1: a protected body may move).
     if (Record.Kind==ELDVictimKind::Contender && IsAggressiveEntry(SelfRef,Request.Entry))
     {
@@ -2053,7 +2056,18 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     LDCombatSourceRules::FLDReleaseGrowthInput GrowthIn;
     GrowthIn.bAllIn=AllIn!=nullptr;GrowthIn.bCharge=!bInnate && !bRecast;
     GrowthIn.PaidP2=PaidP2;GrowthIn.HpP2=Body.Resources.HpP2;GrowthIn.MaxHpP2=Body.Resources.MaxHpP2;
-    if (!bRecast && !bInnate)
+    const FLDBrawlBuild& BuildRules=Content->Get().Build;
+    GrowthIn.CapBp=BuildRules.ReleaseGrowthCapBp;
+    // 淫人王 build rules: a skill holding an amplifier spends its press's one amplifier on it; the body's tally then waits,
+    // its count kept, for a press that may use it.
+    TSharedPtr<FLDCombatPress> Press=Action.Press;
+    if (!Press.IsValid())
+    {
+        Press=MakeShared<FLDCombatPress>();
+        Press->bAmpUsed=BuildRules.AmpsPerRelease>0 && Source.Kind==ELDCombatSourceKind::Learned
+            && LDCombatSourceRules::HoldsAmp(BuildRules,Body.AttributeProjection,Source.DefinitionId);
+    }
+    if (!bRecast && !bInnate && !(BuildRules.AmpsPerRelease>0 && Press->bAmpUsed))
     {
         TArray<FLDPassiveEffectRef> Tallies;
         if (!CollectPassiveEffects(Body.AttributeProjection,ELDDemoEffectOp::TallyDouble,Tallies,Error)) { return false; }
@@ -2070,6 +2084,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     if (Growth.bTallyDouble)
     {
         Body.TallyHits=0;
+        Press->bAmpUsed=true;
         UE_LOG(LogLDCombat,Log,TEXT("LD_COMBAT_TALLY_DOUBLE t=%lld src=%s active=%s"),Now,*LDLog::Id(Body.Victim.EntityId),
             *Source.DefinitionId.ToString());
     }
@@ -2177,6 +2192,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
     LedgerEffectReleased(Body,EffectId,bInnate ? ELDBlueprintFact::Count : ELDBlueprintFact::AbilityCasts);
     auto CastLedger=MakeShared<FLDCombatCastLedger>();
     CastLedger->ReleaseCards=MoveTemp(ReleaseCards);
+    CastLedger->Press=Press;
     CastLedger->PaidMomentumP2=PaidP2;
     // A free auto recast paid no momentum, so its riders refund none (it still steals from the target).
     CastLedger->RefundCapP2=Action.bAutoRecast || bInnate ? 0 : ValuesDef->MomentumCostP2;
@@ -2628,7 +2644,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         FLDCombatHit Template;
         if (!BuildReleasePayload(Body,Source,Terms,ReleaseFoot,EffectId,Action.Token,CastLedger,Template,Error)) { return false; }
         // 连珠炮 (Phase 2E): every shot after the first is a derived copy (no crit, rider, refund, momentum or trigger of its own).
-        if (Action.BarrageShot>0) { Template.bDerived=true; }
+        if (Action.BarrageShot>0) { Template.bDerived=true; Template.bBarrageShot=true; }
         // element_handoff: another skill's hit handed its elements to this release (once, within its window).
         if (Source.Kind==ELDCombatSourceKind::Learned && Body.HandoffElements!=0 && Body.HandoffUntilMs>=Now
             && Body.HandoffFrom!=Source.DefinitionId)
@@ -2733,7 +2749,7 @@ bool ALDCombatDirector::ReleaseAbility(ALDCharacter& Actor, FLDBodyCombatState& 
         if (Zone.EffectId==EffectId && Zone.bDamage) { Zone.PackageScaleBp=Terms.PackageScaleBp; }
     }
     // K06: the repeats of this release.
-    if (!ScheduleAutoRecasts(Body,Source,Terms,Action,Now,Error)) { return false; }
+    if (!ScheduleAutoRecasts(Body,Source,Terms,Action,Press,Now,Error)) { return false; }
     if (bDealsDamage) { MarkEngaged(Body,Now); }
     // #198: an offensive release is a combat action of the build safe window; a self buff, shield or plain dash is not.
     if (LDCombatSourceRules::IsOffensive(*ValuesDef)) { MarkBuildUnsafe(Body.Victim.EntityId,Now); }
@@ -3150,7 +3166,8 @@ bool ALDCombatDirector::ReadCombatBody(const FLDCombatBodyRef& Ref, FLDCombatBod
     Out.AttackRangeCm=LDCA::ToDouble(Body->AttributeProjection.Final.AttackRangeCm);
     Out.bAttackAllowed=!Body->bPendingDeath && !IsActionBlocked(*Body,ELDCombatControlAction::Basic);
     Out.bMovementAllowed=!Body->bPendingDeath && Now>=Body->MonsterRecoverUntilMs && !IsActionBlocked(*Body,ELDCombatControlAction::Move);
-    Out.bBasicAttackReady=Out.bAttackAllowed && !Out.bActionInProgress && Now>=Out.NextAttackAtMs;
+    Out.bBasicAttackReady=Out.bAttackAllowed && !Out.bActionInProgress && Now>=Out.NextAttackAtMs
+        && (Ref.Victim.Kind!=ELDVictimKind::Contender || Mode->ModeActionsOpen(Ref.Victim.EntityId));
     return true;
 }
 

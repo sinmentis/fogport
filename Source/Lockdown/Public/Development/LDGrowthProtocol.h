@@ -133,6 +133,9 @@ enum class ELDGrowthReason : uint16
     NotOwned = 60, AlreadyInstalled = 61, NotInstalled = 62, InvalidTarget = 64,
     // WorkshopFull: every capacity slot of the level holds an installed card. 150 (TargetConflict) is retired.
     WorkshopFull = 151,
+    // 淫人王 build rules (FLDBrawlBuild): SlotFull, the skill or the body already holds its cap; AmpFull, the skill already
+    // holds its amplifier.
+    SlotFull = 152, AmpFull = 153,
     // #198 rest: an NPC service in a rest step outside the build window (the return countdown); #222 keeps the own build
     // commands open there.
     BuildLocked = 70,
@@ -142,6 +145,8 @@ enum class ELDGrowthReason : uint16
     NotRestWindow = 75,
     // A living contender on the field: offers, cards and deliveries wait for a rest or the death wait (points stay open).
     FieldBuild = 80,
+    // 淫人王: the build changes only in the pick window.
+    BrawlFight = 81,
     DataNotReady = 78, StaleContext = 79,
     NumericUnderflow = 90, NumericDomain = 91, ArithmeticOverflow = 92, DataInvalid = 93, PrepareUnavailable = 94,
     AuthorityFault = 95, CapacityExceeded = 96,

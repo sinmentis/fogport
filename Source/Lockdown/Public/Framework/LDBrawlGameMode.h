@@ -48,6 +48,14 @@ public:
     virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) override;
     virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) override;
     virtual int64 NextModeDueMs() const override;
+    virtual void FillModeResult(FLDResultView& View) const override;
+    // Transactions: the pick window's end picks and installs what is still open (AutoPickBrawl) before the fight closes the build.
+    virtual bool AdvanceModeTransactions(const FLDGameplayWritePermit& Permit, FString& Error) override;
+    // Only a live ball lets its two duelists attack, cast, dash or parry, and be hurt: never the pick window, the countdown
+    // or the moment after a knockout.
+    virtual bool ModeActionsOpen(const FGuid& Contender) const override;
+    virtual void NoteModeDamage(const FGuid& Source, const FGuid& Victim, int64 AmountP2, int64 VictimMaxHpP2) override;
+    virtual LDProgression::EMatchStage ReadBuildStage(const FLDMatchContext& Match) const override;
 
     // Side Side (0, 1) of ring Ring went down in its live ball: the one entry every knockout goes through (a death here, a
     // body over the ring's edge, a seat that left). The ring's next AdvanceRing judges the ball from every side that went down
@@ -61,8 +69,9 @@ public:
 
 protected:
     // One ring's ball: Reset (both bodies stand protected at their entry points) until LiveAtMs, then Live until a
-    // knockout or the BallCap; Done once its duel is decided.
-    enum class EBall : uint8 { Idle, Placing, Reset, Live, Done };
+    // knockout or the BallCap, then Finish for BRAWL.BallFinishSec (the ball is scored, nobody can act or be hurt, both
+    // bodies stay where they are so the fall and the winner are seen); Done once its duel is decided.
+    enum class EBall : uint8 { Idle, Placing, Reset, Live, Done, Finish };
     struct FRing
     {
         EBall Ball = EBall::Idle;
@@ -71,6 +80,14 @@ protected:
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;
+        // When this placement began, and when its last block was logged (TryPlaceRing).
+        int64 PlaceSinceMs = 0;
+        int64 PlaceLoggedMs = 0;
+        // Finish: when it ends, and when the next ball goes live (BRAWL.BallResetSec after the knockout).
+        int64 FinishUntilMs = 0;
+        int64 NextLiveAtMs = 0;
+        // The damage each side dealt in this ball, basis points of the other's life bar (NoteModeDamage).
+        int64 DealtBp[2] = {0, 0};
         // The sides that went down in this ball and why (ScoreKnockout), judged at the next AdvanceRing.
         ELDBrawlFall Fallen[2] = {ELDBrawlFall::None, ELDBrawlFall::None};
         bool HasFall() const { return Fallen[0] != ELDBrawlFall::None || Fallen[1] != ELDBrawlFall::None; }
@@ -85,14 +102,26 @@ protected:
     // Retires both duelists' living bodies and starts placing them at their entry points (Placing); the protection runs to
     // ProtectUntil and the ring then enters After.
     bool BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall After, const FLDGameplayWritePermit& Permit, FString& Error);
-    // Places the ring's bodies jointly once both are bodiless and free to stand; bPlaced false to retry next boundary.
+    // Places the ring's bodies jointly once both are bodiless and free to stand; bPlaced false to retry next boundary. An
+    // entry point still blocked after PlaceNearMs gives way to the nearest free spot; after PlaceFaultMs the match stops with
+    // the reason instead of waiting forever.
+    static constexpr int64 PlaceNearMs = 1000;
+    static constexpr int64 PlaceFaultMs = 10000;
     bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
     bool ScoreRing(int32 Ring, int32 Scorer, LDBrawlBall::EEnd End, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Ends everything both duelists still have in the world (flights, zones, ties, queued repeats, marks and controls).
+    bool EndRingEffects(int32 Ring, const FLDGameplayWritePermit& Permit, FString& Error);
     // Remaining life ratio (bp) of side Side of ring Ring; 0 without a living body.
     int32 LifeBpOf(int32 Ring, int32 Side) const;
     FGuid SeedId(int32 Seed) const { return RosterOrder.IsValidIndex(Seed) ? RosterOrder[Seed] : FGuid(); }
     bool QueuePicks(const FLDGameplayWritePermit& Permit, FString& Error);
     bool HumansPicked() const;
+    // Seat Id still plays: present, and not past the disconnect window (LIFE.DisconnectSettleSec). A seat that does not forfeits
+    // its live ball and every next one until its player resumes.
+    bool IsSeatPlaying(const FGuid& Id) const;
+    // Seat Id is a human whose choice the flow waits for: present and connected now.
+    bool IsHumanWaitedFor(const FGuid& Id) const;
+    bool AnyOfferOpen() const;
     void PushArenaStates();
     void PublishBoard();
     FString SeatName(int32 Seed) const;
@@ -101,6 +130,9 @@ protected:
     EStage Stage = EStage::Waiting;
     int64 StageEndsMs = 0;
     int64 StageStartMs = 0;
+    // The pick window is over: the open offers are picked in the next Transactions phase, then the fight starts.
+    bool bAutoPickDue = false;
+    bool bAutoPicked = false;
     TArray<FRing> RingStates;
     UPROPERTY(Transient) TObjectPtr<class ALDBrawlBoard> Board;
     bool bCloseDue = false;

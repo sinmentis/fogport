@@ -1,6 +1,8 @@
 #include "Development/LDDevelopmentDirector.h"
 #include "Core/LDLog.h"
 
+#include "AI/LDOpponentFrame.h"
+#include "AI/LDOpponentPolicy.h"
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDSkillCraft.h"
 #include "Development/LDBreakoutPresets.h"
@@ -8,6 +10,7 @@
 #include "Development/LDGrowthDirector.h"
 #include "Engine/World.h"
 #include "Evaluation/LDEvaluationSeeds.h"
+#include "Framework/LDBrawlRoster.h"
 #include "Framework/LDGameMode.h"
 #include "Framework/LDVFXTestGameMode.h"
 #include "Development/LDDemoRuleset.h"
@@ -1277,6 +1280,71 @@ bool ALDDevelopmentDirector::GrantBrawlOffers(const TMap<FGuid, int32>& Offers, 
     return true;
 }
 
+bool ALDDevelopmentDirector::AutoPickBrawl(TConstArrayView<FGuid> Seats, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    ALDGameMode* GameMode = Mode();
+    if (!GameMode || !GameMode->Combat || !GameMode->Growth || !Content.IsValid() || Permit.GetBoundary().Match != Match
+        || GameMode->ValidateWritePermit(Permit, ELDCommitPhase::Transactions) != ELDCommitReject::None)
+    {
+        Error = TEXT("The brawl auto pick needs the Transactions permit and the growth domain.");
+        return false;
+    }
+    const FLDDemoContentDefinitions& Definitions = Content->Get();
+    // The pick window's own gate, whatever the body does: a seat between two lives picks too.
+    LDProgression::FBuildContext Context;
+    Context.Stage = LDProgression::EMatchStage::BrawlPick;
+    Context.LifePhase = ELDLifePhase::Alive;
+    for (const FGuid& Id : Seats)
+    {
+        FRecord* Record = Records.Find(Id);
+        if (!Record || !GameMode->IsContenderPresent(Id)) { continue; }
+        const FLDBrawlRosterEntry* Entry = LDBrawlRoster::Of(GetWorld(), Id);
+        const FName Goal = Entry ? FName(Entry->BreakoutGoal) : NAME_None;
+        // Each pick resolves one queued offer, so the queue bounds the loop; the guard only stops a refused one.
+        for (int32 Guard = 0; Record->Progression.CardOffer.IsSet() && Guard < 32; ++Guard)
+        {
+            const FGuid OfferId = Record->Progression.CardOffer->OfferId;
+            FLDCombatOwnerView Combat;
+            FLDOpponentSelf Self;
+            Self.ContenderId = Id;
+            Self.Phase = ELDLifePhase::Alive;
+            FString Card, Why;
+            if (!GameMode->Combat->BuildOwnerView(MakeCaller(Id), Combat)
+                || !LDOpponentFrame::ReadOwnBuild(ReadProgression(Id), Combat.CardGrowth, *Content, Self, Why)
+                || !LDOpponentPolicy::SelectCard(Self, *Content, Goal, Card, Why))
+            {
+                Error = FString::Printf(TEXT("The brawl auto pick of %s cannot read its build: %s"), *LDLog::Id(Id), *Why);
+                return false;
+            }
+            FLDCardTarget Target;
+            const bool bPlace = LDOpponentPolicy::InstalledCards(Self, *Content) < Self.CardCapacity
+                && LDOpponentPolicy::CardTarget(Self, *Content, Card, Target);
+            ELDGrowthReason Reason = ELDGrowthReason::None;
+            bool bInstalled = false;
+            // A card Combat refuses on its place still joins the library.
+            for (const bool bInstall : {bPlace, false})
+            {
+                FLDGrowthBuild NewBuild;
+                FLDProgressionState NewProgression;
+                LDProgression::FCardPickOutcome Outcome;
+                Reason = LDProgression::ApplyPickCard(Definitions, Record->Build, Record->Progression, OfferId, FName(*Card), bInstall,
+                    Target, Context, NewBuild, NewProgression, Outcome);
+                if (Reason != ELDGrowthReason::None) { break; }
+                NewBuild.Undo = FLDBuildUndo();
+                bInstalled = Outcome.bInstalled;
+                Reason = InstallBuild(Id, *Record, MoveTemp(NewBuild), MoveTemp(NewProgression), true, Permit);
+                if (Reason == ELDGrowthReason::None || !bInstall) { break; }
+            }
+            UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_AUTO_PICK t=%lld contender=%s card=%s installed=%d reason=%s"),
+                GameMode->GetAuthorityNowMs(), *LDLog::Id(Id), *Card, bInstalled ? 1 : 0, LDGrowthWire::ReasonName(Reason));
+            if (Reason != ELDGrowthReason::None) { break; }
+            GameMode->Growth->MarkDirty(Id);
+        }
+    }
+    Error.Reset();
+    return true;
+}
+
 bool ALDDevelopmentDirector::OpenRestSlots(uint8 RestIndex, const FLDGameplayWritePermit& Permit, FString& Error)
 {
     ALDGameMode* GameMode = Mode();
@@ -2054,7 +2122,8 @@ namespace
 // the field build lock and the rest lock lifted (a closed match stays closed).
 LDProgression::FBuildContext DevelopmentFreeBuildContext(LDProgression::FBuildContext Context)
 {
-    if (Context.Stage == LDProgression::EMatchStage::Live || Context.Stage == LDProgression::EMatchStage::RestLocked)
+    if (Context.Stage == LDProgression::EMatchStage::Live || Context.Stage == LDProgression::EMatchStage::RestLocked
+        || Context.Stage == LDProgression::EMatchStage::BrawlPick || Context.Stage == LDProgression::EMatchStage::BrawlFight)
     {
         Context.Stage = LDProgression::EMatchStage::Rest;
     }

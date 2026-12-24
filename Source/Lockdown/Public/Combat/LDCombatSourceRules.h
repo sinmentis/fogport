@@ -16,6 +16,8 @@ struct FLDBodyCombatState;
 struct FLDCombatBodyRef;
 struct FLDPassiveEffectRef;
 struct FLDDemoPolicies;
+struct FLDBrawlBuild;
+struct FLDAttributeProjection;
 struct FLDDemoContentParameters;
 struct FLDDemoGrammarParameters;
 enum class ELDMilestoneStat : uint8;
@@ -184,20 +186,25 @@ namespace LDCombatSourceRules
     {
         bool bAllIn=false, bCharge=false, bTallyDue=false;
         int64 PaidP2=0, HpP2=0, MaxHpP2=0;
+        // The most the summed steps grow the package to: ReleaseGrowthCapBp, or a ruleset's own (FLDBrawlBuild).
+        int64 CapBp=30000;
     };
     struct FLDReleaseGrowth
     {
         int64 AllInBp=10000, ChargeBp=10000, LowHpBp=10000;
         bool bTallyDouble=false;
+        int64 CapBp=30000;
         // low_hp_amp and tally_double grow the package and the stuns together.
         int64 AmpBp() const { return bTallyDouble ? LowHpBp*2 : LowHpBp; }
     };
     LOCKDOWN_API FLDReleaseGrowth ReleaseGrowth(const FLDDemoAbilityValues& Values, const FLDReleaseGrowthInput& Input);
     // The damage package multiplier a release settles with: CompiledBp grown by the steps together, their gains added (not
-    // multiplied) and held at ReleaseGrowthCapBp (x3, 2026-12-20 numbers review: 梭哈, 蓄力, 亡命之徒 and 揍一下记一笔 once
+    // multiplied) and held at Growth.CapBp (ReleaseGrowthCapBp: x3, 2026-12-20 numbers review: 梭哈, 蓄力, 亡命之徒 and 揍一下记一笔 once
     // multiplied to x10), then at most x10 (the damage evaluator's domain). bOutClamped: a bound cut it.
     LOCKDOWN_API int64 ReleasePackageBp(int64 CompiledBp, const FLDReleaseGrowth& Growth, bool* bOutClamped=nullptr);
     constexpr int64 ReleaseGrowthCapBp = 30000;
+    // Whether the crafted skill Active holds one of the ruleset's skill amplifiers (FLDBrawlBuild::AmpCards).
+    LOCKDOWN_API bool HoldsAmp(const FLDBrawlBuild& Rules, const FLDAttributeProjection& Projection, FName Active);
     // The most a chase_steal slows its chased body (35%), however many layers it holds.
     constexpr int64 ChaseSlowCapBp = 3500;
     constexpr int64 ReleasePackageCapBp = 100000;

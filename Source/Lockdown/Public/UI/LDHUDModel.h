@@ -1407,6 +1407,8 @@ namespace LDHUD
     LOCKDOWN_API const FCardDrop* FindDrop(const TArray<FCardDrop>& Drops,EStorageColumn Column,FName Host);
     // Whether every capacity slot holds an installed card.
     LOCKDOWN_API bool WorkshopFull(const FLDProgressionView& Progression,const FLDDemoContentDefinitions* Content);
+    // 淫人王's limits (FLDBrawlBuild): the workshop has room, but every place that would take the card is at its own limit.
+    LOCKDOWN_API bool PlacesFull(FName Definition,const FLDProgressionView& Progression,const FLDDemoContentDefinitions* Content);
     // Why the card Key cannot go on the learned skill shown in Column (InstallFitReason); empty when it can, or when Column
     // holds no learned skill.
     LOCKDOWN_API FString InstallRefusal(FName Key,EStorageColumn Column,const FLDProgressionView& Progression,
@@ -1469,6 +1471,8 @@ namespace LDHUD
         // (LDCombatSourceRules::ApplyReleaseGrowth): all_in, charge and the low-health amp, and the damage package multiplier
         // the hits settle with (at most x10, bPackageClamped). 10000 each without one.
         int64 AllInBp=10000,ChargeBp=10000,AmpBp=10000,PackageBp=10000;
+        // The ruleset's share of every heal and shield (FLDBrawlBuild::SustainBp).
+        int64 SustainBp=10000;
         bool bPackageClamped=false;
         // A release paid in health instead of momentum (build_blood_pact: HPCostBpPerMomentum).
         bool bHealthCost=false;
@@ -1700,7 +1704,7 @@ namespace LDHUD
     // (LDProgression::CheckInstall: a delivery that cannot carry its payload, the other target rules, host terms the card
     // requires and the skill lacks, a full workshop; Exclusive and Momentum are no longer produced). One that can lists
     // the changes ("伤害 45 → 75", "冷却 6s → 7s", "前摇 +0.15s") and the skill's cost once it is on.
-    enum class ECraftFit : uint8 { Fits, Empty, Fixed, Delivery, Refused, Terms, Exclusive, Momentum, Full };
+    enum class ECraftFit : uint8 { Fits, Empty, Fixed, Delivery, Refused, Terms, Exclusive, Momentum, Full, SlotFull, AmpFull };
     LOCKDOWN_API FString CraftFitText(ECraftFit Fit);
     // The slot fit of an install check, and its reason line: the missing terms ("缺少元素、位移"), the capacity ("构筑满了 6/6").
     LOCKDOWN_API ECraftFit CraftFitOf(const LDProgression::FInstallCheck& Check);

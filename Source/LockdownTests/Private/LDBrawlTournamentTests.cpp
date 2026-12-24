@@ -76,6 +76,10 @@ bool FLDBrawlTableTest::RunTest(const FString&)
     for (int32 Ball = 0; Ball < 3; ++Ball) { Table.ScoreBall(0, 1, Half, Error); }
     TestTrue(TEXT("Championship decided"), Table.Duels()[0].IsDone());
     for (int32 Ring = 1; Ring < 3; ++Ring) { Table.ScoreBall(Ring, 0, Full, Error); Table.ScoreBall(Ring, 0, Full, Error); }
+    TestTrue(TEXT("No places before the round counts"), Table.FinalPlaces().IsEmpty());
+    if (!TestTrue(TEXT("The placement round counts"), Table.TallyRound(Error))) { return false; }
+    TestEqual(TEXT("The settle already shows the champion"), Table.FinalPlaces().Num() > 0 ? Table.FinalPlaces()[0] : -1, 1);
+    TestFalse(TEXT("While the round is still open"), Table.IsOver());
     if (!TestTrue(TEXT("Closes placement"), Table.CloseRound(Error))) { return false; }
     TestTrue(TEXT("Over"), Table.IsOver());
     const TArray<int32> Places = Table.FinalPlaces();
@@ -95,16 +99,58 @@ bool FLDBrawlTieTest::RunTest(const FString&)
     const int32 Full[2] = {10000, 10000};
     const int32 Ko0[2] = {6000, 0};
     {
-        // The first tie is replayed; the second goes to the side with more duel damage (side 0 knocked side 1 out once).
+        // The first tie is replayed; the second goes to the side with more knockouts (side 0 knocked side 1 out once).
         FLDBrawlTournament Table;
         if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
         TestFalse(TEXT("A knockout"), Table.ScoreBall(0, 0, Ko0, Error));
         int32 Awarded = 0;
         TestFalse(TEXT("First tie replayed"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded));
         TestEqual(TEXT("First tie scores nobody"), Awarded, int32(INDEX_NONE));
-        TestTrue(TEXT("Second tie decides by damage"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded));
-        TestEqual(TEXT("To the side with more damage"), Awarded, 0);
+        TestTrue(TEXT("Second tie decides by the knockouts"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded));
+        TestEqual(TEXT("To the side that leads"), Awarded, 0);
         TestEqual(TEXT("Side 0 wins"), Table.Duels()[0].Winner, 0);
+    }
+    {
+        // A knockout outweighs any damage: side 1 dealt far more over the duel and still trails 0-1.
+        FLDBrawlTournament Table;
+        if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        const int32 Even[2] = {3000, 3000};
+        const int64 Heavy[2] = {4000, 15000};
+        int32 Awarded = INDEX_NONE;
+        Table.ScoreBall(0, 0, Ko0, Error, nullptr, Heavy);
+        Table.ScoreBall(0, INDEX_NONE, Even, Error, nullptr, Heavy);
+        TestTrue(TEXT("Second tie decides"), Table.ScoreBall(0, INDEX_NONE, Even, Error, &Awarded, Heavy));
+        TestEqual(TEXT("To the side ahead on knockouts"), Awarded, 0);
+        TestEqual(TEXT("The damage dealt is what the fight took, not the life left"), Table.Duels()[0].DamageBp[1], int64(45000));
+    }
+    {
+        // Level on knockouts, the damage really dealt decides (healed or shielded life counts for the attacker).
+        FLDBrawlTournament Table;
+        if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        const int64 Dealt[2] = {2000, 6000};
+        int32 Awarded = INDEX_NONE;
+        TestFalse(TEXT("First tie"), Table.ScoreBall(0, INDEX_NONE, Full, Error, nullptr, Dealt));
+        TestFalse(TEXT("The second only scores a ball"), Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded, Dealt));
+        TestEqual(TEXT("To the side that dealt more"), Awarded, 1);
+        TestEqual(TEXT("One knockout for side 1"), Table.Duels()[0].KOs[1], 1);
+    }
+    {
+        // The championship's head start is no lead of its own: a tie at 1-0 by the head start goes by damage.
+        FLDBrawlTournament Table;
+        if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error))) { return false; }
+        for (int32 Round = 0; Round < Rules.RobinRounds(); ++Round)
+        {
+            Table.PairRound(Error);
+            for (int32 Ring = 0; Ring < Table.Duels().Num(); ++Ring)
+            { Table.ScoreBall(Ring, 0, Ko0, Error); Table.ScoreBall(Ring, 0, Ko0, Error); }
+            Table.CloseRound(Error);
+        }
+        if (!TestTrue(TEXT("Pairs placement"), Table.PairRound(Error))) { return false; }
+        const int64 Dealt[2] = {1000, 9000};
+        int32 Awarded = INDEX_NONE;
+        Table.ScoreBall(0, INDEX_NONE, Full, Error, nullptr, Dealt);
+        Table.ScoreBall(0, INDEX_NONE, Full, Error, &Awarded, Dealt);
+        TestEqual(TEXT("The challenger who dealt more takes the ball"), Awarded, 1);
     }
     {
         // Two full-life ties in the round robin: equal damage draws the duel; both played, neither won.
@@ -120,8 +166,12 @@ bool FLDBrawlTieTest::RunTest(const FString&)
             Table.ScoreBall(Ring, 0, Win, Error);
             Table.ScoreBall(Ring, 0, Win, Error);
         }
+        // The settle counts the round before it closes, and closing it does not count it again.
+        TestTrue(TEXT("Round counts"), Table.TallyRound(Error) && Table.Round() == 0 && Table.StandingOf(A).Played == 1);
         if (!TestTrue(TEXT("Round closes"), Table.CloseRound(Error))) { return false; }
+        TestEqual(TEXT("On to the next"), Table.Round(), 1);
         TestEqual(TEXT("Both played"), Table.StandingOf(A).Played + Table.StandingOf(B).Played, 2);
+        TestEqual(TEXT("Both drew"), Table.StandingOf(A).Draws + Table.StandingOf(B).Draws, 2);
         TestEqual(TEXT("Neither won"), Table.StandingOf(A).Wins + Table.StandingOf(B).Wins, 0);
         TestFalse(TEXT("No head-to-head"), Table.Beat(A, B) || Table.Beat(B, A));
     }
@@ -149,7 +199,8 @@ bool FLDBrawlBallJudgeTest::RunTest(const FString&)
     Judged(TEXT("Nobody down ends nothing"), EFall::None, EFall::None, EEnd::None, INDEX_NONE);
     // The board's codes are replicated and read by the HUD and the telemetry summary.
     TestTrue(TEXT("End codes"), uint8(EEnd::Ko) == 1 && uint8(EEnd::Cap) == 2 && uint8(EEnd::CapTie) == 3 && uint8(EEnd::Left) == 4
-        && uint8(EEnd::TieSeed) == 7 && uint8(EEnd::RingOut) == 8 && uint8(EEnd::BothDown) == 9);
+        && uint8(EEnd::TieSeed) == 7 && uint8(EEnd::RingOut) == 8 && uint8(EEnd::BothDown) == 9
+        && uint8(EEnd::TieLead) == 10);
     return true;
 }
 
