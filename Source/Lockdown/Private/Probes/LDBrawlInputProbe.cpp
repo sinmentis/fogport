@@ -84,19 +84,20 @@ struct FInputProbe
         Button = Which;
         FSlateApplication::Get().ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0u, At, At, Held(), Which, 0.f, FModifierKeysState()));
     }
-    void Tap(const FKey& Key, bool bAlt = false)
+    void Tap(const FKey& Key)
     {
+        const bool bAlt = Key == EKeys::LeftAlt || Keys.Contains(EKeys::LeftAlt);
         const FModifierKeysState Mods(false, false, false, false, bAlt, false, false, false, false);
-        const auto Down = [&](const FKey& K)
-        {
-            const uint32* Code = nullptr; const uint32* Char = nullptr;
-            FInputKeyManager::Get().GetCodesFromKey(K, Code, Char);
-            FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(K, Mods, 0, false, Char ? *Char : 0, Code ? *Code : 0));
-            Keys.Add(K);
-        };
-        if (bAlt) { Down(EKeys::LeftAlt); }
-        Down(Key);
+        const uint32* Code = nullptr; const uint32* Char = nullptr;
+        FInputKeyManager::Get().GetCodesFromKey(Key, Code, Char);
+        FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, Mods, 0, false, Char ? *Char : 0, Code ? *Code : 0));
+        Keys.Add(Key);
     }
+    // Holds Alt and presses the key AltLead later, as a hand does: the engine counts a key as held from the next input frame on
+    // (UPlayerInput), so two presses in one frame are not a chord.
+    static constexpr double AltLead = .25;
+    FKey AltKey;
+    void TapWithAlt(const FKey& Key) { Tap(EKeys::LeftAlt); AltKey = Key; NextAt = FPlatformTime::Seconds() + AltLead; }
     bool Release()
     {
         if (Button.IsValid())
@@ -143,6 +144,7 @@ struct FInputProbe
         NextAt = Now + .05;
         ALDPlayerController* PC = Local();
         if (!PC || !PC->IsLocalController()) { return true; }
+        if (AltKey.IsValid()) { const FKey Key = AltKey; AltKey = FKey(); Tap(Key); ActAt = Now; return true; }
         if (Release()) { return true; }
         if (Judge)
         {
@@ -210,6 +212,11 @@ struct FInputProbe
         for (const FLDActiveSlotView& Active : View.Actives) { Key += TEXT("/") + Active.DefinitionId.ToString(); }
         return Key;
     }
+    // Cards in the bag: owned and on no skill, dash or body.
+    static int32 Bagged(const FLDProgressionView& View)
+    {
+        return View.Cards.FilterByPredicate([](const FLDCardInstanceView& Card) { return !Card.IsInstalled(); }).Num();
+    }
     static const FLDProgressionView* Progress() { ALDPlayerController* PC = Local(); const FLDProgressionView* View = PC ? PC->ReadOwnProgression() : nullptr; return View && View->bValid ? View : nullptr; }
 
     void Pick(ALDPlayerController& PC, double Now)
@@ -245,7 +252,7 @@ struct FInputProbe
         }
         if (!Shop || !Shop->IsOpen()) { return; }
         using EHit = ULDWorkshop::EHit;
-        const int32 Cards = View->Cards.Num();
+        const int32 Cards = View->Cards.Num(), Bag = Bagged(*View);
         const FString Actives = ActivesKey(*View);
         if (!Ok.Contains(TEXT("swap")) && SwapTry < 12)
         {
@@ -253,9 +260,9 @@ struct FInputProbe
             if (Shop->ProbeBox(EHit::Choice, 1, SwapTry % 4, Point)) { if (ClickAt(Point)) { ++SwapTry; Expect(TEXT("swap"), 2., [Actives] { const auto* V = Progress(); return V && ActivesKey(*V) != Actives; }); } }
             else if (Shop->ProbeBox(EHit::Deliveries, 1, INDEX_NONE, Point) && ClickAt(Point)) { ActAt = Now; }
         }
-        else if (!Ok.Contains(TEXT("bag_pick")) && View->bHasCardOffer)
-        { Tap(EKeys::One, true); Expect(TEXT("bag_pick"), 2.5, [Cards] { const auto* V = Progress(); return V && V->Cards.Num() > Cards; }); }
-        else if (!Ok.Contains(TEXT("sell")) && Ok.Contains(TEXT("bag_pick")))
+        else if ((!Ok.Contains(TEXT("bag_pick")) || (!Ok.Contains(TEXT("sell")) && Bag == 0)) && View->bHasCardOffer && Shop->ShownTab() == ULDWorkshop::ETab::Offers)
+        { TapWithAlt(EKeys::One); Expect(TEXT("bag_pick"), 3., [Bag] { const auto* V = Progress(); return V && Bagged(*V) > Bag; }); NextAt = Now + AltLead; }
+        else if (!Ok.Contains(TEXT("sell")) && Bag > 0)
         {
             if (Shop->ShownTab() != ULDWorkshop::ETab::Library) { if (Shop->ProbeBox(EHit::Tab, INDEX_NONE, int32(ULDWorkshop::ETab::Library), Point) && ClickAt(Point)) { ActAt = Now; bMarked = false; } }
             else if (!bMarked) { if (Shop->ProbeBox(EHit::Mark, INDEX_NONE, 0, Point) && ClickAt(Point)) { ActAt = Now; bMarked = true; } }
@@ -265,7 +272,7 @@ struct FInputProbe
         else if (View->bHasCardOffer)
         {
             if (Shop->ShownTab() != ULDWorkshop::ETab::Offers) { if (Shop->ProbeBox(EHit::Tab, INDEX_NONE, int32(ULDWorkshop::ETab::Offers), Point) && ClickAt(Point)) { ActAt = Now; } }
-            else if (Shop->ProbeBox(EHit::Option, 0, 0, Point) && ClickAt(Point, EKeys::RightMouseButton)) { Expect(TEXT("pick_page"), 2.5, OfferMoved); }
+            else if (Shop->ProbeBox(EHit::Option, 0, 0, Point) && ClickAt(Point, EKeys::RightMouseButton)) { Expect(TEXT("pick_page"), 2.5, [Bag] { const auto* V = Progress(); return V && Bagged(*V) > Bag; }); }
         }
     }
     bool bMarked = false;
