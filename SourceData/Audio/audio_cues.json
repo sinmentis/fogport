@@ -918,7 +918,7 @@
       "id": "lockdown-style",
       "name": "Lockdown street-style sounds",
       "generator": "Style/build_style_audio.py",
-      "generator_sha256": "7a3b505f888f9e469c10aec6fb9b8684424134b39aa6a942efe3bf1f2a389942",
+      "generator_sha256": "46bba5031e98c70463b15ab5cfa33a7c9e0994a82361d676438f372b840bce28",
       "license": "Project-owned originals: recorded layers listed as inputs (Kenney CC0 packs and Free Modular Magic SFX by Le Binh Son, CC BY 4.0, credited) mixed with sounds the generator synthesises from seeded noise and oscillators.",
       "inputs": [
         {
@@ -4706,6 +4706,132 @@
       "level_db": -6.0,
       "loudness_lufs": -17.73,
       "volume": 0.388
+    },
+    {
+      "cue": "BrawlReveal",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：选牌窗里下一个对手亮相：唱片回拉、低鼓与贝斯一击、两下切奏往上走",
+      "takes": [
+        {
+          "source": "Style/brawl_reveal_1.wav",
+          "sha256": "6b9e30eb8d5c466c6b6a2c4fd96352a885ff1a4b420d8587907c3080d93d4722"
+        }
+      ],
+      "level_db": -3.0,
+      "loudness_lufs": -13.05,
+      "volume": 0.32
+    },
+    {
+      "cue": "BrawlFinalIntro",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：冠军战亮相：长段上扬、一记重击，贝斯滑落到 A，压住一个暗色九和弦",
+      "takes": [
+        {
+          "source": "Style/brawl_final_intro_1.wav",
+          "sha256": "eb9346795d8a1713563d3da552f0b3a6e4b9068e6570aa9d1056c293be498946"
+        }
+      ],
+      "level_db": -2.0,
+      "loudness_lufs": -13.24,
+      "volume": 0.367
+    },
+    {
+      "cue": "BrawlBell",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：一球开打：用扳手敲两下挂在擂台边的钢管脚手架管，余音放开",
+      "takes": [
+        {
+          "source": "Style/brawl_bell_1.wav",
+          "sha256": "4e991e6986f33996efbdfcc4333af0f98fedc5a5dc6fd13e48d6a7fd5e59fa9b"
+        }
+      ],
+      "level_db": -2.0,
+      "loudness_lufs": -8.51,
+      "volume": 0.213
+    },
+    {
+      "cue": "BrawlScoreFor",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：本人拿下一球：底鼓与贝斯上滑，一记亮切奏在反拍回应",
+      "takes": [
+        {
+          "source": "Style/brawl_score_for_1.wav",
+          "sha256": "2cdc5b6b13410b7cdd432d36ed42c72a47dccb6d4dbc9703d67a3c64b07bce0f"
+        }
+      ],
+      "level_db": -4.0,
+      "loudness_lufs": -13.33,
+      "volume": 0.294
+    },
+    {
+      "cue": "BrawlScoreAgainst",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：本人丢一球：闷音切奏，贝斯下沉四度，干脆截断",
+      "takes": [
+        {
+          "source": "Style/brawl_score_against_1.wav",
+          "sha256": "793bfed750ec50f5af106b155e20bbdc20b1ef448ba4f75436c3aa952d9e1c01"
+        }
+      ],
+      "level_db": -5.0,
+      "loudness_lufs": -14.0,
+      "volume": 0.283
+    },
+    {
+      "cue": "BrawlDuelWon",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：本人赢下这一场：一小节律动后全部打开，A 大九和弦与上行琶音",
+      "takes": [
+        {
+          "source": "Style/brawl_duel_won_1.wav",
+          "sha256": "06910e38704482f24d1b0cd2e440cbd36398a7b5ec3c8ce3f0a5ba1dad9ca4b2"
+        }
+      ],
+      "level_db": -2.0,
+      "loudness_lufs": -12.31,
+      "volume": 0.33
+    },
+    {
+      "cue": "BrawlDuelLost",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：本人输掉这一场：两拍律动后磁带减速停在和弦上",
+      "takes": [
+        {
+          "source": "Style/brawl_duel_lost_1.wav",
+          "sha256": "5dee710ad7e751154134148938f8e71415c0789cfa4a34be1d701cc1cc2549c9"
+        }
+      ],
+      "level_db": -4.0,
+      "loudness_lufs": -14.71,
+      "volume": 0.345
+    },
+    {
+      "cue": "BrawlChampion",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：本人夺冠：北墙霓虹点亮、唱片回切，两小节律动全开，结尾长和弦",
+      "takes": [
+        {
+          "source": "Style/brawl_champion_1.wav",
+          "sha256": "da2c6fc467caa1441b0a4fc4de87a02e0a4b4a45a5387f16a6e51c25fd292c9e"
+        }
+      ],
+      "level_db": 0.0,
+      "loudness_lufs": -11.88,
+      "volume": 0.395
+    },
+    {
+      "cue": "BrawlCrowned",
+      "pack": "lockdown-style",
+      "purpose": "淫人王：冠军揭晓（别人夺冠）：北墙“淫人王”霓虹管闪两下点亮，底下一记低切奏",
+      "takes": [
+        {
+          "source": "Style/brawl_crowned_1.wav",
+          "sha256": "f2ed86a8ae9549c0554cb70b6a2c1c3751f5b027ff89f97d044f12d89c337635"
+        }
+      ],
+      "level_db": -3.0,
+      "loudness_lufs": -16.36,
+      "volume": 0.468
     }
   ],
   "skills": [

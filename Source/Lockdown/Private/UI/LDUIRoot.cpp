@@ -19,6 +19,8 @@
 #include "Framework/LDPracticeRoom.h"
 #include "Framework/LDVFXTestGameMode.h"
 #include "Framework/LDBrawlBoard.h"
+#include "UI/LDBrawlHud.h"
+#include "Vision/LDWorldViewRelay.h"
 #include "Framework/LDRuleset.h"
 #include "UI/LDHUDFx.h"
 #include "UI/LDMotion.h"
@@ -852,15 +854,16 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
     }
     if(LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl)
     {
-        // 淫人王: one line for the own duel at the top centre, the table under it.
-        BrawlBoardLine=DesignText(FString(),26.f,LDBroadcast::White,LDUIFonts::ERole::Strong);
-        BrawlTableLine=DesignText(FString(),17.f,LDBroadcast::Grey,LDUIFonts::ERole::Body);
-        UCanvasPanelSlot* LineSlot=Canvas.AddChildToCanvas(BrawlBoardLine);
-        LineSlot->SetAnchors(FAnchors(.5f,0));LineSlot->SetAlignment(FVector2D(.5,0));LineSlot->SetPosition(FVector2D(0,18));LineSlot->SetAutoSize(true);LineSlot->SetZOrder(-1);
-        UCanvasPanelSlot* TableSlot=Canvas.AddChildToCanvas(BrawlTableLine);
-        TableSlot->SetAnchors(FAnchors(.5f,0));TableSlot->SetAlignment(FVector2D(.5,0));TableSlot->SetPosition(FVector2D(0,56));TableSlot->SetAutoSize(true);TableSlot->SetZOrder(-1);
-        BrawlBoardLine->SetVisibility(ESlateVisibility::Collapsed);
-        BrawlTableLine->SetVisibility(ESlateVisibility::Collapsed);
+        // 淫人王 (docs/systems/BRAWL_UI.md): one painted layer over the whole HUD, and the next opponent's build under the
+        // reveal while a pick window is open.
+        BrawlLayer=PaintLayer(WidgetTree,[this](const LDUIPaint::FContext& Paint){LDBrawlHud::Paint(Paint,BrawlModel,BrawlMoments,FPlatformTime::Seconds(),bBrawlTableHeld);});
+        UCanvasPanelSlot* LayerSlot=Canvas.AddChildToCanvas(BrawlLayer);
+        LayerSlot->SetAnchors(FAnchors(0,0,1,1));LayerSlot->SetOffsets(FMargin(0));LayerSlot->SetZOrder(-1);
+        BrawlLayer->SetVisibility(ESlateVisibility::Collapsed);
+        BrawlFoeBuild=WidgetTree->ConstructWidget<USizeBox>();
+        UCanvasPanelSlot* BuildSlot=Canvas.AddChildToCanvas(BrawlFoeBuild);
+        BuildSlot->SetAnchors(FAnchors(.5f,0));BuildSlot->SetAlignment(FVector2D(.5,0));BuildSlot->SetAutoSize(true);BuildSlot->SetZOrder(-1);
+        BrawlFoeBuild->SetVisibility(ESlateVisibility::Collapsed);
     }
     // The lobby (approved candidate C, the group photo): the room's players stand together over the dimmed key art, the own
     // body in the middle and the largest, the others fanning out smaller toward the edges; each wears a leaning name plate.
@@ -1721,7 +1724,7 @@ void ULDUIRoot::TickWorld(ALDPlayerController& PC)
         if(WorldFeedback&&WorldFeedback->GetVisibility()!=Labels){WorldFeedback->SetVisibility(Labels);}
         if(WorldMoments&&WorldMoments->GetVisibility()!=Labels){WorldMoments->SetVisibility(Labels);}
         if(PracticeCard){TickPracticeSteps(PC,bLabels);}
-        if(BrawlBoardLine){TickBrawlBoard(PC,bLabels);}
+        if(BrawlLayer){TickBrawlBoard(PC,bLabels);}
     }
     RefreshBumper(PC,Public,Match);
     // Started from the lobby, its page and picture stay under the closing slabs, without input, until those cover them.
@@ -1789,39 +1792,65 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
 {
     const ALDBrawlBoard* Board=ALDBrawlBoard::Find(GetWorld());
     const FLDBrawlBoardView* View=Board?&Board->GetView():nullptr;
-    const ESlateVisibility Wanted=bShown&&View&&!View->Rows.IsEmpty()?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
-    if(BrawlBoardLine->GetVisibility()!=Wanted){BrawlBoardLine->SetVisibility(Wanted);BrawlTableLine->SetVisibility(Wanted);}
-    if(Wanted==ESlateVisibility::Collapsed){return;}
-    const int32 Mine=View->Rows.IndexOfByPredicate([&PC](const FLDBrawlBoardRow& Row){return Row.Contender==PC.OwnerState.ContenderId;});
-    const bool bPlacement=View->Round+1==View->Rounds;
-    FString Line=bPlacement?FString(TEXT("名次战")):FString::Printf(TEXT("第 %d / %d 回合"),View->Round+1,View->Rounds-1);
-    const int64 LeftMs=View->StageEndsMs>0?FMath::Max<int64>(0,View->StageEndsMs-View->ServerNowMs):0;
-    if(View->Stage==1){Line+=FString::Printf(TEXT(" · 选牌 %d 秒"),int32((LeftMs+999)/1000));}
-    else if(View->Stage==3){Line+=TEXT(" · 本回合结束");}
-    else if(View->Stage==4){Line=View->Rows.IsValidIndex(View->Champion)?FString::Printf(TEXT("淫人王：%s"),*View->Rows[View->Champion].Name):FString(TEXT("比赛结束"));}
-    if(View->Stage!=4&&View->Rows.IsValidIndex(Mine))
+    const ALDGameState* State=GetWorld()->GetGameState<ALDGameState>();
+    const FGuid Self=PC.OwnerState.ContenderId;
+    // Life of the own body from the owner projection, of another from the bodies in sight.
+    TMap<FGuid,float> Seen;
+    if(const ALDWorldViewRelay* Relay=PC.LocalView())
     {
-        const FLDBrawlBoardRow& Row=View->Rows[Mine];
-        if(View->Rows.IsValidIndex(Row.Opponent))
+        if(const FLDWorldView* Frame=Relay->ReadObservedFrame().Frame)
         {
-            const bool bFinal=bPlacement&&Row.Ring==0;
-            const FLDBrawlBoardRow& Foe=View->Rows[Row.Opponent];
-            const FString FoeName=Foe.Family.IsEmpty()?Foe.Name:FString::Printf(TEXT("%s（%s）"),*Foe.Name,*Foe.Family);
-            Line+=FString::Printf(TEXT(" · %s对 %s  %d : %d（先到 %d）"),bFinal?TEXT("冠军战 "):TEXT(""),*FoeName,Row.KOs,Row.OpponentKOs,Row.Target);
-            if(Row.bDuelDone){Line+=Row.KOs>Row.OpponentKOs?TEXT(" 赢了"):TEXT(" 输了");}
+            for(const FLDObservedUnitView& Unit:Frame->Units)
+            {
+                if(Unit.Kind==ELDObservedUnitKind::Contender&&Unit.Health.MaxP2>0)
+                {Seen.Add(Unit.ContenderId,float(FMath::Clamp(double(Unit.Health.CurrentP2)/double(Unit.Health.MaxP2),0.,1.)));}
+            }
         }
     }
-    TArray<const FLDBrawlBoardRow*> Ranked;
-    for(const FLDBrawlBoardRow& Row:View->Rows){Ranked.Add(&Row);}
-    Ranked.Sort([](const FLDBrawlBoardRow& A,const FLDBrawlBoardRow& B){return A.Rank<B.Rank;});
-    FString Table;
-    for(const FLDBrawlBoardRow* Row:Ranked)
+    LDBrawlHud::FInputs In;
+    In.View=View;In.Self=Self;
+    In.bClock=PC.ReadDemoAuthorityTimeMs(In.NowMs);
+    In.SeatOf=[State](const FGuid& Id){return State?LDHUD::SeatOf(State->DemoLobby,Id):int32(INDEX_NONE);};
+    In.LifeOf=[&PC,&Seen,Self](const FGuid& Id)->float
     {
-        Table+=FString::Printf(TEXT("%s%d.%s %d胜%d负%s"),Table.IsEmpty()?TEXT(""):TEXT("   "),Row->Rank+1,*Row->Name,Row->Wins,
-            FMath::Max(0,int32(Row->Played)-int32(Row->Wins)),Row->Rank==0&&View->Stage!=4?TEXT(" ★"):TEXT(""));
+        if(Id==Self){const FLDCombatOwnerView& Own=PC.CombatView;return Own.bHasBody&&Own.MaxHPP2>0?float(FMath::Clamp(double(Own.HPP2)/double(Own.MaxHPP2),0.,1.)):-1.f;}
+        const float* Life=Seen.Find(Id);return Life?*Life:-1.f;
+    };
+    BrawlModel=LDBrawlHud::Build(In);
+    bBrawlTableHeld=PC.HUDUI&&PC.HUDUI->IsScoreboardHeld();
+    const double Now=FPlatformTime::Seconds();
+    TArray<ELDAudioCue> Cues;
+    BrawlMoments.Observe(BrawlModel,Now,Cues);
+    for(const ELDAudioCue Cue:Cues){LDWidgets::PlayCue(this,Cue);}
+    const ESlateVisibility Wanted=bShown&&BrawlModel.Stage!=LDBrawlHud::EStage::Hidden?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
+    if(BrawlLayer->GetVisibility()!=Wanted){BrawlLayer->SetVisibility(Wanted);}
+    // The next opponent's cards under the duel bar for the whole pick window (the plan: you see what you pick against).
+    const bool bBuild=Wanted!=ESlateVisibility::Collapsed&&BrawlModel.Stage==LDBrawlHud::EStage::Pick&&BrawlModel.bHasDuel&&!bBrawlTableHeld
+        &&View&&View->Rows.IsValidIndex(BrawlModel.Foe.Row);
+    if(bBuild)
+    {
+        const FLDBrawlBoardRow& Foe=View->Rows[BrawlModel.Foe.Row];
+        uint32 Key=GetTypeHash(Foe.Contender);
+        for(const FLDResultBuildCard& Card:Foe.Cards){Key=HashCombineFast(Key,HashCombineFast(GetTypeHash(Card.DefinitionId),GetTypeHash(Card.TargetId)));}
+        for(const FLDResultBuildActive& Active:Foe.Actives){Key=HashCombineFast(Key,GetTypeHash(Active.DefinitionId));}
+        if(Key!=BrawlFoeBuildKey)
+        {
+            BrawlFoeBuildKey=Key;
+            const FLDDemoContentDefinitions* Content=ResultDefinitions();
+            FLDResultBuild Build;
+            Build.bAvailable=Content!=nullptr;
+            if(Content){Build.CatalogRoot=Content->Identity.Root.ToHex();}
+            Build.Actives=Foe.Actives;Build.Cards=Foe.Cards;
+            auto* Column=WidgetTree->ConstructWidget<UVerticalBox>();
+            Column->AddChildToVerticalBox(DesignText(FString::Printf(TEXT("%s 的构筑"),*Foe.Name),18.f,LDBroadcast::Grey,LDUIFonts::ERole::Strong))
+                ->SetPadding(FMargin(4,0,0,6));
+            Column->AddChildToVerticalBox(LDResultBuild::Make(WidgetTree,Build,Content,420.f,64.f,AppliedTextScale));
+            BrawlFoeBuild->SetContent(Column);
+        }
+        if(auto* BuildSlot=Cast<UCanvasPanelSlot>(BrawlFoeBuild->Slot)){BuildSlot->SetPosition(FVector2D(260.,128.));}
     }
-    SetLine(BrawlBoardLine,Line);
-    SetLine(BrawlTableLine,Table);
+    const ESlateVisibility BuildWanted=bBuild?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
+    if(BrawlFoeBuild->GetVisibility()!=BuildWanted){BrawlFoeBuild->SetVisibility(BuildWanted);}
 }
 
 void ULDUIRoot::TickPracticeSteps(const ALDPlayerController& PC,bool bShown)

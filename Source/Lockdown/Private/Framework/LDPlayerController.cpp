@@ -1,4 +1,5 @@
 #include "Framework/LDPlayerController.h"
+#include "Framework/LDBrawlBoard.h"
 #include "UI/LDResultReport.h"
 #include "Character/LDCameraMotion.h"
 #include "Containers/Ticker.h"
@@ -616,6 +617,7 @@ void ALDPlayerController::UpdateMusic()
     if (const auto* Public = GetWorld()->GetGameState<ALDGameState>()) { Input.Public = &Public->PublicMatch; }
     Input.bClock = ReadDemoAuthorityTimeMs(Input.NowMs);
     if (const ALDWorldViewRelay* Relay = LocalView()) { Input.BossMusic = &Relay->ReadBossMusic(); }
+    if (const ALDBrawlBoard* Board = ALDBrawlBoard::Find(GetWorld())) { Input.Brawl = &Board->GetView(); }
     AudioOutput->SetMusic(LDAudio::SelectMusic(Input));
     // The markers are presentation-only points of the saved level: read once, as the place names are.
     if (!bAmbienceMarkersRead && !Input.bFrontend)

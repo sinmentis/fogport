@@ -1,6 +1,7 @@
 #include "Audio/LDMusicSelection.h"
 #include "Framework/LDCaptureTypes.h"
 #include "Framework/LDPacingTypes.h"
+#include "Framework/LDBrawlBoard.h"
 #include "Misc/Crc.h"
 
 namespace
@@ -91,6 +92,19 @@ FLDMusicRequest LDAudio::SelectMusic(const FLDMusicInput& Input)
     if (Input.bFrontend) { return Decide(ELDMusicTrack::Menu); }
     const FLDPublicMatchView* Public = Input.Public;
     if (!Public || Public->Generation == 0) { return Request; }
+    if (Input.Brawl && Public->Phase != ELDMatchPhase::Results && Public->Phase != ELDMatchPhase::Closing && Public->Phase != ELDMatchPhase::Faulted
+        && !Input.Brawl->Rows.IsEmpty())
+    {
+        const FLDBrawlBoardView& Board = *Input.Brawl;
+        switch (Board.Stage)
+        {
+        case 1: return Decide(ELDMusicTrack::Rest);
+        case 2: case 3:
+            return Decide(Board.Round + 1 >= Board.Rounds ? ELDMusicTrack::Final : FarmTrack(Public->Generation, Board.Round));
+        case 4: return Decide(ELDMusicTrack::None);
+        default: return Decide(ELDMusicTrack::Menu);
+        }
+    }
     const FLDTimelineView& Timeline = Public->Timeline;
     // A stage's track, joined at the time since the stage started (StartedAtMs, 0 = unknown), silent from the fade before
     // its scheduled end (EndsAtMs, 0 or MAX_int64 = none).

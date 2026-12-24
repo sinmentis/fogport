@@ -1,4 +1,5 @@
 #include "UI/LDHUD.h"
+#include "Framework/LDRuleset.h"
 #include "UI/LDAimDecals.h"
 #include "Misc/App.h"
 #include "UI/LDRecapChain.h"
@@ -5797,12 +5798,14 @@ void ULDHUD::RefreshScoreboard(const ALDGameState& Public,const FLDOwnerState& O
     // The board replaces the build page while held; over an open stat ring it waits for the ring to close.
     ScoreHold=LDHUD::ScoreboardHold(bBoardPinned||(Key.IsValid()&&PC->IsInputKeyDown(Key)),PC->IsWorldInputCaptured(),Workshop&&Workshop->IsRingActive());
     const bool bHeld=ScoreHold==LDHUD::EScoreboardHold::Board;
+    // 淫人王: the held key opens the brawl's own standings (ULDUIRoot, LDBrawlHud), not this board.
+    const bool bBrawl=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
     if(WorkshopGround){HudSetShown(WorkshopGround,!bHeld,ESlateVisibility::HitTestInvisible);}
-    HudPresent(ScorePanel,bHeld,ESlateVisibility::HitTestInvisible,LDMotion::EFrom::Above,20.f,.14);
-    HudPresent(ScoreShade,bHeld,ESlateVisibility::HitTestInvisible,LDMotion::EFrom::Nowhere,0.f,.15);
+    HudPresent(ScorePanel,bHeld&&!bBrawl,ESlateVisibility::HitTestInvisible,LDMotion::EFrom::Above,20.f,.14);
+    HudPresent(ScoreShade,bHeld&&!bBrawl,ESlateVisibility::HitTestInvisible,LDMotion::EFrom::Nowhere,0.f,.15);
     if(bHeld&&!bScoreboardSounded){LDWidgets::PlayCue(this,ELDAudioCue::UIScoreboard);ScoreOpenAt=FPlatformTime::Seconds();}
     bScoreboardSounded=bHeld;
-    if(!bHeld){return;}
+    if(!bHeld||bBrawl){return;}
     int64 NowMs=0;
     const bool bClock=PC->ReadDemoAuthorityTimeMs(NowMs);
     bScoreFinal=Public.PublicMatch.Showdown.bStarted;
