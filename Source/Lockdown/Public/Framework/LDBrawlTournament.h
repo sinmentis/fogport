@@ -81,6 +81,8 @@ public:
     bool Begin(const FLDBrawlRules& InRules, FString& Error);
     const FLDBrawlRules& GetRules() const { return Rules; }
     int32 Seats() const { return Rules.Seats; }
+    // Moves whenever anything read from the table may have changed.
+    uint64 GetRevision() const { return Revision; }
     // The round being played or about to be (0-based); Rounds() when the tournament is over.
     int32 Round() const { return CurrentRound; }
     bool IsOver() const { return CurrentRound >= Rules.Rounds(); }
@@ -124,6 +126,7 @@ public:
 private:
     FLDBrawlRules Rules;
     int32 CurrentRound = 0;
+    uint64 Revision = 0;
     bool bPaired = false;
     bool bTallied = false;
     TArray<FLDBrawlDuel> RoundDuels;

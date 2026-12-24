@@ -349,6 +349,13 @@ bool FLDBrawlHudParryTest::RunTest(const FString&)
     TestTrue(TEXT("The catch waits for the lock"), Moments.ParryCaughtAge(13.3) < 0.);
     Observe(13500, 13.5);
     TestTrue(TEXT("A catch is shown, silent"), Moments.ParryCaughtAge(13.5) >= 0. && Cues.IsEmpty());
+    // A refused press flashes the slot once; its reason is the ordinary notice.
+    TestTrue(TEXT("Nothing refused yet"), Moments.ParryRefusedAge(13.5) < 0.);
+    In.ParryRefusals = 1;
+    Observe(13600, 13.6);
+    TestTrue(TEXT("A refused press flashes, silent"), FMath::IsNearlyEqual(Moments.ParryRefusedAge(13.7), .1, 1e-6) && Cues.IsEmpty());
+    Observe(13700, 13.7);
+    TestTrue(TEXT("Once"), FMath::IsNearlyEqual(Moments.ParryRefusedAge(13.8), .2, 1e-6));
     // Outside the brawl the owner view has no parry and the slot is not there.
     In.bParry = false;
     TestFalse(TEXT("No parry, no slot"), LDBrawlHud::Build(In).bParry);

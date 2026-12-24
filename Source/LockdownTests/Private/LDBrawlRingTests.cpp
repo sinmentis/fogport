@@ -21,7 +21,7 @@ bool FLDBrawlRingEdgeTest::RunTest(const FString&)
     TestEqual(TEXT("The ring shrinks for 17 s"), Rules.ShrinkMs, int64(17000));
     TestEqual(TEXT("It ends at 1.2 m"), Rules.ShrunkRadiusCm, 120.);
     TestEqual(TEXT("The technical cap stands far behind the shrink"), Rules.BallCapMs, int64(60000));
-    TestEqual(TEXT("The rules' ring is the built ring"), Rules.ArenaRadiusCm, RingRadiusCm);
+    TestTrue(TEXT("The shrink ends inside the built ring"), Rules.ShrunkRadiusCm < RingRadiusCm);
 
     // The boundary: whole until the drop, then an even shrink.
     TestEqual(TEXT("Rails up"), BoundaryAt(-1, Rules.ShrinkMs, Rules.ShrunkRadiusCm), RingRadiusCm);

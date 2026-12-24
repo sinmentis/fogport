@@ -43,6 +43,8 @@ LOCKED_TABLES = ("parameters", "formulas", "policies", "character", "abilities",
 
 # Every rule of a ruleset: unit and inclusive bounds (in the unit as authored). Their projection: s -> ms, ratio -> bp,
 # cm and count stay integers. A ruleset declares exactly these keys.
+# The built ring (LDBrawlArena::RingRadiusCm): the arena map is made to it, so no rule sets it.
+BRAWL_RING_RADIUS_CM = 700
 RULES = {
     "brawl": {
         "BRAWL.Seats": ("count", 6, 6),
@@ -65,8 +67,6 @@ RULES = {
         "BRAWL.PickRerolls": ("count", 0, 5),
         "BRAWL.LoserExtraRerolls": ("count", 0, 5),
         "BRAWL.FamilyBias": ("ratio", 0, 1),
-        "BRAWL.ArenaRadius": ("cm", 300, 2000),
-        "BRAWL.EntryRadius": ("cm", 100, 1900),
         "BRAWL.RailDropSec": ("s", 5, 60),
         "BRAWL.ShrinkSec": ("s", 5, 60),
         "BRAWL.ShrunkRadius": ("cm", 0, 700),
@@ -345,9 +345,7 @@ def compile_ruleset(name, root=ROOT):
             "a ruleset declares exactly its combat keys: " + ", ".join(sorted(set(COMBAT[name]) ^ set(combat if type(combat) is dict else {}))))
     fight = {key: _project_rule(name, key, combat[key], COMBAT, "combat") for key in sorted(combat)}
     if name == "brawl":
-        require(projected["BRAWL.EntryRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"], "RulesetRule", source,
-                "the entry points stand inside the arena")
-        require(projected["BRAWL.ShrunkRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"]
+        require(projected["BRAWL.ShrunkRadius"]["cm"] < BRAWL_RING_RADIUS_CM
                 and projected["BRAWL.RailDropSec"]["ms"] + projected["BRAWL.ShrinkSec"]["ms"] < projected["BRAWL.BallCapSec"]["ms"],
                 "RulesetRule", source, "the ring shrinks, and ends its shrink before the technical cap")
         require(projected["BRAWL.BallFinishSec"]["ms"] + 1000 <= projected["BRAWL.BallResetSec"]["ms"], "RulesetRule", source,

@@ -14892,10 +14892,6 @@
     "VISION.RadiusCm"
   ],
   "rules": {
-    "BRAWL.ArenaRadius": {
-      "cm": 700,
-      "unit": "cm"
-    },
     "BRAWL.BallCapSec": {
       "ms": 60000,
       "unit": "ms"
@@ -14909,10 +14905,6 @@
       "unit": "ms"
     },
     "BRAWL.DuelWins": 2,
-    "BRAWL.EntryRadius": {
-      "cm": 550,
-      "unit": "cm"
-    },
     "BRAWL.EntrySec": {
       "ms": 3000,
       "unit": "ms"

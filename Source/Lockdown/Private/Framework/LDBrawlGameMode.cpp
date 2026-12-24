@@ -11,6 +11,7 @@
 #include "Framework/LDBrawlBoard.h"
 #include "Framework/LDBrawlLadder.h"
 #include "Framework/LDBrawlRoster.h"
+#include "Framework/LDBrawlStart.h"
 #include "Framework/LDPlayerController.h"
 #include "Framework/LDGameState.h"
 #include "Containers/Ticker.h"
@@ -575,7 +576,8 @@ bool ALDBrawlGameMode::StartRound(int64 Now, const FLDGameplayWritePermit& Permi
             if (Entry) { Families.Add(SeedId(Seed), FName(Entry->FamilyId)); }
         }
         if (!Development->InstallBrawlStartBuilds(Families, Permit, Error)) { return false; }
-        // Every seat starts equal (固定 8 级、均衡加点): before any card, the same build, life, momentum and reach.
+        // Every seat starts equal (固定 8 级、均衡加点): without its cards, every attribute of the six builds is the same, and each
+        // body stands on its own build. A difference is a fault of the start, never a match to play on.
         FString First;
         for (int32 Seed = 0; Seed < Rules.Seats; ++Seed)
         {
@@ -583,22 +585,25 @@ bool ALDBrawlGameMode::StartRound(int64 Now, const FLDGameplayWritePermit& Permi
             FLDCombatBodyRef Body;
             FVector Foot;
             FLDCombatBodyRead Read;
+            FString Stats, Why = TEXT("unreadable");
             const FLDGrowthBuild* Build = Development->FindBuild(Id);
-            if (!Build || !ReadLivingBody(Id, Body, Foot) || !Combat || !Combat->ReadCombatBody(Body, Read))
+            if (!Build || !DemoContent || !ReadLivingBody(Id, Body, Foot) || !Combat || !Combat->ReadCombatBody(Body, Read)
+                || !LDBrawlStart::BareStats(Development->MakeProjectionInput(*Build), *DemoContent, Stats, Why)
+                || !LDBrawlStart::StandsOn(Read.MaxHPP2, Read.AttackRangeCm, Development->MakeProjectionInput(*Build), *DemoContent, Why))
             {
-                UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s unreadable"), *LDLog::Id(Id));
-                continue;
+                Error = FString::Printf(TEXT("The brawl start refuses seat %d: %s."), Seed, *Why);
             }
-            FString Points;
-            for (const int32 P : Build->StatPoints) { Points += FString::Printf(TEXT("%s%d"), Points.IsEmpty() ? TEXT("") : TEXT("/"), P); }
-            const FString Stats = FString::Printf(TEXT("level=%u points=%s max_hp_p2=%lld max_momentum_p2=%lld range_cm=%.1f"),
-                uint32(Build->Level), *Points, Read.MaxHPP2, Read.MaxMomentumP2, Read.AttackRangeCm);
-            UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_START_STATS contender=%s %s"), *LDLog::Id(Id), *Stats);
-            if (First.IsEmpty()) { First = Stats; }
-            else if (Stats != First)
+            else
             {
-                UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s %s first=%s"), *LDLog::Id(Id), *Stats, *First);
+                UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_START_STATS contender=%s %s"), *LDLog::Id(Id), *Stats);
+                if (First.IsEmpty()) { First = Stats; }
+                if (Stats == First) { continue; }
+                Error = FString::Printf(TEXT("The brawl seats do not start equal: seat %d has %s, seat 0 has %s."), Seed, *Stats, *First);
             }
+            UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_START_UNEQUAL contender=%s %s"), *LDLog::Id(Id), *Error);
+#if !UE_BUILD_SHIPPING
+            return false;
+#endif
         }
     }
     Stage = EStage::Pick;
@@ -1149,9 +1154,32 @@ void ALDBrawlGameMode::PushArenaStates()
     }
 }
 
+TArray<int64> ALDBrawlGameMode::BoardFacts() const
+{
+    TArray<int64> Key;
+    Key.Reserve(4 + 8 * RingStates.Num() + Table.Seats());
+    Key.Append({int64(Stage), StageEndsMs, int64(LoadWaitSinceMs > 0), int64(Table.GetRevision())});
+    for (const FRing& Ring : RingStates)
+    {
+        Key.Append({int64(Ring.Ball), Ring.LiveAtMs, Ring.PlaceProtectUntilMs, Ring.NextLiveAtMs, Ring.BallStartMs, Ring.RailDropAtMs,
+            int64(Ring.LastEnd), int64(Ring.LastScorerSide)});
+    }
+    for (int32 Seed = 0; Seed < Table.Seats(); ++Seed)
+    {
+        const FLDGrowthBuild* Build = Development ? Development->FindBuild(SeedId(Seed)) : nullptr;
+        Key.Add(Build ? int64(Build->Revision) : -1);
+    }
+    return Key;
+}
+
 void ALDBrawlGameMode::PublishBoard()
 {
     if (!Board) { return; }
+    // The rows are built again only when something they show moved, and once a second for the clock (which also catches what
+    // the key does not name, such as a renamed seat).
+    TArray<int64> Key = BoardFacts();
+    if (Key == PublishedFacts && AuthorityNowMs - Board->GetView().ServerNowMs < 1000) { return; }
+    PublishedFacts = MoveTemp(Key);
     FLDBrawlBoardView View;
     View.Stage = uint8(Stage);
     View.Round = uint8(FMath::Min(Table.Round(), Rules.Rounds() - 1));

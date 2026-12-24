@@ -2,6 +2,9 @@
 #include "Development/LDDemoContentCatalog.h"
 #include "Development/LDDemoRuleset.h"
 #include "Development/LDProgressionRules.h"
+#include "Combat/LDCombatSourceRules.h"
+#include "Combat/LDCombatTypes.h"
+#include "Framework/LDBrawlStart.h"
 #include "LDTestApprovedFixture.h"
 #include "Misc/FileHelper.h"
 #include "UI/LDBrawlPick.h"
@@ -169,6 +172,82 @@ bool FLDBrawlOfferDirectionTest::RunTest(const FString&)
         bRest &= Weights.Contains(Card.Key) != bBanned;
     }
     TestTrue(TEXT("The brawl's pool is the classic one without its banned cards"), Dropped > 0 && bRest && Weights.Num() == Classic.Num() - Dropped);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlEqualStartTest, "Lockdown.Rules.Brawl.EqualStart",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlEqualStartTest::RunTest(const FString&)
+{
+    using namespace BrawlOfferTests;
+    FLDDemoContentDefinitions Content;
+    FLDGrowthBuild Start;
+    TSharedPtr<const FLDDemoContentSnapshot> Catalog;
+    if (!Setup(*this, Content, Start) || !LDTestApprovedFixture::Read(*this, Catalog)) { return false; }
+    Start.StatPoints = {5, 5, 5, 5, 4};
+    const auto Bare = [&](const FLDGrowthBuild& Build)
+    {
+        FString Stats, Error;
+        const bool bRead = LDBrawlStart::BareStats(LDProgression::CombatProjectionInput(&Content, Build), *Catalog, Stats, Error);
+        TestTrue(FString::Printf(TEXT("The build projects (%s)"), *Error), bRead);
+        return Stats;
+    };
+    const FString Human = Bare(Start);
+    for (const TCHAR* Attribute : {TEXT("max_hp_p2="), TEXT("ad_p2="), TEXT("ap_p2="), TEXT("resist_p2="), TEXT("attack_speed="), TEXT("move_cm_s="),
+        TEXT("range_cm="), TEXT("hp_regen="), TEXT("momentum_regen="), TEXT("crit_bp="), TEXT("haste_p2=")})
+    {
+        TestTrue(FString::Printf(TEXT("The comparison reads %s"), Attribute), Human.Contains(Attribute));
+    }
+    // A roster opponent of any family, its core card installed, stands on the same attributes as a player without a card.
+    for (const FLDBrawlFamily& Family : Content.Build.Families)
+    {
+        FLDGrowthBuild Build;
+        FLDProgressionState Progression;
+        uint16 Serial = 0;
+        bool bInstalled = false;
+        if (!TestTrue(FString::Printf(TEXT("%s is taken"), *Family.Id.ToString()),
+            LDProgression::TakeBrawlFamily(Content, Start, Family, 1, Build, Progression, Serial, bInstalled) == ELDGrowthReason::None)) { continue; }
+        TestEqual(FString::Printf(TEXT("%s starts equal"), *Family.Id.ToString()), Bare(Build), Human);
+    }
+    // A body stands on its own build: another life bar or another reach is refused.
+    const FLDBuildProjectionInput Input = LDProgression::CombatProjectionInput(&Content, Start);
+    const FLDAttributeProjectionResult Own = LDCombatSourceRules::ProjectBuildInput(Input, *Catalog);
+    if (TestTrue(TEXT("The start build projects"), Own.IsSuccess()))
+    {
+        const int64 Life = Own.Value->Final.MaxHPP2;
+        const double Range = Own.Value->Final.AttackRangeCm.ToDouble();
+        FString Why;
+        TestTrue(TEXT("Its own numbers"), LDBrawlStart::StandsOn(Life, Range, Input, *Catalog, Why));
+        TestFalse(TEXT("Another life bar"), LDBrawlStart::StandsOn(Life + 1, Range, Input, *Catalog, Why));
+        TestFalse(TEXT("Another reach"), LDBrawlStart::StandsOn(Life, Range + 1., Input, *Catalog, Why));
+    }
+    // One point elsewhere is a difference, whichever stat it is taken from.
+    for (int32 Stat = 0; Stat < Start.StatPoints.Num(); ++Stat)
+    {
+        FLDGrowthBuild Other = Start;
+        --Other.StatPoints[Stat];
+        ++Other.StatPoints[(Stat + 1) % Start.StatPoints.Num()];
+        TestNotEqual(FString::Printf(TEXT("A moved point of stat %d shows"), Stat), Bare(Other), Human);
+    }
+    // And each attribute alone is one.
+    const FLDProjectedAttributes Same;
+    const auto Differs = [&](const TCHAR* Name, TFunctionRef<void(FLDProjectedAttributes&)> Change)
+    {
+        FLDProjectedAttributes Changed;
+        Change(Changed);
+        TestNotEqual(FString(Name), LDBrawlStart::Describe(Changed), LDBrawlStart::Describe(Same));
+    };
+    Differs(TEXT("Max HP"), [](FLDProjectedAttributes& V) { ++V.MaxHPP2; });
+    Differs(TEXT("AD"), [](FLDProjectedAttributes& V) { ++V.ADP2; });
+    Differs(TEXT("AP"), [](FLDProjectedAttributes& V) { ++V.APP2; });
+    Differs(TEXT("Resistance"), [](FLDProjectedAttributes& V) { ++V.ResistP2; });
+    Differs(TEXT("Attack speed"), [](FLDProjectedAttributes& V) { ++V.AttackSpeed.Numerator; });
+    Differs(TEXT("Move speed"), [](FLDProjectedAttributes& V) { ++V.MoveSpeedCmPerSec.Numerator; });
+    Differs(TEXT("Attack range"), [](FLDProjectedAttributes& V) { ++V.AttackRangeCm.Numerator; });
+    Differs(TEXT("HP regen"), [](FLDProjectedAttributes& V) { ++V.HPRegenPerSec.Numerator; });
+    Differs(TEXT("Momentum regen"), [](FLDProjectedAttributes& V) { ++V.MomentumRegenPerSec.Numerator; });
+    Differs(TEXT("Crit"), [](FLDProjectedAttributes& V) { ++V.CritChanceBp; });
+    Differs(TEXT("Haste"), [](FLDProjectedAttributes& V) { ++V.CooldownHasteP2; });
     return true;
 }
 

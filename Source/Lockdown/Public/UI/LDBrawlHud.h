@@ -130,6 +130,7 @@ namespace LDBrawlHud
         bool bParry = false;
         float ParryReadyIn = 0.f;
         bool bParryOpen = false;
+        uint32 ParryRefusals = 0;
         float ActLockIn = 0.f;
         // Where the classic action strip's rightmost slot stands, in the HUD's full-screen space (invalid when unknown): the F
         // slot sits above it.
@@ -157,6 +158,8 @@ namespace LDBrawlHud
         // The own owner view's duel parry fields (authority ms; 0 when unset).
         bool bParry = false;
         int64 ParryReadyAtMs = 0, ParryUntilMs = 0, ActLockUntilMs = 0;
+        // How many presses of F the server has refused (its reason shows as an ordinary notice); each new one flashes the slot.
+        uint32 ParryRefusals = 0;
         // Each row's rank when the round was paired (empty: the ranks on the board now). A championship decided by standing
         // reads these, since knockouts move the live ranks while it is played.
         TArray<uint8> PairedRanks;
@@ -244,6 +247,7 @@ namespace LDBrawlHud
         // again; and the cooldown's full length as first seen, for the slot's fill. Ages are negative when never.
         double ParryCaughtAge(double Now) const { return ParryCaughtAt < 0. ? -1. : Now - ParryCaughtAt; }
         double ParryWhiffAge(double Now) const { return ParryWhiffAt < 0. ? -1. : Now - ParryWhiffAt; }
+        double ParryRefusedAge(double Now) const { return ParryRefusedAt < 0. ? -1. : Now - ParryRefusedAt; }
         double ParryReadyAge(double Now) const { return ParryReadyAt < 0. ? -1. : Now - ParryReadyAt; }
         float ParryCooldownSec() const { return ParryTotal; }
         void Reset();
@@ -266,6 +270,8 @@ namespace LDBrawlHud
         bool bParryWasOpen = false;
         float ParryWasIn = 0.f;
         float ParryTotal = 12.f;
+        uint32 ParryRefusalsSeen = 0;
+        double ParryRefusedAt = -1.;
         double ParryCaughtAt = -1., ParryWhiffAt = -1., ParryReadyAt = -1., ParryClosedAt = -1.;
     };
 
