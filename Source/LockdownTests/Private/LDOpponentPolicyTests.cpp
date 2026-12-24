@@ -2158,6 +2158,67 @@ bool RunHumanLikeTactics(FAutomationTestBase& Test)
             && Dashed->Source == ELDOpponentSourceSlot::Dash);
     }
 
+    // 淫人王 step 2, the duel brain: a lock-on winding up on the own body waits out the drawn reaction time, then is walked out
+    // of when the walk beats the blow, else parried (no dash here); fixed_parry parries at its fixed moment even when the blow
+    // lands after the window; a brawl duel never retreats.
+    {
+        auto Frame = Base;
+        WithoutCamps(Frame);
+        Frame.Units = {Unit(2, ELDOpponentUnitKind::Contender, 200, 0)};
+        FLDOpponentDuel& Duel = Frame.Self.Duel;
+        Duel.bOn = true;
+        Duel.Family = ELDOpponentDuelFamily::Fists;
+        Duel.ReactionMeanMs = 300;
+        Duel.ReactionSdMs = 0;
+        Duel.TickMs = 100;
+        Duel.PreferCm = 150;
+        Duel.RingCentreCm = FVector::ZeroVector;
+        Duel.RingRadiusCm = 700;
+        Duel.bParry = true;
+        Duel.ParryWindowMs = 400;
+        FLDOpponentDuelThreat Lock;
+        Lock.Kind = ELDOpponentDuelThreatKind::Lock;
+        Lock.Handle = FGuid(0xD7, 0, 0, 1);
+        Lock.OriginCm = FVector(200, 0, 0);
+        Lock.ReachCm = 300;
+        Lock.StartAtMs = Frame.Public.NowMs;
+        Lock.ImpactInMs = 900;
+        Frame.DuelThreats = {Lock};
+        FLDOpponentPolicyState State;
+        const auto Early = LDOpponentPolicy::Decide(Frame, C, State);
+        bGood &= Test.TestTrue(TEXT("Before its reaction time the lock is not answered yet"), Early.DuelAnswer == 0 && !Early.bDuelParry
+            && State.Duel.WakeAtMs == Frame.Public.NowMs + 250 && Early.Mode == EMode::Engage);
+        auto Seen = Frame;
+        Seen.Public.NowMs += 250;
+        Seen.DuelThreats[0].ImpactInMs = 650;
+        const auto Walked = LDOpponentPolicy::Decide(Seen, C, State);
+        bGood &= Test.TestTrue(TEXT("With time enough it walks out of the lock's reach"), Walked.DuelAnswer == 1 && !Walked.bDuelParry
+            && Walked.Body.Kind == EBody::MoveGround && FVector::Dist2D(Walked.Body.Point, Lock.OriginCm) > Lock.ReachCm);
+        FLDOpponentPolicyState Late;
+        auto Close = Frame;
+        Close.DuelThreats[0].ImpactInMs = 250;
+        Close.DuelThreats[0].StartAtMs = Frame.Public.NowMs - 300;
+        const auto Parried = LDOpponentPolicy::Decide(Close, C, Late);
+        bGood &= Test.TestTrue(TEXT("Too late to walk and no dash: the parry"), Parried.DuelAnswer == 3 && Parried.bDuelParry);
+        Close.Self.Duel.ParryReadyAtMs = Close.Public.NowMs + 5000;
+        FLDOpponentPolicyState Spent;
+        const auto Taken = LDOpponentPolicy::Decide(Close, C, Spent);
+        bGood &= Test.TestTrue(TEXT("With the parry cooling it is too late"), Taken.DuelAnswer == 5 && !Taken.bDuelParry);
+        auto Fixed = Frame;
+        Fixed.Self.Duel.Flaw = ELDOpponentDuelFlaw::FixedParry;
+        Fixed.Public.NowMs += 250;
+        Fixed.DuelThreats[0].ImpactInMs = 650;
+        FLDOpponentPolicyState Baited;
+        LDOpponentPolicy::Decide(Frame, C, Baited);
+        const auto Bait = LDOpponentPolicy::Decide(Fixed, C, Baited);
+        bGood &= Test.TestTrue(TEXT("fixed_parry parries at its fixed moment, the blow still 650 ms away"), Bait.bDuelParry);
+        auto Low = Frame;
+        Low.DuelThreats.Reset();
+        Low.Self.HpP2 = Low.Self.MaxHpP2 / 5;
+        FLDOpponentPolicyState Stays;
+        bGood &= Test.TestTrue(TEXT("A low body in a duel fights on"), LDOpponentPolicy::Decide(Low, C, Stays).Mode == EMode::Engage);
+    }
+
     // 回头拼: a recovering body with a nearly dead pursuer in attack range turns on him.
     {
         auto Frame = Base;

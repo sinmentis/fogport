@@ -1,5 +1,111 @@
 {
   "classic_payload_sha256": "e0fba7ab6815c526f37b869425e28d067cca9f200f913cbf17d990801b8cff66",
+  "combat": {
+    "DUEL.AcePush": {
+      "cm": 320,
+      "unit": "cm"
+    },
+    "DUEL.BasicReach": 1,
+    "DUEL.BasicSlack": {
+      "cm": 30,
+      "unit": "cm"
+    },
+    "DUEL.Brain": 1,
+    "DUEL.DashGuard": 1,
+    "DUEL.DashGuardSec": {
+      "ms": 100,
+      "unit": "ms"
+    },
+    "DUEL.GroundDelay": 1,
+    "DUEL.GroundDelaySec": {
+      "ms": 500,
+      "unit": "ms"
+    },
+    "DUEL.Health": 1,
+    "DUEL.HealthScale": {
+      "bp": 8000,
+      "unit": "ratio"
+    },
+    "DUEL.Lock": 1,
+    "DUEL.LockDamage": {
+      "bp": 8000,
+      "unit": "ratio"
+    },
+    "DUEL.LockSlack": {
+      "cm": 60,
+      "unit": "cm"
+    },
+    "DUEL.LockWindupSec": {
+      "ms": 300,
+      "unit": "ms"
+    },
+    "DUEL.Parry": 1,
+    "DUEL.ParryCooldownSec": {
+      "ms": 12000,
+      "unit": "ms"
+    },
+    "DUEL.ParrySlow": {
+      "bp": 3000,
+      "unit": "ratio"
+    },
+    "DUEL.ParrySlowSec": {
+      "ms": 600,
+      "unit": "ms"
+    },
+    "DUEL.ParryWhiffSec": {
+      "ms": 350,
+      "unit": "ms"
+    },
+    "DUEL.ParryWindowSec": {
+      "ms": 400,
+      "unit": "ms"
+    },
+    "DUEL.Projectile": 1,
+    "DUEL.ProjectileSpeed": 1400,
+    "DUEL.Push": 1,
+    "DUEL.PushCardCap": {
+      "bp": 15000,
+      "unit": "ratio"
+    },
+    "DUEL.PushFloor": {
+      "bp": 5000,
+      "unit": "ratio"
+    },
+    "DUEL.PushPerLost": {
+      "bp": 15000,
+      "unit": "ratio"
+    },
+    "DUEL.Stagger": 1,
+    "DUEL.StaggerGapSec": {
+      "ms": 1500,
+      "unit": "ms"
+    },
+    "DUEL.StaggerSec": {
+      "ms": 150,
+      "unit": "ms"
+    },
+    "DUEL.StaggerSlow": {
+      "bp": 3000,
+      "unit": "ratio"
+    },
+    "DUEL.StaggerSlowSec": {
+      "ms": 400,
+      "unit": "ms"
+    },
+    "DUEL.ThirdPush": {
+      "cm": 120,
+      "unit": "cm"
+    },
+    "DUEL.Whiff": 1,
+    "DUEL.WhiffESec": {
+      "ms": 400,
+      "unit": "ms"
+    },
+    "DUEL.WhiffQWSec": {
+      "ms": 250,
+      "unit": "ms"
+    }
+  },
   "content": {
     "abilities": [
       {
@@ -12364,7 +12470,7 @@
       },
       "UNIT.MoveSpeedCmPerSec": {
         "denominator": 1,
-        "numerator": 240,
+        "numerator": 300,
         "unit": "cm/s"
       },
       "VISION.DownhillRadiusScale": {
@@ -14575,6 +14681,7 @@
   "format": "lockdown-ruleset",
   "format_revision": 1,
   "overridden": [
+    "UNIT.MoveSpeedCmPerSec",
     "VISION.RadiusCm"
   ],
   "rules": {

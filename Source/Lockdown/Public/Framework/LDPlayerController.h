@@ -315,6 +315,8 @@ public:
         return EmpowerHostRefusedSequence;
     }
     UFUNCTION(Server,Reliable) void ServerSetEmpowerHost(uint32 Generation,uint64 Sequence,ELDCombatEntry Host);
+    // 淫人王 step 2: the innate parry (F in a brawl; ALDCombatDirector::StartDuelParry). A refusal is only logged.
+    UFUNCTION(Server,Reliable) void ServerDuelParry(uint32 Generation);
     // 连珠炮 (Review1-A): while the own barrage fires (CombatView.BarrageSequence / BarrageUntilMs) the owner client sends its
     // pointer heading and ground point every BarrageAimIntervalSeconds (SyncBarrageAim); the server takes it only for the
     // current life and barrage (ALDCombatDirector::SubmitBarrageAim). Never sent outside that window.

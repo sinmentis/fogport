@@ -54,7 +54,7 @@ bool ReadRule(const TSharedPtr<FJsonObject>& Rules, const TCHAR* Key, const TCHA
 }
 
 bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutContent, TSharedPtr<FJsonObject>& OutRules,
-    TArray<FString>& OutOverridden, FString& OutClassicSha, FString& Error)
+    TArray<FString>& OutOverridden, FString& OutClassicSha, FString& Error, TSharedPtr<FJsonObject>* OutCombat=nullptr)
 {
     FCheck Check(Error);
     FValue Root;
@@ -81,6 +81,13 @@ bool ParsePayload(const TArray<uint8>& Payload, const TCHAR* Name, FValue& OutCo
         return false;
     }
     OutRules = *Rules;
+    const TSharedPtr<FJsonObject>* Combat = nullptr;
+    if (!Check.Require((*Object)->TryGetObjectField(TEXT("combat"), Combat) && Combat, TEXT("ruleset"),
+            TEXT("a ruleset carries its combat switches")))
+    {
+        return false;
+    }
+    if (OutCombat) { *OutCombat = *Combat; }
     OutOverridden.Reset();
     for (const TSharedPtr<FJsonValue>& Key : *Overridden) { OutOverridden.Add(Key->AsString()); }
     return true;
@@ -124,6 +131,74 @@ bool ProjectBrawlRules(const TSharedPtr<FJsonObject>& Rules, FLDBrawlRules& Out,
     return true;
 }
 
+// 淫人王 step 2: the combat object (Scripts/DemoRulesets.py COMBAT): every key, switches 0/1, times ms, ratios bp.
+bool ProjectBrawlCombat(const TSharedPtr<FJsonObject>& Combat, FLDBrawlCombat& Out, FString& Error)
+{
+    FCheck Check(Error);
+    FLDBrawlCombat C;
+    int32 Read = 0;
+    bool bOk = true;
+    const auto Switch = [&](const TCHAR* Key, bool& Flag)
+    {
+        int64 Value = 0;
+        bOk = bOk && ReadRule(Combat, Key, TEXT("count"), Value, 0, 1, Check);
+        Flag = Value != 0;
+        ++Read;
+    };
+    const auto Num = [&](const TCHAR* Key, const TCHAR* Unit, int64& Value, int64 Min, int64 Max)
+    {
+        bOk = bOk && ReadRule(Combat, Key, Unit, Value, Min, Max, Check);
+        ++Read;
+    };
+    const auto Len = [&](const TCHAR* Key, double& Value, int64 Min, int64 Max)
+    {
+        int64 Cm = 0;
+        bOk = bOk && ReadRule(Combat, Key, TEXT("cm"), Cm, Min, Max, Check);
+        Value = double(Cm);
+        ++Read;
+    };
+    int64 Speed = 0;
+    Switch(TEXT("DUEL.Projectile"), C.bProjectile);
+    Num(TEXT("DUEL.ProjectileSpeed"), TEXT("count"), Speed, 500, 8000);
+    C.ProjectileSpeedCmPerSec = double(Speed);
+    Switch(TEXT("DUEL.GroundDelay"), C.bGroundDelay);
+    Num(TEXT("DUEL.GroundDelaySec"), TEXT("ms"), C.GroundDelayMs, 100, 2000);
+    Switch(TEXT("DUEL.Lock"), C.bLock);
+    Num(TEXT("DUEL.LockWindupSec"), TEXT("ms"), C.LockWindupMs, 50, 1000);
+    Len(TEXT("DUEL.LockSlack"), C.LockSlackCm, 0, 300);
+    Num(TEXT("DUEL.LockDamage"), TEXT("ratio"), C.LockDamageBp, 1000, 10000);
+    Switch(TEXT("DUEL.BasicReach"), C.bBasicReach);
+    Len(TEXT("DUEL.BasicSlack"), C.BasicSlackCm, 0, 200);
+    Switch(TEXT("DUEL.DashGuard"), C.bDashGuard);
+    Num(TEXT("DUEL.DashGuardSec"), TEXT("ms"), C.DashGuardMs, 0, 500);
+    Switch(TEXT("DUEL.Parry"), C.bParry);
+    Num(TEXT("DUEL.ParryWindowSec"), TEXT("ms"), C.ParryWindowMs, 100, 2000);
+    Num(TEXT("DUEL.ParryCooldownSec"), TEXT("ms"), C.ParryCooldownMs, 1000, 60000);
+    Num(TEXT("DUEL.ParryWhiffSec"), TEXT("ms"), C.ParryWhiffMs, 0, 2000);
+    Num(TEXT("DUEL.ParrySlow"), TEXT("ratio"), C.ParrySlowBp, 0, 9000);
+    Num(TEXT("DUEL.ParrySlowSec"), TEXT("ms"), C.ParrySlowMs, 0, 3000);
+    Switch(TEXT("DUEL.Whiff"), C.bWhiff);
+    Num(TEXT("DUEL.WhiffQWSec"), TEXT("ms"), C.WhiffQWMs, 0, 2000);
+    Num(TEXT("DUEL.WhiffESec"), TEXT("ms"), C.WhiffEMs, 0, 2000);
+    Switch(TEXT("DUEL.Stagger"), C.bStagger);
+    Num(TEXT("DUEL.StaggerSec"), TEXT("ms"), C.StaggerMs, 10, 1000);
+    Num(TEXT("DUEL.StaggerSlow"), TEXT("ratio"), C.StaggerSlowBp, 0, 9000);
+    Num(TEXT("DUEL.StaggerSlowSec"), TEXT("ms"), C.StaggerSlowMs, 0, 3000);
+    Num(TEXT("DUEL.StaggerGapSec"), TEXT("ms"), C.StaggerGapMs, 0, 10000);
+    Switch(TEXT("DUEL.Push"), C.bPush);
+    Len(TEXT("DUEL.AcePush"), C.AcePushCm, 0, 2000);
+    Len(TEXT("DUEL.ThirdPush"), C.ThirdPushCm, 0, 2000);
+    Num(TEXT("DUEL.PushFloor"), TEXT("ratio"), C.PushFloorBp, 0, 40000);
+    Num(TEXT("DUEL.PushPerLost"), TEXT("ratio"), C.PushPerLostBp, 0, 40000);
+    Num(TEXT("DUEL.PushCardCap"), TEXT("ratio"), C.PushCardCapBp, 10000, 40000);
+    Switch(TEXT("DUEL.Health"), C.bHealth);
+    Num(TEXT("DUEL.HealthScale"), TEXT("ratio"), C.HealthScaleBp, 2000, 20000);
+    Switch(TEXT("DUEL.Brain"), C.bBrain);
+    if (!bOk || !Check.Require(Combat->Values.Num() == Read, TEXT("ruleset.combat"), TEXT("unexpected combat key"))) { return false; }
+    Out = C;
+    return true;
+}
+
 bool ReadVerified(ELDRuleset Ruleset, TArray<uint8>& Out, FString& Error)
 {
     const FString Path = LDDemoRuleset::PayloadPath(Ruleset);
@@ -144,6 +219,28 @@ bool ReadVerified(ELDRuleset Ruleset, TArray<uint8>& Out, FString& Error)
 FString LDDemoRuleset::PayloadPath(ELDRuleset Ruleset)
 {
     return FPaths::ProjectContentDir() / TEXT("Lockdown/Data/Demo") / FString::Printf(TEXT("ruleset_%s.json"), LDRuleset::Name(Ruleset));
+}
+
+FString LDDemoRuleset::DescribeCombat(const FLDBrawlCombat& C)
+{
+    FString Out;
+    const auto Add = [&Out](const TCHAR* Name, bool bOn) { if (bOn) { Out += Out.IsEmpty() ? Name : FString(TEXT(",")) + Name; } };
+    Add(TEXT("projectile"), C.bProjectile); Add(TEXT("ground_delay"), C.bGroundDelay); Add(TEXT("lock"), C.bLock);
+    Add(TEXT("basic_reach"), C.bBasicReach); Add(TEXT("dash_guard"), C.bDashGuard); Add(TEXT("parry"), C.bParry);
+    Add(TEXT("whiff"), C.bWhiff); Add(TEXT("stagger"), C.bStagger); Add(TEXT("push"), C.bPush); Add(TEXT("health"), C.bHealth);
+    Add(TEXT("brain"), C.bBrain);
+    return Out.IsEmpty() ? FString(TEXT("none")) : Out;
+}
+
+bool LDDemoRuleset::ParseBrawlCombat(const TArray<uint8>& Payload, FLDBrawlCombat& Out, FString& Error)
+{
+    using namespace LDDemoRulesetDetail;
+    FValue Content;
+    TSharedPtr<FJsonObject> Rules, Combat;
+    TArray<FString> Overridden;
+    FString ClassicSha;
+    return ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &Combat)
+        && ProjectBrawlCombat(Combat, Out, Error);
 }
 
 bool LDDemoRuleset::ParseBrawlRules(const TArray<uint8>& Payload, FLDBrawlRules& Out, FString& Error)
@@ -184,13 +281,15 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     }
     TArray<uint8> Payload;
     FValue Content;
-    TSharedPtr<FJsonObject> Rules;
+    TSharedPtr<FJsonObject> Rules, CombatRules;
     TArray<FString> Overridden;
     FString ClassicSha;
     FLDBrawlRules Parsed;
+    FLDBrawlCombat Combat;
     FLDDemoContentDefinitions Definitions;
-    if (!ReadVerified(Ruleset, Payload, Error) || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error)
-        || !ProjectBrawlRules(Rules, Parsed, Error))
+    if (!ReadVerified(Ruleset, Payload, Error)
+        || !ParsePayload(Payload, TEXT("brawl"), Content, Rules, Overridden, ClassicSha, Error, &CombatRules)
+        || !ProjectBrawlRules(Rules, Parsed, Error) || !ProjectBrawlCombat(CombatRules, Combat, Error))
     {
         return false;
     }
@@ -202,10 +301,12 @@ bool LDDemoRuleset::Load(ELDRuleset Ruleset, const TSharedPtr<const FLDDemoConte
     }
 #endif
     if (!LDDemoContent::ProjectRulesetContent(Content, Classic->Get().Identity, Definitions, Error)) { return false; }
+    Definitions.Combat = Combat;
     Cache.From = Classic.Get();
     Cache.Content = ULDDemoContentCatalog::MakeRulesetSnapshot(MoveTemp(Definitions));
     Cache.Overridden = MoveTemp(Overridden);
-    UE_LOG(LogLDMatch, Display, TEXT("LD_RULESET_LOADED ruleset=%s overridden=%d"), LDRuleset::Name(Ruleset), Cache.Overridden.Num());
+    UE_LOG(LogLDMatch, Display, TEXT("LD_RULESET_LOADED ruleset=%s overridden=%d combat=%s"), LDRuleset::Name(Ruleset),
+        Cache.Overridden.Num(), *LDDemoRuleset::DescribeCombat(Combat));
     Out = Cache.Content;
     Error.Reset();
     return true;

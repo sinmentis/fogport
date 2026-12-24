@@ -28,6 +28,7 @@
 #include "World/LDWorldQueryTypes.h"
 #include "Framework/LDBrawlRoster.h"
 #include "Framework/LDBrawlBoard.h"
+#include "World/LDBrawlArena.h"
 
 namespace LDOpponentControllerDetail
 {
@@ -627,8 +628,15 @@ void ALDOpponentController::Tick(float DeltaSeconds)
         DecisionClock.Urge();
     }
 #endif
+    // 淫人王 step 2: a brawl duel decides every DuelTickMs, and at once when a seen attack's reaction moment comes.
+    if (Content->Get().Combat.bBrain && LastDecisionMs >= 0 && LDBrawlRoster::Of(World, Binding.GetContender())
+        && (NowMs - LastDecisionMs >= DuelTickMs || (Policy.Duel.WakeAtMs >= 0 && NowMs >= Policy.Duel.WakeAtMs)))
+    {
+        DecisionClock.Urge();
+    }
     // A long frame plans once on the latest publication; missed decisions are never replayed.
     if (!DecisionClock.Take(NowMs)) { return; }
+    LastDecisionMs = NowMs;
     FReads Reads;
     FLDOpponentDecisionFrame Frame;
     // The final's routes go back to their memo once this decision is done with the frame (BuildFrame).
@@ -752,6 +760,18 @@ void ALDOpponentController::Tick(float DeltaSeconds)
     }
     LDOpponentPolicy::BreakoutProgress(Frame.Self, Policy.BreakoutGoal, GoalCards, GoalCardsTotal);
     DispatchBody(*Mode, Reads, Frame, Decision.Body, NowMs, Problem);
+    if (Decision.DuelAnswer != 0 || Decision.bDuelParry)
+    {
+        FString Refused = TEXT("-");
+        if (Decision.bDuelParry && Reads.bCombat && Mode->Combat)
+        {
+            FString Why;
+            if (!Mode->Combat->StartDuelParry(Reads.CombatCaller, Why)) { Refused = Why.Replace(TEXT(" "), TEXT("_")); }
+        }
+        // 0 none, 1 walked out, 2 dashed, 3 parried, 4 early dash (flaw), 5 too late; threat 1 + ELDOpponentDuelThreatKind.
+        UE_LOG(LogLDAI, Log, TEXT("LD_AI_DUEL t=%lld contender=%s answer=%u threat=%u flaw=%u parry_refused=%s"), NowMs,
+            *Binding.GetContender().ToString(), uint32(Decision.DuelAnswer), uint32(Decision.DuelThreat), uint32(Frame.Self.Duel.Flaw), *Refused);
+    }
     DispatchBuild(*Mode, Reads, Frame, Decision.Build, NowMs, Problem);
     Report(Frame, Decision, Problem);
 }
@@ -991,6 +1011,38 @@ bool ALDOpponentController::BuildFrame(ALDGameMode& Mode, int64 NowMs, FReads& R
 #endif
     Frame.ViewRevision = View.Revision;
     Me.FootCm = View.Footprint.SourceFeetCm;
+    // 淫人王 step 2: a brawl roster opponent's duel terms, its ring and its parry (DUEL.Brain), and the attacks it sees.
+    if (const FLDBrawlRosterEntry* Entry = Content->Get().Combat.bBrain ? LDBrawlRoster::Of(GetWorld(), Me.ContenderId) : nullptr)
+    {
+        const FLDBrawlCombat& Rules = Content->Get().Combat;
+        FLDOpponentDuel& Duel = Me.Duel;
+        Duel.bOn = true;
+        Duel.Family = static_cast<ELDOpponentDuelFamily>(FMath::Clamp<int32>(int32(Entry - LDBrawlRoster::Entries().GetData()), 0,
+            int32(ELDOpponentDuelFamily::Tempo)));
+        Duel.Flaw = LDOpponentPolicy::DuelFlawOf(Entry->Flaw);
+        Duel.FlawMs = Entry->FlawMs;
+        Duel.ReactionMeanMs = Entry->ReactionMeanMs;
+        Duel.ReactionSdMs = Entry->ReactionSdMs;
+        Duel.MissBp = Entry->MissBp;
+        Duel.PreferCm = Entry->PreferCm;
+        Duel.TickMs = DuelTickMs;
+        double Nearest = TNumericLimits<double>::Max();
+        for (int32 Ring = 0; Ring < 8; ++Ring)
+        {
+            const ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring);
+            if (!Arena) { continue; }
+            const double Gap = FVector::Dist2D(Arena->CentreWorld(), Me.FootCm);
+            if (Gap >= Nearest || Gap > double(Arena->GetState().BoundaryRadiusCm) + LDOpponentPolicy::DuelEdgeBandCm) { continue; }
+            Nearest = Gap;
+            Duel.RingCentreCm = Arena->CentreWorld();
+            Duel.RingRadiusCm = Arena->GetState().BoundaryRadiusCm;
+        }
+        Duel.bParry = Rules.bParry;
+        Duel.ParryWindowMs = Rules.ParryWindowMs;
+        Duel.ParryReadyAtMs = Mode.Combat->DuelParryReadyAt(Reads.CombatCaller.EntityId);
+        Duel.ActLockUntilMs = Mode.Combat->DuelActLockUntil(Reads.CombatCaller.EntityId);
+        LDOpponentFrame::ReadDuelThreats(View, Own.ContenderId, Me.FootCm, *Content, Frame.Warnings, Frame.DuelThreats);
+    }
     if (Public.Showdown.bStarted && Public.TurfRadiusCm > 0 && !Public.Gates.IsEmpty())
     {
         // Turf Rush on the field streets: the walks to the turf and to the gate, not the straight lines, time the trips.

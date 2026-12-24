@@ -2779,6 +2779,11 @@ UNiagaraSystem* ULDImpactFxSubsystem::GetPlayerDeathSystem() const
 
 double ULDImpactFxSubsystem::NativeFlightSpeedCmPerSec(const FLDDemoContentDefinitions* Definitions)
 {
+    // 淫人王 step 2: every directional flight leaves at DUEL.ProjectileSpeed (LDCombatDuel::ShapeRelease).
+    if (Definitions && Definitions->Combat.bProjectile && Definitions->Combat.ProjectileSpeedCmPerSec > 0.)
+    {
+        return Definitions->Combat.ProjectileSpeedCmPerSec;
+    }
     if (Definitions)
     {
         for (const FLDDemoAbilityDefinition& Ability : Definitions->Abilities)

@@ -239,6 +239,120 @@ void ReadCastWarnings(const FLDWorldView& View, const FGuid& OwnContender, const
     }
 }
 
+void ReadDuelThreats(const FLDWorldView& View, const FGuid& OwnContender, const FVector& OwnFoot,
+    const FLDDemoContentSnapshot& Catalog, const TArray<FLDOpponentWarning>& Warnings, TArray<FLDOpponentDuelThreat>& Out)
+{
+    const FLDDemoContentDefinitions& Content = Catalog.Get();
+    const FLDBrawlCombat& Rules = Content.Combat;
+    if (!Rules.bBrain) { return; }
+    const auto Cm = [](const FLDDemoRational& Value) { return Value.Denominator > 0 ? double(Value.Numerator) / double(Value.Denominator) : 0.; };
+    const double BodyCm = Cm(Content.Parameters.CollisionRadiusCm);
+    const double FlightSpeed = Rules.bProjectile ? Rules.ProjectileSpeedCmPerSec : 1400.;
+    const FVector Foot(OwnFoot.X, OwnFoot.Y, 0);
+    // Along / across a ray from Origin on Heading: whether Foot lies within Length and HalfWidth of it, and how far along.
+    const auto OnRay = [&Foot](const FVector& Origin, const FVector& Heading, double Length, double HalfWidth, double& OutAlong)
+    {
+        const FVector From(Origin.X, Origin.Y, 0);
+        const FVector Way = Heading.GetSafeNormal2D();
+        OutAlong = FVector::DotProduct(Foot - From, Way);
+        const double Across = FMath::Abs(FVector::CrossProduct(Way, Foot - From).Z);
+        return OutAlong >= -HalfWidth && OutAlong <= Length + HalfWidth && Across <= HalfWidth;
+    };
+    for (const FLDObservedUnitView& Unit : View.Units)
+    {
+        if (Unit.Kind != ELDObservedUnitKind::Contender || Unit.ContenderId == OwnContender || Unit.bRestDummy) { continue; }
+        if (Unit.ActionCue == ELDObservedActionCue::None || Unit.ActionCueImpactDelayMs <= Unit.ActionCueAgeMs) { continue; }
+        const int64 StartMs = View.SampledAtAuthorityMs - int64(Unit.ActionCueAgeMs);
+        const int64 WindupLeftMs = int64(Unit.ActionCueImpactDelayMs) - int64(Unit.ActionCueAgeMs);
+        FLDOpponentDuelThreat Threat;
+        Threat.Handle = FGuid(Unit.Handle.A ^ uint32(StartMs), Unit.Handle.B ^ uint32(uint64(StartMs) >> 32),
+            Unit.Handle.C ^ (uint32(Unit.ActionCue) << 8 | Unit.ActionAbility), Unit.Handle.D ^ 0x5d0e1u);
+        Threat.OriginCm = Unit.FeetCm;
+        Threat.Heading = FRotator(0, double(Unit.Facing) * 360. / 65536., 0).Vector();
+        Threat.StartAtMs = StartMs;
+        Threat.ImpactInMs = WindupLeftMs;
+        const double Gap = FVector::Dist2D(Foot, Unit.FeetCm);
+        if (Unit.ActionCue == ELDObservedActionCue::Attack)
+        {
+            Threat.Kind = ELDOpponentDuelThreatKind::Basic;
+            Threat.ReachCm = Cm(Content.Parameters.AttackRangeCm.Base) + (Rules.bBasicReach ? Rules.BasicSlackCm : 0.) + BodyCm;
+            Threat.bHeavy = Unit.ActionComboStep >= 3;
+            if (Gap > Threat.ReachCm) { continue; }
+            Out.Add(Threat);
+            continue;
+        }
+        const FLDObservedCastView& Cast = Unit.ActionCast;
+        if (Cast.Delivery == 0) { continue; }
+        const ELDDemoTargetMode Mode = static_cast<ELDDemoTargetMode>(Cast.Delivery - 1);
+        const double Reach = double(Cast.ReachCm);
+        const double Width = double(Cast.WidthCm) + BodyCm;
+        Threat.bHeavy = (Unit.CueFlags & LDObservation::CommitWindup) != 0;
+        double Along = 0;
+        switch (Mode)
+        {
+        case ELDDemoTargetMode::Unit:
+            // A lock-on in a duel is on the one rival in the ring: it lands unless the own body leaves its reach and slack.
+            Threat.Kind = ELDOpponentDuelThreatKind::Lock;
+            Threat.ReachCm = Reach + (Rules.bLock ? Rules.LockSlackCm : 0.) + BodyCm;
+            if (Gap > Threat.ReachCm) { continue; }
+            break;
+        case ELDDemoTargetMode::DirectionProjectile:
+            Threat.Kind = ELDOpponentDuelThreatKind::Flight;
+            Threat.ReachCm = Reach;
+            Threat.WidthCm = Width;
+            if (!OnRay(Unit.FeetCm, Threat.Heading, Reach, Width, Along)) { continue; }
+            Threat.ImpactInMs += int64(FMath::Max(Along, 0.) / FlightSpeed * 1000.);
+            break;
+        case ELDDemoTargetMode::DirectionLine:
+            Threat.Kind = ELDOpponentDuelThreatKind::Line;
+            Threat.ReachCm = Reach;
+            Threat.WidthCm = Width;
+            if (!OnRay(Unit.FeetCm, Threat.Heading, Reach, Width, Along)) { continue; }
+            break;
+        case ELDDemoTargetMode::Self:
+            // A self area around the caster.
+            Threat.Kind = ELDOpponentDuelThreatKind::Lock;
+            Threat.ReachCm = Reach + BodyCm;
+            if (!(Reach > 0) || Gap > Threat.ReachCm) { continue; }
+            break;
+        default:
+            // Cones are read as warnings (ReadCastWarnings); a ground throw's landing is known only from its release on.
+            continue;
+        }
+        Out.Add(Threat);
+    }
+    // A skill flight on its way toward the own body.
+    for (const FLDObservedProjectileView& Seen : View.Projectiles)
+    {
+        if (Seen.bOwn || Seen.WarningRemainingMs != 0 || (Seen.FlightVisual & LDObservation::OngoingSkillFlight) == 0
+            || (Seen.FlightVisual & LDObservation::ReturningSkillFlight) != 0) { continue; }
+        FLDOpponentDuelThreat Threat;
+        Threat.Kind = ELDOpponentDuelThreatKind::Flight;
+        Threat.Handle = Seen.Handle;
+        Threat.OriginCm = Seen.PositionCm;
+        Threat.Heading = FRotator(0, double(Seen.Heading) * 360. / 65536., 0).Vector();
+        Threat.ReachCm = 1500.;
+        Threat.WidthCm = FMath::Max<double>(Seen.RadiusCm, 0.) + BodyCm;
+        double Along = 0;
+        if (!OnRay(Seen.PositionCm, Threat.Heading, Threat.ReachCm, Threat.WidthCm, Along) || Along < 0) { continue; }
+        Threat.ImpactInMs = int64(Along / FlightSpeed * 1000.);
+        Out.Add(Threat);
+    }
+    // The pending warnings on the own foot (ground throws, traps, cones).
+    for (const FLDOpponentWarning& Warning : Warnings)
+    {
+        if (!LDOpponentPolicy::WarningCovers(Warning, OwnFoot)) { continue; }
+        FLDOpponentDuelThreat Threat;
+        Threat.Kind = ELDOpponentDuelThreatKind::Area;
+        Threat.Handle = Warning.Handle;
+        Threat.OriginCm = Warning.CentreCm;
+        Threat.Heading = Warning.Heading;
+        Threat.ImpactInMs = Warning.RemainingMs;
+        Threat.Warning = Warning;
+        Out.Add(Threat);
+    }
+}
+
 void ReadRecoveryOrbs(const FLDWorldView& View, FName Surface, TArray<FLDOpponentPOI>& InOut)
 {
     if (Surface.IsNone()) { return; }
@@ -276,6 +390,7 @@ bool ReadObservedUnits(const FLDWorldView& View, uint32 MatchGeneration, const F
         Mapped.bPeddler = Unit.bPeddler;
         // P4-B 脱战保护: a parked reconnecting contender can be neither targeted nor hurt.
         Mapped.bProtected |= (Unit.CueFlags & LDObservation::Reconnecting) != 0;
+        Mapped.bDuelStance = (Unit.CueFlags & LDObservation::ReflectWindow) != 0;
         if (Unit.AuthorizedFieldMask & LDObservation::Health)
         {
             Mapped.HpP2 = Unit.Health.CurrentP2;
@@ -287,6 +402,7 @@ bool ReadObservedUnits(const FLDWorldView& View, uint32 MatchGeneration, const F
             {
                 Mapped.bReturning |= Status.StatusId == uint8(ELDDemoStatusId::CampReturning);
                 Mapped.bProtected |= Status.StatusId == uint8(ELDDemoStatusId::RespawnProtection);
+                Mapped.bDuelControlled |= Status.StatusId == uint8(ELDDemoStatusId::Stun) || Status.StatusId == uint8(ELDDemoStatusId::Root);
                 // Spec §13: the AI reads a visible enemy's element from its public statuses.
                 switch (static_cast<ELDDemoStatusId>(Status.StatusId))
                 {

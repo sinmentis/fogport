@@ -73,6 +73,30 @@ struct FLDOpponentWarning
     FName Source;
 };
 
+// 淫人王 step 2, the duel brain: one visible attack of an enemy contender that will land on the own body if it stands still
+// (LDOpponentFrame::ReadDuelThreats). Built only in a brawl duel from public cues, flights and warnings; never a hidden fact.
+enum class ELDOpponentDuelThreatKind : uint8 { Lock, Flight, Line, Area, Basic };
+struct FLDOpponentDuelThreat
+{
+    // Stable while the cue, flight or warning lasts (the reaction draw and the answer memory key on it).
+    FGuid Handle;
+    ELDOpponentDuelThreatKind Kind = ELDOpponentDuelThreatKind::Area;
+    // The caster's foot (Lock, Basic, Line and a Flight's launch point) or the footprint's centre (Area).
+    FVector OriginCm = FVector::ZeroVector;
+    FVector Heading = FVector::ForwardVector;
+    // Lock and Basic: the reach past which it misses (with the brawl's slack); Line and Flight: length and half width
+    // (the own body's radius included); Area: unused (Warning holds the footprint).
+    double ReachCm = 0, WidthCm = 0;
+    // Authority ms the cue began (its reaction clock starts there); -1 when only the moment it was first seen is known.
+    int64 StartAtMs = -1;
+    // Ms until it lands on the own foot (windup left, plus the flight to the own body).
+    int64 ImpactInMs = 0;
+    // A third punch or a heavy move (worth a parry rather than a walk).
+    bool bHeavy = false;
+    // Area only: the warning it reads.
+    FLDOpponentWarning Warning;
+};
+
 // One bound active source exactly as the authority's availability read reports it; no second cooldown.
 struct FLDOpponentSource
 {
@@ -153,6 +177,30 @@ struct FLDOpponentTrace
     bool bBailed = false;
 };
 
+// 淫人王 step 2: a brawl roster opponent's duel terms (LDBrawlRoster flaws, the ring it stands in, its innate parry). bOn
+// only in a brawl with DUEL.Brain on; everything else ignores it.
+enum class ELDOpponentDuelFlaw : uint8 { None, EdgeChase, PredictableRoute, EarlyDash, StaysHome, FixedParry, DrySpell };
+// The play families of the roster (LDBrawlRoster order).
+enum class ELDOpponentDuelFamily : uint8 { Fists, Push, Element, Zone, Counter, Tempo };
+struct FLDOpponentDuel
+{
+    bool bOn = false;
+    ELDOpponentDuelFamily Family = ELDOpponentDuelFamily::Fists;
+    ELDOpponentDuelFlaw Flaw = ELDOpponentDuelFlaw::None;
+    int64 FlawMs = 0;
+    int64 ReactionMeanMs = 300, ReactionSdMs = 80;
+    int32 MissBp = 0;
+    double PreferCm = 150;
+    // The ring (public static geometry and its live boundary); RingRadiusCm 0 when the body stands in none.
+    FVector RingCentreCm = FVector::ZeroVector;
+    double RingRadiusCm = 0;
+    // The innate parry (DUEL.Parry): whether the ruleset has it, when it is ready, its window; the own action lock.
+    bool bParry = false;
+    int64 ParryReadyAtMs = 0, ParryWindowMs = 0, ActLockUntilMs = 0;
+    // The decision cadence a duel runs at (the reaction draw takes off half of it).
+    int64 TickMs = 100;
+};
+
 // The AI's own authorized projection: owner life, progression and source readiness.
 struct FLDOpponentSelf
 {
@@ -202,6 +250,8 @@ struct FLDOpponentSelf
     // Review1-C: how many whole levels the own level stands below the median of the contenders in the match (the catch-up XP
     // rule's gap, ALDGrowthDirector::LevelsBehindMedian).
     int32 LevelsBehind = 0;
+    // 淫人王 step 2: the duel brain's terms (off outside a brawl).
+    FLDOpponentDuel Duel;
 };
 
 // Public match state shared with every participant; a sprayer never carries a position.
@@ -296,6 +346,9 @@ struct FLDOpponentUnit
     // Phase 2F (final and F3 only): how far behind this visible contender, on the own body's line through his foot, the
     // static street (a wall, a rail) stops a push; unset when nothing stands within the probe. Static map geometry only.
     TOptional<double> WallBehindCm;
+    // 淫人王 step 2 (read in a brawl duel): its parry window is open (the public ReflectWindow cue), and a root or stun holds it.
+    bool bDuelStance = false;
+    bool bDuelControlled = false;
 };
 
 
@@ -352,6 +405,8 @@ struct FLDOpponentDecisionFrame
     TArray<FLDOpponentUnit> Units;
     // Visible enemy warnings (issue #287 spec §13 dodging).
     TArray<FLDOpponentWarning> Warnings;
+    // 淫人王 step 2: a brawl duel's visible attacks on the own body (empty outside one).
+    TArray<FLDOpponentDuelThreat> DuelThreats;
     // Public ground states in sight (spec §13: never stand in an enemy's).
     TArray<FLDOpponentGround> Grounds;
     TArray<FLDOpponentPOI> POIs;
@@ -477,6 +532,12 @@ struct FLDOpponentDecision
     FLDOpponentBuildIntent Build;
     TArray<FLDOpponentFinalNote> Notes;
     FLDOpponentTrace Trace;
+    // 淫人王 step 2: open the innate parry now (the controller asks Combat; the body intent goes on beside it).
+    bool bDuelParry = false;
+    // The duel brain's answer this decision, for LD_AI_DUEL: 0 none, 1 walked out, 2 dashed, 3 parried, 4 early dash (flaw),
+    // 5 too late to answer; and the threat's kind.
+    uint8 DuelAnswer = 0;
+    uint8 DuelThreat = 0;
 };
 
 // What a domain's final answer to one intent teaches the failure memory (OPPONENT_AI.md §3.3).
@@ -576,6 +637,38 @@ struct FLDOpponentDossier
     double KillPerMs = 0;
 };
 
+// 淫人王 step 2: the duel brain's memory of one life (LDOpponentPolicy duel branch).
+struct FLDOpponentDuelMemory
+{
+    struct FSeen
+    {
+        FGuid Handle;
+        int64 ReactAtMs = 0;
+        int64 LastSeenMs = 0;
+        bool bIgnored = false;
+        bool bAnswered = false;
+    };
+    // The visible attacks seen lately (at most MaxSeen) and when the body reacts to each.
+    static constexpr int32 MaxSeen = 24;
+    TArray<FSeen> Seen;
+    // The foe this life fights, where and when it was last seen, when it last dashed and last stood in a parry window.
+    FGuid Foe;
+    FVector FoeLastCm = FVector::ZeroVector;
+    int64 FoeLastAtMs = -1, FoeDashAtMs = -1, FoeStanceAtMs = -1;
+    // dry_spell: the casts are out until DryUntilMs; bDryArmed while the bar can pay a skill again.
+    int64 DryUntilMs = -1;
+    bool bDryArmed = true;
+    // stays_home: the spot it holds this life.
+    FVector HomeCm = FVector::ZeroVector;
+    bool bHome = false;
+    // early_dash: the foe's current approach was answered with the dash already.
+    bool bApproachDashed = false;
+    // The ground point of the last duel walk sent (a near repeat keeps that walk instead of re-sending it).
+    FVector WalkCm = FVector::ZeroVector;
+    // The next moment a seen attack comes due for its reaction (the controller decides then); -1 none.
+    int64 WakeAtMs = -1;
+};
+
 // Strategy-only memory: never a second body, cooldown or camp table.
 struct FLDOpponentPolicyState
 {
@@ -660,6 +753,8 @@ struct FLDOpponentPolicyState
     bool bDeathNoted = false;
     // 终局重整: since when the body has held at the turf's edge (-1: not holding).
     int64 FinalHoldSinceMs = -1;
+    // 淫人王 step 2: the duel brain's memory (reset with each life).
+    FLDOpponentDuelMemory Duel;
 };
 
 enum class ELDCampCostStatus : uint8 { Ok, NotFeasible, EstimateUnavailable };
@@ -1101,6 +1196,29 @@ namespace LDOpponentPolicy
     // True when FootCm stands in Warning's public outline (a disc, a line of half-width RadiusCm, or a cone of LengthCm);
     // OutAway is the unit way out (sideways from a line or cone, outward from a disc).
     LOCKDOWN_API bool WarningCovers(const FLDOpponentWarning& Warning, const FVector& FootCm, FVector* OutAway = nullptr);
+    // 淫人王 step 2, the duel brain (docs/systems/BRAWL_MODE.md 「第 2 步」):
+    // the ring's middle (predictable_route reads a rival this near its centre as holding it), the edge band a body fights
+    // shy of (all but edge_chase step back in from it; a rival this near the edge is open to a push), the ground left between
+    // the own body and the edge, the reach at which a rival counts as closing in (early_dash), how long a rival's spent dash
+    // (D cools 6 s) and spent parry (12 s) leave him open to the held E, and the margin a parry window must have left when
+    // the blow lands.
+    constexpr double DuelMiddleCm = 200.;
+    constexpr double DuelEdgeBandCm = 250.;
+    constexpr double DuelEdgeKeepCm = 120.;
+    constexpr double DuelCloseInCm = 300.;
+    constexpr int64 DuelDashOpenMs = 4000;
+    constexpr int64 DuelParryOpenMs = 10000;
+    constexpr int64 DuelParryMarginMs = 60;
+    // The reaction time to one visible attack: a stable normal draw of the roster's mean and spread (fixed_parry: the mean,
+    // every time), clamped to [mean - 2 spread, mean + 3 spread] and at least 120 ms, less half the duel cadence (the
+    // decision that answers comes on average that late).
+    LOCKDOWN_API int64 DuelReactionMs(const FLDOpponentDuel& Duel, const FGuid& Threat, const FGuid& Self);
+    // Whether the attack lands on a body at FootCm (an Area reads its warning) and, if so, the shortest way out of it
+    // (OutAway, a unit vector) and how far that is (OutExitCm, the own body's radius included).
+    LOCKDOWN_API bool DuelThreatCovers(const FLDOpponentDuelThreat& Threat, const FVector& FootCm, FVector* OutAway = nullptr,
+        double* OutExitCm = nullptr);
+    // The roster flaw named in LDBrawlRoster (None for an unknown name).
+    LOCKDOWN_API ELDOpponentDuelFlaw DuelFlawOf(const TCHAR* Name);
 #if WITH_DEV_AUTOMATION_TESTS
     // Decide and DecideFollowUpBuild reuse EffectiveActive, BuildCardGain and SwapHostGain results within the one call, keyed by
     // every build input each reads. While alive this turns the reuse off on the calling thread (the parity tests' reference).

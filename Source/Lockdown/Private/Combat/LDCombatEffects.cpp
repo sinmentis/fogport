@@ -500,6 +500,9 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
     if (Ended.bRootsChanged || Ended.bShieldChanged || bShieldBroken) { ++Body->StateRevision; }
     // A positive mitigated hit is combat even when the barrier absorbed all of it.
     if (Damage.DamageP2>0) { MarkEngaged(*Body,NowMs); }
+    // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff).
+    if (Damage.DamageP2>0 && Hit.CastLedger && Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId)
+    { Hit.CastLedger->bDuelStruck=true; }
     // #198 build safe window: hostile positive damage marks its victim and the contender credited with it (burn ticks
     // and zone pulses included); a self-inflicted hit marks nobody.
     if (Damage.DamageP2>0 && Hit.SourceEntity!=Body->Victim.EntityId)
@@ -567,6 +570,20 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         }
         if (Hit.SlowDurationMs>0 && Hit.SlowBp>0 && !Control(ELDControlKind::Slow,Hit.SlowDurationMs,Hit.SlowBp,bApplied))
         { return false; }
+        // 淫人王 step 2 (DUEL.Stagger): a heavy move's hit, a third punch or a crit stops the target for a beat (a short root:
+        // it counts in the hard-control chain and budget and never interrupts a windup) and slows it unless it is slowed already.
+        if (Damage.DamageP2>0 && ShouldDuelStagger(*Body,Hit,NowMs))
+        {
+            const FLDBrawlCombat& Duel=DuelRules();
+            Body->DuelStaggerReadyAtMs=NowMs+Duel.StaggerGapMs;
+            bool bHeld=false, bSlowed=false;
+            if (!Control(ELDControlKind::Root,Duel.StaggerMs,0,bHeld)) { return false; }
+            if (Duel.StaggerSlowBp>0 && Duel.StaggerSlowMs>0 && LDTactical::StrongestSlowBp(Body->Slows,NowMs)<=0
+                && !Control(ELDControlKind::Slow,Duel.StaggerSlowMs,Duel.StaggerSlowBp,bSlowed)) { return false; }
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_STAGGER t=%lld body=%s by=%s heavy=%d third=%d crit=%d held=%d slowed=%d"),NowMs,
+                *LDLog::Id(Body->Victim.EntityId),*LDLog::Id(Hit.SourceEntity),int32(Hit.bDuelHeavy),
+                int32(Hit.HitClass==ELDCombatHitClass::BasicPrimary && Hit.ComboStep==3),int32(Hit.bCritical),int32(bHeld),int32(bSlowed));
+        }
     }
     // #147: the shared breach and burn this hit (its payload, its card fire or its source's basic triggers) adds.
     if (bControllable && !ApplyKeywordStacks(*Body,Hit,Source,NowMs,Error)) { return false; }
