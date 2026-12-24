@@ -334,7 +334,14 @@ namespace
             Block(P, L + 2, FBox2D(Face.Min, FVector2D(Face.Max.X, Face.Min.Y + S * Share)), LDBroadcast::Ink.CopyWithNewOpacity(.6f));
             Text(P, L + 3, FString::FromInt(LDBrawlHud::CeilSeconds(M.ParryReadyIn)), FigureFont(24.f), Face.GetCenter(), LDBroadcast::White, FVector2D(.5, .5));
         }
-        Block(P, L + 1, KeyBox, M.ActLockIn > 0.f ? LDBroadcast::LiveRed : bReady ? LDBroadcast::Orange : LDBroadcast::Raised);
+        Block(P, L + 1, KeyBox, bReady ? LDBroadcast::Orange : LDBroadcast::Raised);
+        if (M.ActLockIn > 0.f)
+        {
+            // The recovery runs out to the left, on the key band and round the face: hands back when it is gone.
+            const float Left = Moments.ActLockShare();
+            Block(P, L + 1, FBox2D(KeyBox.Min, FVector2D(KeyBox.Min.X + S * Left, KeyBox.Max.Y)), LDBroadcast::LiveRed);
+            Frame(P, L + 4, Face, LDBroadcast::LiveRed, 2.f);
+        }
         Text(P, L + 2, M.ActLockIn > 0.f ? FString(TEXT("收招")) : FString(TEXT("F 架招")), Plain(13.f), KeyBox.GetCenter(),
             bReady ? LDBroadcast::Ink : LDBroadcast::White, FVector2D(.5, .5));
         if (M.bParryOpen) { Frame(P, L + 4, Face.ExpandBy(2.), LDBroadcast::White, 3.f); }
@@ -1250,6 +1257,9 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
         ParryRefusalsSeen = M.ParryRefusals;
         bParryWasOpen = M.bParryOpen;
         ParryWasIn = M.ParryReadyIn;
+        if (M.ActLockIn <= 0.f) { LockTotal = 0.f; }
+        else if (LockTotal <= 0.f || M.ActLockIn > LockWasIn + .05f) { LockTotal = M.ActLockIn; }
+        LockWasIn = M.ActLockIn;
     }
     Stage = M.Stage;
     Round = M.Round;

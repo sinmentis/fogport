@@ -254,6 +254,8 @@ namespace LDBrawlHud
         double ParryRefusedAge(double Now) const { return ParryRefusedAt < 0. ? -1. : Now - ParryRefusedAt; }
         double ParryReadyAge(double Now) const { return ParryReadyAt < 0. ? -1. : Now - ParryReadyAt; }
         float ParryCooldownSec() const { return ParryTotal; }
+        // How much of the act lock running now is left, 1 to 0 (0 with none): a longer lock over it starts it full again.
+        float ActLockShare() const { return LockTotal > 0.f ? FMath::Clamp(LockWasIn / LockTotal, 0.f, 1.f) : 0.f; }
         void Reset();
     private:
         void Start(EMoment Moment, double Now, TArray<ELDAudioCue>& OutCues);
@@ -274,6 +276,7 @@ namespace LDBrawlHud
         bool bParryWasOpen = false;
         float ParryWasIn = 0.f;
         float ParryTotal = 12.f;
+        float LockWasIn = 0.f, LockTotal = 0.f;
         uint32 ParryRefusalsSeen = 0;
         double ParryRefusedAt = -1.;
         double ParryCaughtAt = -1., ParryWhiffAt = -1., ParryReadyAt = -1., ParryClosedAt = -1.;

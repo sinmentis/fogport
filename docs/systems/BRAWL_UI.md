@@ -193,11 +193,25 @@ The duel parry belongs to claude/brawl-combat (`BRAWL_COMBAT.md`); the HUD only 
 painted by `LDBrawlHud` above the classic strip's rightmost slot (`ULDHUD::RightmostActionSlotBox`), because the strip's right
 side already carries the hand count and the build key. It shows 架 on ink, the key band "F 架招" (orange when ready), the
 cooldown draining from the top with its seconds, a white frame while the window is open, 收招 in live red during the act lock
-(a thrown E or a whiffed parry), a red frame as a press is refused, and 架住 / 架空 for a beat after a window closes.
+(a thrown E or a whiffed parry; the red band runs out to the left with the time left), a red frame as a press is refused, and 架住 / 架空 for a beat after a window closes.
 
 Sounds reuse existing cues with the same meaning, so no new asset was needed: a whiff plays `LockoutOn`, the slot ready again
 plays `UISlotReady`; a catch is silent here because the world already plays `SelfParry` from the `CardParry` effect. A window
 that closes into the act lock is a whiff; one that closes with no lock within 0.15 s is a catch.
+
+## Portraits
+
+`ULDBrawlPortraits` (client only, 淫人王 only) takes one half-length picture a seat in the match's first pick: every body stands
+in its look and its family's stance 300 m over the arena under its own three lamps, and after 3 s each is shot alone, a quarter
+second apart (`LD_BRAWL_PORTRAIT seat= taken= ms=`, 36 to 67 ms each in a real match). `Compose` exposes it by the body's bright
+parts and cuts it out by scene depth. The plates show the head (`PlateBox`), the reveal shows both fighters half-length; until a
+picture exists both keep the seat's drawn avatar, and the classic mode never asks for one.
+
+## Hitches in recordings
+
+The engines on this machine share one zenserver. Another worktree starting an engine shuts it down and starts it again, and a
+running game waits: the 2.7 s frame of 2026-12-24 10:54:19 UTC is brawl-duel's launch at 10:54:16. Check
+`LogZenServiceInstance` in both logs before looking for the cause in the game.
 
 Still open for combat moments: a dash dodge (`SelfDash` already sounds), a heavy hit's hitstop and a shove are world effects
 owned by the combat thread; nothing extra is painted for them on the HUD.
