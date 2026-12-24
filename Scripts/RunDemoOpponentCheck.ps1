@@ -259,7 +259,7 @@ function Invoke-BrawlTelemetry {
     $errors = @(Get-LDDemoLogErrors -Harness $harness -Pattern 'Fatal error|Assertion failed|Log(?!Python:)\w+: (Error|Fatal):|LD_DEMO_AUTHORITY_FAULT')
     if ($errors.Count) { throw "Brawl telemetry logged an error: $($errors[0].Line). Evidence: $output" }
     Invoke-LDTool -Tool 'python' -ToolArguments @('-B', (Join-Path $PSScriptRoot 'SummarizeBrawlTelemetry.py'), $output) -LogPath (Join-Path $output 'BrawlSummary.txt')
-    Write-Host "DEV-only brawl telemetry recorded $MatchCount tournament(s) of the six roster opponents (the Host on the bench) at a fixed 60 steps/s, unrendered, in $([int]$watch.Elapsed.TotalSeconds) s of wall time. It describes these tournaments; it is not a balance verdict. Evidence: $output"
+    Write-Host "DEV-only brawl telemetry recorded $MatchCount tournament(s) of the roster opponents$(if ($FromRoom) { ' and the idle Host, started from the classic room' } else { ' (the Host on the bench)' }) at a fixed 60 steps/s, unrendered, in $([int]$watch.Elapsed.TotalSeconds) s of wall time. It describes these tournaments; it is not a balance verdict. Evidence: $output"
 }
 
 try {
