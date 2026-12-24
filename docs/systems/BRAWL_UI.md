@@ -24,7 +24,7 @@ All painted by `LDBrawlHud::Paint` on one full-screen `ULDPaintLayer` in `ULDUIR
 | Standings strip | left | compact rank, name, record; "战绩 Tab 展开" |
 | Table | centre, on Tab or for the whole settle stage | rank, seat, family, one mark per round (beat, lost, a dash for a draw), 胜 / 平 / 负 / 净击倒, my row in orange, 王 neon for the leader; under it how my duel was ruled, "N 秒后进下一回合" and the skip |
 | Others | under the duel bar once mine is decided | "等另外两场" with their live scores |
-| Crown | full screen at the end | dimmed field, neon 淫人王, the champion's plate in bulb light, places row |
+| Crown | full screen at the end | the lit ring and the dancing champion, neon 淫人王, their plate; then the results page at the right: places, records, net knockouts |
 
 In a brawl world the classic score bug (top left), the minimap, the classic held scoreboard and the death panel (its
 "N 秒后回场" has no meaning where a body returns with the next ball or round) stand aside (`LDHUD.cpp`), because the duel bar,
@@ -80,11 +80,24 @@ Records show 平 only once there is a draw.
 Eight seconds, or until every present human skips: the button under the table or Space, a fresh press
 (`ULDUIRoot::SkipBrawlSettle` → `ALDPlayerController::SkipBrawlSettle`). After it the button reads 已跳过，等其他人.
 
-The server enters a round's results in `CloseRound`, when the settle ends, so the board still carries the standings from before
-the round while the table is up. `LDBrawlHud::Build` therefore adds every decided duel of a round-robin round itself (a seat
-that already has the round's `Played` is not counted twice) and orders the rows as `FLDBrawlTournament::Ranking` does. The one
-key it cannot read is the remaining life: rows equal on wins, head-to-head and net knockouts keep the server's previous order
-and may swap once the settle ends.
+The server enters a round as its settle starts (`FLDBrawlTournament::TallyRound`), so the table shows the board's own wins, marks
+and `Rank` and the HUD never sorts or counts for itself. The rows stand in the old order first and roll to the new one after
+0.9 s, with the places gained or lost.
+
+## Staging (`ULDBrawlStage`, Character/LDBrawlStage.h)
+
+A local world subsystem, null outside 淫人王. It moves no body and decides nothing.
+
+- **Knockout** (`ALDBrawlBoard::MulticastFall` → `NoteFall`): both bodies hold the blow for 0.15 s, the loser's puppet is thrown
+  along it for 0.46 s (a rail or pillar cuts the way short), the picture leans in by 12 %, a low hit sounds over the music at
+  -6 dB, the onlookers jump. The puppet lies until its ring is set for the next ball. The score's sting waits 0.3 s.
+- **Caught parry** (`NoteParry`): 0.11 s hold, gold burst and ring, 架住 over the body. The open window is a guard stance.
+- **Winner**: a nod for a ball, the dance for a duel.
+- **Camera** (`Frame`): between both bodies and the centre; the arm grows up to 16 % as they part.
+- **Crown**: the whole Results phase looks at the champion in the final's ring; the results page comes in beside them once the
+  classic winner moment's time is over. The classic plate, report and K.O. plates stay out of a brawl.
+- **Pick page**: opens by itself after the reveal, closes 1.2 s after the last offer or with the window.
+- **Effects** (`ULDEffectsKeeper`): what the room loaded stays loaded across the travel to the arena.
 
 ## Music
 
@@ -103,11 +116,17 @@ How they were checked: these sounds were **not listened to** by the author. They
 plots, by `Scripts/MeasureDemoAudioLoudness.py` (levels in `audio_cues.json`), by `ImportDemoAudio.ps1 -Mode Validate`, and in
 a real match by the `-LDAudioEventLog` lines, which show each cue firing at its moment. Someone should listen once.
 
+In 淫人王 the classic kill notice, victory / defeat and respawn sounds stay silent. The bell plays at 2.4 times its catalogue level,
+the champion's sting at 2.2 and the crown at 1.7 (`ULDUIRoot::TickBrawlBoard`); a rebound off the rail sounds as steel, so
+`SelfParry` is the parry's alone; the refusal thud sounds at most once in 1.5 s.
+
 ## Dev capture
 
 Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
 - `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself (the same SetBrawlMode / StartMatch calls the lobby buttons make), so the real arena can be captured with nobody at the keyboard; it skips each settle after three seconds.
+- `-LDBrawlShowPilot`: plays the host's seat through the calls the keys make, room to crown and back into a second match, for
+  `-LDRecordGame`; `-LDBrawlShowWin` with `-LDDevGrowthFixture` keeps it unhurt. Its results say nothing about balance.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
   with the reveal, a duel, the table, the championship intro and duel, and the crown, looping (every second minute ends on a draw
   and a title by standing); F is pressed every 15 s,
@@ -132,7 +151,8 @@ owned by the combat thread; nothing extra is painted for them on the HUD.
 
 ## Tests
 
-`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudTies`, `.HudParry`, `.Music`.
+`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudTies`, `.HudParry`, `.Music`; `LDBrawlShowTests.cpp`:
+`.Staging`, `.Crowd`, `.AudioGate`, `.HudResults`.
 
 ## Real-match check (2026-12-24)
 
