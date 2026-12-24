@@ -32,7 +32,7 @@
    "agility": 4
   },
   "card_points": true,
-  "hp_scale": 0.85
+  "hp_scale": 0.9
  },
  "rules": {
   "release_growth_cap": 1.5,
@@ -85,7 +85,7 @@
   "ability_damage_scale": {
    "craft_q_directional": 0.75,
    "craft_w_directional": 0.8,
-   "craft_e_directional": 0.75,
+   "craft_e_directional": 0.8,
    "craft_e_ground": 0.85,
    "craft_e_targeted": 0.9
   },
@@ -95,7 +95,8 @@
    "craft_q_self": 0.83,
    "craft_w_targeted": 0.74,
    "craft_e_targeted": 0.72,
-   "craft_e_self": 0.74
+   "craft_e_self": 0.74,
+   "craft_w_self": 0.92
   }
  },
  "build": {
@@ -252,6 +253,13 @@
     "w": 0.71,
     "e": 0.37
    }
+  },
+  "basic_uptime": {
+   "note": "the share of its swing rate that lands, by the distance the pair fights at; linear between the two, 2026-12-24, 20 tournaments, 817 balls, basic damage a second over the full swing rate's (mangzi .27, tiemen .34, dingge .23, kuaishou .24, laobao .19, fengzheng .17)",
+   "near_cm": 250,
+   "near": 0.27,
+   "far_cm": 400,
+   "far": 0.17
   }
  },
  "assumptions": {
@@ -1206,7 +1214,7 @@
     "kind": "predictable_route",
     "share": 0.25,
     "text": "在圈中间没办法，急着换位，路线好猜：你守在中间时他的技能落空这一份",
-    "reaction_mean_sec": 0.4,
+    "reaction_mean_sec": 0.38,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1323,7 +1331,7 @@
     "kind": "fixed_parry",
     "share": 0.3,
     "text": "架招时机固定，可以骗：骗掉架招后他的反打落空",
-    "reaction_mean_sec": 0.36,
+    "reaction_mean_sec": 0.42,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },
@@ -1363,7 +1371,7 @@
     "kind": "dry_spell",
     "sec": 2,
     "text": "劲用光后有两秒左右什么都放不出",
-    "reaction_mean_sec": 0.42,
+    "reaction_mean_sec": 0.44,
     "reaction_sd_sec": 0.08,
     "miss_rate": 0.0
    },

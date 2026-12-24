@@ -117,7 +117,7 @@
     },
     "DUEL.Health": 1,
     "DUEL.HealthScale": {
-      "bp": 8500,
+      "bp": 9000,
       "unit": "ratio"
     },
     "DUEL.Lock": 1,
@@ -219,11 +219,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 13500,
+              "bp": 14400,
               "unit": "ratio"
             },
             "base": {
-              "p2": 13500,
+              "p2": 14400,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -826,7 +826,7 @@
       },
       {
         "cooldown": {
-          "ms": 6600,
+          "ms": 6072,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -865,7 +865,7 @@
         "hit_type": "area",
         "id": "craft_w_self",
         "momentum_cost": {
-          "p2": 2500,
+          "p2": 2300,
           "unit": "momentum"
         },
         "native_id": 144,

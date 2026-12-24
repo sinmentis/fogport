@@ -45,7 +45,7 @@ bool FLDBrawlDuelSwitchesTest::RunTest(const FString&)
     TestTrue(TEXT("Stagger"), C.StaggerMs == 150 && C.StaggerSlowBp == 3000 && C.StaggerSlowMs == 400 && C.StaggerGapMs == 1500);
     TestTrue(TEXT("Push"), C.AcePushCm == 320. && C.ThirdPushCm == 120. && C.PushFloorBp == 5000 && C.PushPerLostBp == 15000
         && C.PushCardCapBp == 15000);
-    TestEqual(TEXT("Health scale"), C.HealthScaleBp, int64(8500));
+    TestEqual(TEXT("Health scale"), C.HealthScaleBp, int64(9000));
     TestEqual(TEXT("Every switch is named in the log line"), LDDemoRuleset::DescribeCombat(FLDBrawlCombat()), FString(TEXT("none")));
     return true;
 }
@@ -254,7 +254,7 @@ bool FLDBrawlDuelBrainTest::RunTest(const FString&)
     if (!TestEqual(TEXT("Six roster opponents"), Roster.Num(), 6)) { return false; }
     const ELDOpponentDuelFlaw Flaws[] = {ELDOpponentDuelFlaw::EdgeChase, ELDOpponentDuelFlaw::PredictableRoute, ELDOpponentDuelFlaw::EarlyDash,
         ELDOpponentDuelFlaw::StaysHome, ELDOpponentDuelFlaw::FixedParry, ELDOpponentDuelFlaw::DrySpell};
-    const int32 Reactions[] = {270, 400, 310, 310, 360, 420};
+    const int32 Reactions[] = {270, 380, 310, 310, 420, 440};
     for (int32 Index = 0; Index < Roster.Num(); ++Index)
     {
         TestEqual(FString::Printf(TEXT("%s's flaw"), Roster[Index].Name), uint8(LDOpponentPolicy::DuelFlawOf(Roster[Index].Flaw)), uint8(Flaws[Index]));

@@ -721,6 +721,14 @@ class BrawlModel(Model):
             out = {key: min(1.0, share * seen[key] / base[key]) if key[1] != "self" else share for key, share in out.items()}
         return out
 
+    def engine_basic_uptime(self, ideal=None):
+        """The share of the swing rate that lands as the engine counts it (engine_hit.basic_uptime), at the distance the pair
+        fights at, held flat past its two ends."""
+        row = self.b["engine_hit"]["basic_uptime"]
+        near, far = num(row["near_cm"]), num(row["far_cm"])
+        at = min(1.0, max(0.0, ((near if ideal is None else ideal) - near) / (far - near)))
+        return num(row["near"]) + at * (num(row["far"]) - num(row["near"]))
+
     # ---------------------------------------------------------------- sustained output
     def rotation(self, faces=("directional", "directional", "directional"), layout=None, hit=None, reaction=None, utility=True,
                  mods=None, defender=None, ideal=None, measured=False):
@@ -738,6 +746,7 @@ class BrawlModel(Model):
         s = self.body(held)
         reaction = reaction or (self.A["reaction_mean_sec"], self.A["reaction_sd_sec"])
         hit = hit or (self.engine_hit(reaction, ideal) if measured else self.hit_table(*reaction, ideal))
+        uptime = self.engine_basic_uptime(ideal) if measured else self.A["basic_uptime"]
         casts = []
         for slot, face in zip(SLOTS, faces):
             ability = f"craft_{slot}_{face}"
@@ -761,7 +770,7 @@ class BrawlModel(Model):
         def income_of(casts, throttle=1.0):
             # income_cut: no income for sec after each cast of slot (梭哈's backlash), at that slot's cast rate.
             landed = sum(c[0] * c[3] for c in casts) * throttle
-            gross = self.momentum_income(s, landed, self.A["basic_uptime"]) * mods.get("income", 1.0)
+            gross = self.momentum_income(s, landed, uptime) * mods.get("income", 1.0)
             if cut:
                 gross *= max(0.0, 1 - cut["sec"] * casts[SLOTS.index(cut["slot"])][0] * throttle)
             return gross, landed
@@ -801,7 +810,7 @@ class BrawlModel(Model):
                         for sl, (rate, _, value, share) in zip(SLOTS, casts)) * throttle
         else:
             skill = sum(rate * value * share for rate, _, value, share in casts) * throttle * (1 - answered)
-        basic = self.basic_dps(s) * self.A["basic_uptime"] * self.basic_factor(layout.get("body", []), s) * mods.get("basic", 1.0)
+        basic = self.basic_dps(s) * uptime * self.basic_factor(layout.get("body", []), s) * mods.get("basic", 1.0)
         skill += mods.get("dps_add", 0.0)
         # The other channels a second: each slot's landed casts times its per-cast channels, plus the body's.
         keep = throttle * (1 - answered)
