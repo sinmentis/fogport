@@ -1812,6 +1812,17 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     LDBrawlHud::FInputs In;
     In.View=View;In.Self=Self;
     In.bClock=PC.ReadDemoAuthorityTimeMs(In.NowMs);
+#if WITH_DEV_AUTOMATION_TESTS
+    // -LDBrawlUIPreview (docs/systems/BRAWL_UI.md): over the real arena and its real six rows, a scripted minute replays a
+    // whole duel, the table, the championship and the crown, so every moment can be captured without a player at the keyboard.
+    // Development builds only; the server's board is untouched.
+    if(View&&In.bClock&&FParse::Param(FCommandLine::Get(),TEXT("LDBrawlUIPreview")))
+    {
+        if(BrawlPreviewStartMs<0){BrawlPreviewStartMs=In.NowMs;}
+        BrawlPreview=LDBrawlHud::PreviewView(*View,Self,In.NowMs-BrawlPreviewStartMs,In.NowMs);
+        View=&BrawlPreview;In.View=View;
+    }
+#endif
     In.SeatOf=[State](const FGuid& Id){return State?LDHUD::SeatOf(State->DemoLobby,Id):int32(INDEX_NONE);};
     In.LifeOf=[&PC,&Seen,Self](const FGuid& Id)->float
     {

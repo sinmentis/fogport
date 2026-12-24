@@ -102,8 +102,14 @@ bool FLDBrawlHudMomentsTest::RunTest(const FString&)
     Observe(Fight, 9000, 9.);
     TestTrue(TEXT("A ball for me"), Cues == TArray<ELDAudioCue>({ELDAudioCue::BrawlScoreFor}) && Moments.LastScorer() == 0);
     Fight.Rows[0].OpponentKOs = 1;
+    Fight.RingViews[0].Ball = 2;
+    Fight.RingViews[0].LiveAtMs = 14000;
     Observe(Fight, 12000, 12.);
-    TestTrue(TEXT("A ball against me"), Cues == TArray<ELDAudioCue>({ELDAudioCue::BrawlScoreAgainst}) && Moments.LastScorer() == 1);
+    TestTrue(TEXT("A ball against me, its sting alone over the reset"), Cues == TArray<ELDAudioCue>({ELDAudioCue::BrawlScoreAgainst}) && Moments.LastScorer() == 1);
+    Observe(Fight, 13100, 13.1);
+    TestTrue(TEXT("The reset's next second ticks"), Cues == TArray<ELDAudioCue>({ELDAudioCue::CountdownTick}));
+    Fight.RingViews[0].Ball = 3;
+    Fight.RingViews[0].BallStartMs = 14000;
     Fight.Rows[0].KOs = 2;
     Fight.Rows[0].bDuelDone = true;
     Observe(Fight, 15000, 15.);

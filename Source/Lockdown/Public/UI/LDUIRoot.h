@@ -10,6 +10,7 @@
 #include "UI/LDUIFonts.h"
 #include "UI/LDPracticeSteps.h"
 #include "UI/LDBrawlHud.h"
+#include "Framework/LDBrawlBoard.h"
 #include "LDUIRoot.generated.h"
 
 class UBorder;
@@ -338,6 +339,8 @@ private:
     LDBrawlHud::FMoments BrawlMoments;
     bool bBrawlTableHeld=false;
     double BrawlProbeAskedAt=-10.;
+    int64 BrawlPreviewStartMs=-1;
+    FLDBrawlBoardView BrawlPreview;
     double BrawlSignOnAt=-1.;
     UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
     UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;

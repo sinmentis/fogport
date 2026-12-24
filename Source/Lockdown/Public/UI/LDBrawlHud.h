@@ -110,6 +110,10 @@ namespace LDBrawlHud
     LOCKDOWN_API FModel Build(const FInputs& Inputs);
 
     // The round's name: 第 n / 5 回合, 名次战, or 冠军战 for the championship's two.
+    // Dev capture (-LDBrawlUIPreview): the real board's rows replayed through a scripted minute: pick with the reveal, a
+    // 2:1 duel, the table, the championship's intro and duel, the crown. ElapsedMs loops every 60 s.
+    LOCKDOWN_API FLDBrawlBoardView PreviewView(const FLDBrawlBoardView& Real, const FGuid& Self, int64 ElapsedMs, int64 NowMs);
+
     LOCKDOWN_API FString RoundTitle(const FModel& Model);
     // A record as 胜负 ("2胜1负").
     LOCKDOWN_API FString Record(const FSide& Side);

@@ -249,15 +249,15 @@ namespace
         // Header line.
         if (bFinal) { NeonText(W, L + 3, TEXT("冠军战"), 40.f, FVector2D(Cx, Cy - BandH * .5 + 30.), NeonFlicker(Age - .2, Age)); }
         else { Text(W, L + 3, TEXT("下一个对手"), Heavy(22.f), FVector2D(Cx, Cy - BandH * .5 + 26.), LDBroadcast::Grey, FVector2D(.5, .5)); }
-        // His name, big; mine small on the left.
+        // His name, big, right of the VS; mine small on the outer side of my plate, so the VS stamp never covers it.
         float NamePx = 64.f;
-        const FString Name = Fitted(M.Foe.Name, 64.f, 480.f, NamePx);
+        const FString Name = Fitted(M.Foe.Name, 64.f, 280.f, NamePx);
         Text(W, L + 3, Name, Heavy(NamePx), FVector2D(Cx + 360. - Plate - 20., Cy - 8. + Lift), LDBroadcast::White, FVector2D(1., .5));
         FString Sub = M.Foe.Family.IsEmpty() ? FString(TEXT("真人")) : M.Foe.Family;
         Sub += TEXT("  ·  ") + LDBrawlHud::Record(M.Foe);
         Text(W, L + 3, Sub, Plain(20.f), FVector2D(Cx + 360. - Plate - 20., Cy + 40. + Lift), LDBroadcast::Grey, FVector2D(1., .5));
-        Text(W, L + 3, M.Me.Name, Heavy(26.f), FVector2D(LeftX + Plate + 20., Cy - 8. + Lift), LDBroadcast::Orange, FVector2D(0., .5));
-        Text(W, L + 3, LDBrawlHud::Record(M.Me), Plain(18.f), FVector2D(LeftX + Plate + 20., Cy + 26. + Lift), LDBroadcast::Grey, FVector2D(0., .5));
+        Text(W, L + 3, M.Me.Name, Heavy(26.f), FVector2D(LeftX - 20., Cy - 8. + Lift), LDBroadcast::Orange, FVector2D(1., .5));
+        Text(W, L + 3, LDBrawlHud::Record(M.Me), Plain(18.f), FVector2D(LeftX - 20., Cy + 26. + Lift), LDBroadcast::Grey, FVector2D(1., .5));
         // VS stamp.
         const float Stamp = LDTween::Progress(Age - .26, LDMotionTokens::Land, LDTween::ECurve::EaseOut);
         if (Stamp > 0.f)
@@ -415,8 +415,12 @@ namespace
         }
         if (!bOver && M.Stage == LDBrawlHud::EStage::Settle && M.StageLeft >= 0.f)
         {
-            Text(Q, L + 1, FString::Printf(TEXT("%d 秒后进下一回合"), LDBrawlHud::CeilSeconds(M.StageLeft)), Plain(16.f),
-                FVector2D(Box.Max.X - 28., Box.Min.Y + 36.), LDBroadcast::Grey, FVector2D(1., .5));
+            // Under the panel, clear of the column heads.
+            const FString Left = FString::Printf(TEXT("%d 秒后进下一回合"), LDBrawlHud::CeilSeconds(M.StageLeft));
+            const FVector2D At(Cx, Box.Max.Y + 26.);
+            const FVector2D TextSize = Measure(Left, Plain(18.f));
+            FillSlab(Q, L, FBox2D(At - FVector2D(TextSize.X * .5 + 18., 17.), At + FVector2D(TextSize.X * .5 + 18., 17.)), LDBroadcast::Ink.CopyWithNewOpacity(.85f));
+            Text(Q, L + 1, Left, Plain(18.f), At, LDBroadcast::Grey, FVector2D(.5, .5));
         }
     }
 
@@ -446,7 +450,8 @@ namespace
     {
         if (M.Others.IsEmpty()) { return; }
         const int32 L = P.Layer + 20;
-        const float Cx = float(Size.X) * .5f, Y = float(Size.Y) * .8f;
+        // Under the duel bar: the bottom of the screen belongs to the classic HUD's own lines.
+        const float Cx = float(Size.X) * .5f, Y = 136.f;
         TArray<FString> Parts;
         for (const LDBrawlHud::FDuel& Duel : M.Others)
         {
@@ -610,6 +615,87 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
     return M;
 }
 
+FLDBrawlBoardView LDBrawlHud::PreviewView(const FLDBrawlBoardView& Real, const FGuid& Self, int64 ElapsedMs, int64 NowMs)
+{
+    FLDBrawlBoardView V = Real;
+    const int32 N = V.Rows.Num();
+    const int32 Me = V.Rows.IndexOfByPredicate([&Self](const FLDBrawlBoardRow& Row) { return Row.Contender == Self; });
+    if (N < 4 || Me == INDEX_NONE) { return V; }
+    const double T = double(ElapsedMs % 60000) / 1000.;
+    const auto Ms = [NowMs, T](double At) { return NowMs + int64((At - T) * 1000.); };
+    TArray<int32> Others;
+    for (int32 I = 0; I < N; ++I) { if (I != Me) { Others.Add(I); } }
+    const bool bFinalHalf = T >= 30.;
+    const int32 Foe = bFinalHalf ? Others[1] : Others[0];
+    V.Rounds = FMath::Max<uint8>(V.Rounds, 2);
+    V.Round = bFinalHalf ? V.Rounds - 1 : 1;
+    V.BallCapMs = V.BallCapMs > 0 ? V.BallCapMs : 30000;
+    V.RingViews.SetNum(FMath::Max(3, V.RingViews.Num()));
+    for (FLDBrawlBoardRing& Ring : V.RingViews) { Ring = FLDBrawlBoardRing(); }
+    // Records: everyone has one duel behind them; the duel replayed here adds a second to me and my first foe after it ends.
+    const bool bFirstDone = T >= 18.;
+    for (int32 I = 0; I < N; ++I)
+    {
+        FLDBrawlBoardRow& Row = V.Rows[I];
+        Row.Played = 1; Row.Wins = (I % 2 == 0) ? 1 : 0; Row.NetKOs = Row.Wins ? 1 : -1;
+        Row.BeatMask = 0; Row.LostMask = 0; Row.KOs = 0; Row.OpponentKOs = 0; Row.bDuelDone = false; Row.bLostLast = !Row.Wins;
+        Row.Ring = 255; Row.Opponent = 255; Row.Target = 2;
+    }
+    V.Rows[Me].Wins = 1; V.Rows[Me].NetKOs = 1; V.Rows[Me].bLostLast = false;
+    V.Rows[Others[0]].Wins = 1; V.Rows[Others[0]].NetKOs = 2;
+    if (bFirstDone)
+    {
+        V.Rows[Me].Played = 2; V.Rows[Me].Wins = 2; V.Rows[Me].NetKOs = 2; V.Rows[Me].BeatMask |= 1 << Others[0];
+        V.Rows[Others[0]].Played = 2; V.Rows[Others[0]].NetKOs = 1; V.Rows[Others[0]].LostMask |= 1 << Me; V.Rows[Others[0]].bLostLast = true;
+    }
+    // Rank: wins, then net knock-outs, then seat order.
+    TArray<int32> Order;
+    for (int32 I = 0; I < N; ++I) { Order.Add(I); }
+    Order.StableSort([&V](int32 A, int32 B) { const FLDBrawlBoardRow &X = V.Rows[A], &Y = V.Rows[B]; return X.Wins != Y.Wins ? X.Wins > Y.Wins : X.NetKOs > Y.NetKOs; });
+    for (int32 R = 0; R < N; ++R) { V.Rows[Order[R]].Rank = uint8(R); }
+    // Pairings: me and my foe in ring 1 (ring 0 in the championship), the rest two by two.
+    TArray<int32> Rest = Others;
+    Rest.Remove(Foe);
+    const auto Pair = [&V](int32 A, int32 B, uint8 Ring) { V.Rows[A].Ring = Ring; V.Rows[B].Ring = Ring; V.Rows[A].Opponent = uint8(B); V.Rows[B].Opponent = uint8(A); };
+    Pair(Me, Foe, bFinalHalf ? 0 : 1);
+    uint8 NextRing = bFinalHalf ? 1 : 0;
+    for (int32 I = 0; I + 1 < Rest.Num(); I += 2) { Pair(Rest[I], Rest[I + 1], NextRing); NextRing = NextRing == 0 ? 2 : NextRing + 1; }
+    // The script.
+    const double FightAt = bFinalHalf ? 36. : 8.;
+    const double Scores[3] = { FightAt + 4., FightAt + (bFinalHalf ? 8. : 7.), FightAt + 10. };
+    const bool bMeSecond = bFinalHalf; // in the championship I take both balls
+    if (T < 8.) { V.Stage = 1; V.StageEndsMs = Ms(8.); }
+    else if (T < 20.) { V.Stage = 2; V.StageEndsMs = 0; }
+    else if (T < 30.) { V.Stage = 3; V.StageEndsMs = Ms(30.); }
+    else if (T < 36.) { V.Stage = 1; V.StageEndsMs = Ms(36.); }
+    else if (T < 46.) { V.Stage = 2; V.StageEndsMs = 0; }
+    else { V.Stage = 4; V.StageEndsMs = 0; V.Champion = uint8(Me); }
+    if (V.Stage == 2)
+    {
+        int32 Mine = 0, His = 0, Balls = 1;
+        double LastScore = FightAt;
+        for (int32 K = 0; K < 3; ++K)
+        {
+            if (T < Scores[K]) { break; }
+            const bool bMine = K != 1 || bMeSecond;
+            (bMine ? Mine : His) += 1; ++Balls; LastScore = Scores[K];
+            V.RingViews[V.Rows[Me].Ring].LastEnd = 1;
+            V.RingViews[V.Rows[Me].Ring].LastScorerSide = bMine ? 0 : 1;
+        }
+        V.Rows[Me].KOs = uint8(Mine); V.Rows[Me].OpponentKOs = uint8(His);
+        V.Rows[Foe].KOs = uint8(His); V.Rows[Foe].OpponentKOs = uint8(Mine);
+        const bool bDone = Mine >= 2;
+        V.Rows[Me].bDuelDone = bDone; V.Rows[Foe].bDuelDone = bDone;
+        FLDBrawlBoardRing& Ring = V.RingViews[V.Rows[Me].Ring];
+        Ring.Balls = uint8(FMath::Min(Balls, 3));
+        const double LiveAt = LastScore + (LastScore == FightAt ? 1. : 2.);
+        if (bDone) { Ring.Ball = 4; }
+        else if (T < LiveAt) { Ring.Ball = LastScore == FightAt ? BallPlacing : BallReset; Ring.LiveAtMs = Ms(LiveAt); }
+        else { Ring.Ball = BallLive; Ring.BallStartMs = Ms(LiveAt); }
+    }
+    return V;
+}
+
 // ---------------------------------------------------------------- moments
 
 double LDBrawlHud::MomentSeconds(EMoment Moment)
@@ -692,7 +778,10 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
             if (!M.bBallLive && M.LiveInSec > 0.f)
             {
                 const int32 Tick = CeilSeconds(M.LiveInSec);
-                if (Tick <= 3 && Tick != LastTick) { LastTick = Tick; OutCues.Add(ELDAudioCue::CountdownTick); }
+                // The knock's own sting covers the reset's first second: no tick on top of it.
+                const auto Fresh = [this, Now](EMoment Moment) { const double A = Age(Moment, Now); return A >= 0. && A < .6; };
+                const bool bQuiet = Fresh(EMoment::ScoreFor) || Fresh(EMoment::ScoreAgainst);
+                if (Tick <= 3 && Tick != LastTick) { LastTick = Tick; if (!bQuiet) { OutCues.Add(ELDAudioCue::CountdownTick); } }
             }
         }
         else if (Stage == EStage::Pick) { Start(EMoment::BallLive, Now, OutCues); }

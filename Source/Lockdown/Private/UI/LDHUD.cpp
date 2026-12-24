@@ -2925,16 +2925,18 @@ void ULDHUD::RebuildReadModelSections(ALDPlayerController& PlayerController,cons
         BuildStage=LDProgression::EMatchStage::VFXTestField;
     }
     bBuildPageOpenable=Playing||BuildStage==LDProgression::EMatchStage::VFXTestField;
+    // 淫人王 paints its own top bar (LDBrawlHud): the classic score bug and the minimap stand aside there.
+    const bool bBrawlWorld=LDRuleset::OfWorld(GetWorld())==ELDRuleset::Brawl;
     const bool bWorkshopOpen=bShow&&ChoicesPanel&&ChoicesPanel->IsTrayOpen();
     const bool bFightLinks=bShow&&!bWorkshopOpen&&!bDeathWait&&!bRestPhase;
     HudSetShown(MatchLinks,bFightLinks,ESlateVisibility::SelfHitTestInvisible);
     if(!bFightLinks){bBoardPinned=false;}
     else{HudSetText(Cast<UTextBlock>(ScoreToggle->GetContent()),PC->BindingLabel(TEXT("Scoreboard"))+
-        (Public.Showdown.bStarted?TEXT("  比分"):TEXT("  战况")));}
+        (bBrawlWorld?TEXT("  战绩"):Public.Showdown.bStarted?TEXT("  比分"):TEXT("  战况")));}
     // The build ring grows around the character: the strip, the minimap and the score bug stay in play while it is open.
     HudSetShown(Band,bShow,ESlateVisibility::Visible);
-    HudSetShown(PromptFrame,bShow&&!bWorkshopOpen,ESlateVisibility::Visible);HudSetShown(MapColumn,bShow,ESlateVisibility::Visible);
-    HudSetShown(PhaseBanner,bShow&&!bDeathWait,ESlateVisibility::SelfHitTestInvisible);
+    HudSetShown(PromptFrame,bShow&&!bWorkshopOpen,ESlateVisibility::Visible);HudSetShown(MapColumn,bShow&&!bBrawlWorld,ESlateVisibility::Visible);
+    HudSetShown(PhaseBanner,bShow&&!bDeathWait&&!bBrawlWorld,ESlateVisibility::SelfHitTestInvisible);
     HudSetShown(ResultPanel,bResults&&!Overlay,ESlateVisibility::Visible);
     if(bResults&&!Overlay){RefreshResult(*PC,*GS);}
     // The rings are world presentation: they follow the match even while a menu covers the HUD.
