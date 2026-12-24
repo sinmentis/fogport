@@ -1201,6 +1201,8 @@ int32 LDProgression::CardOfferSize(const FLDDemoContentParameters& Parameters, E
     case ELDCardOfferSource::Bounty:
     case ELDCardOfferSource::LeaderBounty: return int32(Parameters.BountyCardOffer);
     case ELDCardOfferSource::BossBuildCard: return 5;
+    // BRAWL.LoserOfferSize (checked equal to this when the brawl rules load).
+    case ELDCardOfferSource::BrawlLoser: return Parameters.Cards.OfferSize + 1;
     default: return Parameters.Cards.OfferSize;
     }
 }

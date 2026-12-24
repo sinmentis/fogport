@@ -397,7 +397,8 @@ bool ULDMapRegistry::Rebuild(FString& Error)
         TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
         for (auto* Part : Parts)
         {
-            if (LDNativeGround::IsSupport(*Part))
+            // The brawl arena stands only on its ring floors; its rails, pillars and court walls are blockers.
+            if (LDNativeGround::IsSupport(*Part) && (!bBrawlField || Part->ComponentHasTag(TEXT("LDBrawlFloor"))))
             {
                 AllSupport.Add(Part);
             }

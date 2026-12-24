@@ -1,0 +1,39 @@
+#include "Framework/LDBrawlRoster.h"
+
+namespace
+{
+const FLDBrawlRosterEntry RosterEntries[] = {
+    {TEXT("莽子"), TEXT("拳脚"), TEXT("莽的"), TEXT("breakout_boxer")},
+    {TEXT("钉哥"), TEXT("推人撞墙"), TEXT("钉人的"), TEXT("breakout_bowler")},
+    {TEXT("风筝"), TEXT("元素"), TEXT("放风筝的"), TEXT("breakout_reactor")},
+    {TEXT("老包"), TEXT("摆件阵地"), TEXT("守家的"), TEXT("breakout_foreman")},
+    {TEXT("铁门"), TEXT("架招反打"), TEXT("等你出手的"), TEXT("breakout_counter")},
+    {TEXT("快手"), TEXT("快手"), TEXT("连发的"), TEXT("breakout_brain_engine")},
+};
+
+TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>>& Assigned()
+{
+    static TMap<TWeakObjectPtr<const UWorld>, TMap<FGuid, int32>> Map;
+    return Map;
+}
+}
+
+TConstArrayView<FLDBrawlRosterEntry> LDBrawlRoster::Entries() { return MakeArrayView(RosterEntries); }
+
+void LDBrawlRoster::Assign(const UWorld* World, const TMap<FGuid, int32>& EntryOfContender)
+{
+    if (World) { Assigned().Add(World, EntryOfContender); }
+}
+
+const FLDBrawlRosterEntry* LDBrawlRoster::Of(const UWorld* World, const FGuid& Contender)
+{
+    const TMap<FGuid, int32>* Seats = World ? Assigned().Find(World) : nullptr;
+    const int32* Entry = Seats ? Seats->Find(Contender) : nullptr;
+    return Entry && RosterEntries[0].Name && *Entry >= 0 && *Entry < int32(UE_ARRAY_COUNT(RosterEntries)) ? &RosterEntries[*Entry] : nullptr;
+}
+
+void LDBrawlRoster::Clear(const UWorld* World)
+{
+    Assigned().Remove(World);
+    for (auto It = Assigned().CreateIterator(); It; ++It) { if (!It->Key.IsValid()) { It.RemoveCurrent(); } }
+}

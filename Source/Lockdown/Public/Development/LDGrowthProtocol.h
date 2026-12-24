@@ -81,7 +81,10 @@ enum class ELDCardOfferSource : uint8
     ElementCard = 16,
     // Each mid-match rest: REST.BuildOffers build-card offers (Rest) and REST.MechanismOffers drawn from the build cards that produce a base mechanic
     // (displace, creation, element or self gain; RestMechanism), each falling back like BuildCard.
-    Rest = 17, RestMechanism = 18
+    Rest = 17, RestMechanism = 18,
+    // 淫人王 plan v2: a brawl pick window's offers (ALDDevelopmentDirector::GrantBrawlOffers); BrawlLoser is the last duel
+    // loser's first offer, one card larger (BRAWL.LoserOfferSize).
+    Brawl = 19, BrawlLoser = 20
 };
 
 // What a field reward's build part gave: a card offer queued for the recipient (only the bounty kill), attribute points

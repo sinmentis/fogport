@@ -1,27 +1,92 @@
 {
   "ruleset": "brawl",
   "decision": "淫人王改造方案（第二版） https://claude.ai/artifact/YUgp3Ye2PTQ2FFPVVoydtX, approved by Shun 2026-12-24 for step 0/1",
-  "parameters": {},
+  "parameters": {
+    "VISION.RadiusCm": {
+      "unit": "cm",
+      "value": 4200
+    }
+  },
   "rules": {
-    "BRAWL.Seats": {"unit": "count", "value": 6},
-    "BRAWL.Level": {"unit": "count", "value": 8},
-    "BRAWL.PickFirstSec": {"unit": "s", "value": 45},
-    "BRAWL.PickSec": {"unit": "s", "value": 30},
-    "BRAWL.EntrySec": {"unit": "s", "value": 3},
-    "BRAWL.BallResetSec": {"unit": "s", "value": 4},
-    "BRAWL.BallCapSec": {"unit": "s", "value": 35},
-    "BRAWL.RoundSettleSec": {"unit": "s", "value": 3},
-    "BRAWL.DuelWins": {"unit": "count", "value": 2},
-    "BRAWL.FinalWins": {"unit": "count", "value": 3},
-    "BRAWL.FinalLeaderHead": {"unit": "count", "value": 1},
-    "BRAWL.FirstRoundPicks": {"unit": "count", "value": 4},
-    "BRAWL.RoundPicks": {"unit": "count", "value": 2},
-    "BRAWL.OfferSize": {"unit": "count", "value": 3},
-    "BRAWL.LoserOfferSize": {"unit": "count", "value": 4},
-    "BRAWL.PickRerolls": {"unit": "count", "value": 1},
-    "BRAWL.LoserExtraRerolls": {"unit": "count", "value": 1},
-    "BRAWL.FamilyBias": {"unit": "ratio", "value": 0.5},
-    "BRAWL.ArenaRadius": {"unit": "cm", "value": 700},
-    "BRAWL.EntryRadius": {"unit": "cm", "value": 550}
+    "BRAWL.Seats": {
+      "unit": "count",
+      "value": 6
+    },
+    "BRAWL.Level": {
+      "unit": "count",
+      "value": 8
+    },
+    "BRAWL.PickFirstSec": {
+      "unit": "s",
+      "value": 45
+    },
+    "BRAWL.PickSec": {
+      "unit": "s",
+      "value": 30
+    },
+    "BRAWL.EntrySec": {
+      "unit": "s",
+      "value": 3
+    },
+    "BRAWL.BallResetSec": {
+      "unit": "s",
+      "value": 4
+    },
+    "BRAWL.BallCapSec": {
+      "unit": "s",
+      "value": 35
+    },
+    "BRAWL.RoundSettleSec": {
+      "unit": "s",
+      "value": 3
+    },
+    "BRAWL.DuelWins": {
+      "unit": "count",
+      "value": 2
+    },
+    "BRAWL.FinalWins": {
+      "unit": "count",
+      "value": 3
+    },
+    "BRAWL.FinalLeaderHead": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.FirstRoundPicks": {
+      "unit": "count",
+      "value": 4
+    },
+    "BRAWL.RoundPicks": {
+      "unit": "count",
+      "value": 2
+    },
+    "BRAWL.OfferSize": {
+      "unit": "count",
+      "value": 3
+    },
+    "BRAWL.LoserOfferSize": {
+      "unit": "count",
+      "value": 4
+    },
+    "BRAWL.PickRerolls": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.LoserExtraRerolls": {
+      "unit": "count",
+      "value": 1
+    },
+    "BRAWL.FamilyBias": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "BRAWL.ArenaRadius": {
+      "unit": "cm",
+      "value": 700
+    },
+    "BRAWL.EntryRadius": {
+      "unit": "cm",
+      "value": 550
+    }
   }
 }

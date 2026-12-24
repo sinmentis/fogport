@@ -12,7 +12,7 @@ namespace LDDemoEntry
     inline constexpr TCHAR VFXTestMap[] = TEXT("/Game/测试关卡");
     inline constexpr TCHAR VFXTestWorldId[] = TEXT("vfx_test");
     // 淫人王 plan v2: the brawl arena map (three identical rings; its layout contract is ALDBrawlGameMode::CollectSeats).
-    inline constexpr TCHAR BrawlMap[] = TEXT("/Game/Lockdown/Brawl/L_Brawl");
+    inline constexpr TCHAR BrawlMap[] = TEXT("/Game/Lockdown/Brawl/Maps/L_BrawlArena");
     inline constexpr TCHAR BrawlWorldId[] = TEXT("brawl");
     LOCKDOWN_API UClass* ExpectedGameMode(const UWorld* World);
     inline constexpr TCHAR WorldDefinition[] = TEXT("/Game/Lockdown/Generated/Data/DA_DemoWorld");

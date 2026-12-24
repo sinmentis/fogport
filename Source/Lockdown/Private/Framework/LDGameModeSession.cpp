@@ -1,3 +1,4 @@
+#include "Framework/LDBrawlRoster.h"
 #include "Framework/LDGameMode.h"
 #include "Framework/LDMatchLifecycleTypes.h"
 #include "Framework/LDVFXTestGameMode.h"
@@ -1085,6 +1086,17 @@ TArray<FString> ALDGameMode::OpponentAINames(TConstArrayView<FGuid> Slots) const
     for (const auto& Pair : Contenders)
     {
         if (Pair.Value.Kind == ELDContenderKind::Human) { Humans.AddUnique(Pair.Value.Name); }
+    }
+    // 淫人王 plan v2: the brawl's opponent seats are the roster's entries in slot order.
+    if (IsBrawlMode())
+    {
+        TArray<FString> Names;
+        const TConstArrayView<FLDBrawlRosterEntry> Roster = LDBrawlRoster::Entries();
+        for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+        {
+            Names.Add(Roster.IsValidIndex(Slot) ? FString(Roster[Slot].Name) : FString::Printf(TEXT("AI 对手 %d"), Slot + 1));
+        }
+        return Names;
     }
     return LDMatchLifecycle::ResolveOpponentAINames(Slots, Humans, IsVFXTestMode());
 }

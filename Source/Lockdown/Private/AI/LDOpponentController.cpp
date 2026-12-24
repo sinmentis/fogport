@@ -26,6 +26,7 @@
 #include "Vision/LDVisionDirector.h"
 #include "World/LDCampLifecycle.h"
 #include "World/LDWorldQueryTypes.h"
+#include "Framework/LDBrawlRoster.h"
 
 namespace LDOpponentControllerDetail
 {
@@ -657,6 +658,15 @@ void ALDOpponentController::Tick(float DeltaSeconds)
     }
     SettleBuild(*Mode, Frame.Self, NowMs, Problem);
     ComposeFrame(Frame);
+    // 淫人王 plan v2: a brawl roster opponent always builds toward its family's preset (no chance roll).
+    if (!Policy.bBreakoutDrawn)
+    {
+        if (const FLDBrawlRosterEntry* Entry = LDBrawlRoster::Of(GetWorld(), Binding.GetContender()))
+        {
+            Policy.BreakoutGoal = FName(Entry->BreakoutGoal);
+            Policy.bBreakoutDrawn = true;
+        }
+    }
     const FLDOpponentDecision Decision = [&]()
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDAI_Decide);

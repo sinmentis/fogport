@@ -132,6 +132,11 @@ public:
     bool GrantRestRerolls(const FLDGameplayWritePermit& Permit, FString& Error);
     // Each mid-match rest: every contender's Rest and RestMechanism offers (REST.BuildOffers, REST.MechanismOffers) join its card queue.
     bool GrantRestOffers(const FLDGameplayWritePermit& Permit, FString& Error);
+    // 淫人王 plan v2: a pick window queues Offers[c] card offers for each contender c (the first a BrawlLoser offer for the
+    // last duel's Losers, the rest Brawl offers) and adds Rerolls (+ LoserRerolls for a loser) card rerolls. Either world
+    // permit; only the progression changes.
+    bool GrantBrawlOffers(const TMap<FGuid, int32>& Offers, const TSet<FGuid>& Losers, int32 Rerolls, int32 LoserRerolls,
+        const FLDGameplayWritePermit& Permit, FString& Error);
     // Transactions in rest RestIndex: every build holds at least RestIndex + 1 open skill slots (R0 Q, R1 W, R2 E), each
     // with its default delivery. A slot whose skill is winding up opens at the next boundary.
     bool OpenRestSlots(uint8 RestIndex, const FLDGameplayWritePermit& Permit, FString& Error);

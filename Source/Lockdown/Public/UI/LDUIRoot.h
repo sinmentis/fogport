@@ -239,6 +239,8 @@ private:
     UPROPERTY() TObjectPtr<UWidget> PracticeCard;
     LDPracticeSteps::FTracker PracticeSteps;
     void TickPracticeSteps(const ALDPlayerController& PC,bool bShown);
+    // 淫人王 plan v2: the brawl board line over the HUD (round, own duel, record), from ALDBrawlBoard.
+    void TickBrawlBoard(const ALDPlayerController& PC,bool bShown);
     // Title and room entry share the left edge, not the match workshop's layout.
     UPROPERTY() TObjectPtr<USizeBox> FrontendPage;
     UPROPERTY() TObjectPtr<UVerticalBox> MainMenu;
@@ -327,6 +329,8 @@ private:
     UPROPERTY() TObjectPtr<UWidget> PracticeRow;
     UPROPERTY() TObjectPtr<UWidget> BrawlRow;
     UPROPERTY() TObjectPtr<UTextBlock> BrawlState;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlBoardLine;
+    UPROPERTY() TObjectPtr<UTextBlock> BrawlTableLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;
     // The line-up's places (RebuildRoster changes only the ones that changed) and the two 「+ AI」 places, right and left.
     TArray<FLDLobbyPlace> LobbySeats;

@@ -125,10 +125,11 @@ bool FLDBrawlTournament::CloseRound(FString& Error)
         const int32 Winner = Duel.Side[Duel.Winner];
         const int32 Loser = Duel.Side[1 - Duel.Winner];
         LastLost.Add(Loser);
-        ++Table[Winner].Played;
-        ++Table[Loser].Played;
         if (!IsPlacementRound())
         {
+            // Wins and played count the round robin only; the placement round decides the places.
+            ++Table[Winner].Played;
+            ++Table[Loser].Played;
             ++Table[Winner].Wins;
             HeadToHead.Add(TPair<int32, int32>(Winner, Loser));
         }

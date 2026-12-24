@@ -2,6 +2,7 @@
 
 #include "Framework/LDGameMode.h"
 #include "Development/LDDemoRuleset.h"
+#include "Framework/LDBrawlTournament.h"
 #include "LDBrawlGameMode.generated.h"
 
 class APlayerStart;
@@ -11,12 +12,9 @@ class APlayerStart;
 // the practice field (IsDirectFieldMode): no timeline rests, pacing, camps or turf. Combat, growth and lives are the shared
 // authorities; this class adds only the brawl's flow on its own hooks (AdvanceModeWorld, CloseModeIfDue, NoteModeDeath).
 //
-// The arena map's contract (the arena thread authors /Game/Lockdown/Brawl/L_Brawl against it):
-//  - one walkable support surface with baked navigation (ULDSceneAuthoringLibrary::BakeNavigation), like the practice field;
-//  - six player starts tagged BrawlSeat1..BrawlSeat6, not editor-only: seats 2k-1 and 2k are ring k's two entry points on
-//    one of its diagonals, BRAWL.EntryRadius from its centre (ring centre = their midpoint); rings at least
-//    2 x BRAWL.ArenaRadius + 600 cm apart centre to centre;
-//  - the rails, pillars and gaps (step 4) are scenery the rules read from the ring circle, not from collision.
+// The arena map (/Game/Lockdown/Brawl/Maps/L_BrawlArena, docs/systems/BRAWL_ARENA.md): three ALDBrawlArena rings, each
+// in its own walled court, their floors tagged LDBrawlFloor; six player starts brawl_<ring>_<side> on the entry points.
+// Seat s is ring s / 2, side s % 2. The rings' rails, gaps, pillars and lighting follow SetState from this class.
 UCLASS()
 class LOCKDOWN_API ALDBrawlGameMode : public ALDGameMode
 {
@@ -26,6 +24,7 @@ public:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;
     virtual void PostLogin(APlayerController* NewPlayer) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual ELDRuleset GetRuleset() const override { return ELDRuleset::Brawl; }
 
     static constexpr int32 Rings = 3;
@@ -46,8 +45,58 @@ public:
     virtual bool AdvanceModeWorld(const FLDGameplayWritePermit& Permit, FString& Error) override;
     virtual bool ModeSpawnPoint(const FGuid& Contender, FVector& OutFootCm, FName& OutSurface, FRotator& OutRotation) const override;
     virtual bool ModeIsolationGroup(const FGuid& Contender, FGuid& OutGroup) const override;
+    virtual bool CloseModeIfDue(const FLDGameplayWritePermit& Permit, FString& Error) override;
+    virtual void NoteModeDeath(const FLDCommittedDeath& Fact, const FGuid& Killer) override;
+    virtual int64 NextModeDueMs() const override;
+
+    // The flow of one match: a pick window, the three duels, a short settle, six times; then the result.
+    enum class EStage : uint8 { Waiting, Pick, Fight, Settle, Over };
+    EStage GetStage() const { return Stage; }
+    const FLDBrawlTournament& GetTournament() const { return Table; }
 
 protected:
+    // One ring's ball: Reset (both bodies stand protected at their entry points) until LiveAtMs, then Live until a
+    // knockout or the BallCap; Done once its duel is decided.
+    enum class EBall : uint8 { Idle, Placing, Reset, Live, Done };
+    struct FRing
+    {
+        EBall Ball = EBall::Idle;
+        int64 LiveAtMs = 0;
+        int64 BallStartMs = 0;
+        // Protection end and the ball state to enter once both bodies stand again (Placing).
+        int64 PlaceProtectUntilMs = 0;
+        EBall AfterPlace = EBall::Reset;
+        // The side that scored a knockout this step (the victim's opponent), INDEX_NONE without one.
+        int32 PendingScorer = INDEX_NONE;
+        // The victim's remaining life is 0; the scorer's is read when the ball is scored.
+        int32 PendingVictim = INDEX_NONE;
+    };
+    bool AdvanceFlow(const FLDGameplayWritePermit& Permit, FString& Error);
+    bool StartRound(int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    bool AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Retires both duelists' living bodies and starts placing them at their entry points (Placing); the protection runs to
+    // ProtectUntil and the ring then enters After.
+    bool BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall After, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Places the ring's bodies jointly once both are bodiless and free to stand; bPlaced false to retry next boundary.
+    bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
+    bool ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    // Remaining life ratio (bp) of side Side of ring Ring; 0 without a living body.
+    int32 LifeBpOf(int32 Ring, int32 Side) const;
+    FGuid SeedId(int32 Seed) const { return RosterOrder.IsValidIndex(Seed) ? RosterOrder[Seed] : FGuid(); }
+    bool QueuePicks(const FLDGameplayWritePermit& Permit, FString& Error);
+    bool HumansPicked() const;
+    void PushArenaStates();
+    void PublishBoard();
+    FString SeatName(int32 Seed) const;
+
+    FLDBrawlTournament Table;
+    EStage Stage = EStage::Waiting;
+    int64 StageEndsMs = 0;
+    int64 StageStartMs = 0;
+    TArray<FRing> RingStates;
+    UPROPERTY(Transient) TObjectPtr<class ALDBrawlBoard> Board;
+    bool bCloseDue = false;
+
     void TryStartBrawl();
     // Puts every living contender's body into its ring's isolation group.
     bool SyncRingGroups(const FLDGameplayWritePermit& Permit, FString& Error);

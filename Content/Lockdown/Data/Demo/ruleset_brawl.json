@@ -12383,7 +12383,7 @@
       },
       "VISION.RadiusCm": {
         "denominator": 1,
-        "numerator": 1120,
+        "numerator": 4200,
         "unit": "cm"
       },
       "VISION.SightGraceSec": {
@@ -14574,7 +14574,9 @@
   },
   "format": "lockdown-ruleset",
   "format_revision": 1,
-  "overridden": [],
+  "overridden": [
+    "VISION.RadiusCm"
+  ],
   "rules": {
     "BRAWL.ArenaRadius": {
       "cm": 700,

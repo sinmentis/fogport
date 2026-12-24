@@ -1,0 +1,89 @@
+#include "Misc/AutomationTest.h"
+#include "Framework/LDBrawlTournament.h"
+#include "Development/LDDemoRuleset.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlRobinTest, "Lockdown.Rules.Brawl.RoundRobin",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlRobinTest::RunTest(const FString&)
+{
+    // Six seats, five rounds: every pair meets exactly once and nobody plays twice in a round.
+    TSet<TPair<int32, int32>> Met;
+    for (int32 Round = 0; Round < 5; ++Round)
+    {
+        TSet<int32> Busy;
+        for (const TPair<int32, int32>& Pair : FLDBrawlTournament::RobinPairs(6, Round))
+        {
+            TestFalse(TEXT("Seat plays once a round"), Busy.Contains(Pair.Key) || Busy.Contains(Pair.Value));
+            Busy.Add(Pair.Key);
+            Busy.Add(Pair.Value);
+            Met.Add(TPair<int32, int32>(FMath::Min(Pair.Key, Pair.Value), FMath::Max(Pair.Key, Pair.Value)));
+        }
+        TestEqual(TEXT("Three duels a round"), Busy.Num(), 6);
+    }
+    TestEqual(TEXT("All fifteen pairs meet once"), Met.Num(), 15);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlTableTest, "Lockdown.Rules.Brawl.TableAndChampionship",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlTableTest::RunTest(const FString&)
+{
+    FLDBrawlRules Rules;
+    FLDBrawlTournament Table;
+    FString Error;
+    if (!TestTrue(TEXT("Begins"), Table.Begin(Rules, Error))) { return false; }
+    const int32 Full[2] = {10000, 10000};
+    const int32 Half[2] = {5000, 2000};
+    // Round robin: the lower seed always wins 2-0, except seat 5 beats seat 4 2-1.
+    for (int32 Round = 0; Round < Rules.RobinRounds(); ++Round)
+    {
+        if (!TestTrue(TEXT("Pairs"), Table.PairRound(Error))) { return false; }
+        for (int32 Ring = 0; Ring < Table.Duels().Num(); ++Ring)
+        {
+            const FLDBrawlDuel Duel = Table.Duels()[Ring];
+            int32 Winner = Duel.Side[0] < Duel.Side[1] ? 0 : 1;
+            const bool bUpset = FMath::Min(Duel.Side[0], Duel.Side[1]) == 4 && FMath::Max(Duel.Side[0], Duel.Side[1]) == 5;
+            if (bUpset)
+            {
+                Winner = Duel.SideOf(5);
+                TestFalse(TEXT("1-0"), Table.ScoreBall(Ring, 1 - Winner, Half, Error));
+            }
+            // A capped tie replays without a score.
+            TestFalse(TEXT("Replay"), Table.ScoreBall(Ring, INDEX_NONE, Full, Error));
+            TestFalse(TEXT("First KO"), Table.ScoreBall(Ring, Winner, Half, Error));
+            TestTrue(TEXT("Second KO decides"), Table.ScoreBall(Ring, Winner, Full, Error));
+        }
+        TestTrue(TEXT("Round done"), Table.IsRoundDone());
+        if (!TestTrue(TEXT("Closes"), Table.CloseRound(Error))) { return false; }
+    }
+    const TArray<int32> Ranked = Table.Ranking();
+    TestEqual(TEXT("Seat 0 leads on 5 wins"), Ranked[0], 0);
+    TestEqual(TEXT("Seat 1 second"), Ranked[1], 1);
+    // Seat 5 took its one win from seat 4, who has none.
+    TestEqual(TEXT("Upset winner is fifth"), Ranked[4], 5);
+    TestEqual(TEXT("Winless seat is last"), Ranked[5], 4);
+    TestTrue(TEXT("Placement round"), Table.IsPlacementRound());
+    if (!TestTrue(TEXT("Pairs placement"), Table.PairRound(Error))) { return false; }
+    const FLDBrawlDuel Final = Table.Duels()[0];
+    TestEqual(TEXT("Championship is first v second"), Final.Side[0], 0);
+    TestEqual(TEXT("Championship opponent"), Final.Side[1], 1);
+    TestEqual(TEXT("Championship to three"), Final.Target, Rules.FinalWins);
+    TestEqual(TEXT("Leader starts one up"), Final.KOs[0], Rules.FinalLeaderHead);
+    TestEqual(TEXT("Third v fourth"), Table.Duels()[1].Target, Rules.DuelWins);
+    // The second seed wins the championship 3-1.
+    for (int32 Ball = 0; Ball < 3; ++Ball) { Table.ScoreBall(0, 1, Half, Error); }
+    TestTrue(TEXT("Championship decided"), Table.Duels()[0].IsDone());
+    for (int32 Ring = 1; Ring < 3; ++Ring) { Table.ScoreBall(Ring, 0, Full, Error); Table.ScoreBall(Ring, 0, Full, Error); }
+    if (!TestTrue(TEXT("Closes placement"), Table.CloseRound(Error))) { return false; }
+    TestTrue(TEXT("Over"), Table.IsOver());
+    const TArray<int32> Places = Table.FinalPlaces();
+    TestEqual(TEXT("Champion is the final's winner"), Places.Num() > 0 ? Places[0] : -1, 1);
+    TestEqual(TEXT("Runner-up"), Places.Num() > 1 ? Places[1] : -1, 0);
+    TestEqual(TEXT("Placement round adds no wins"), Table.StandingOf(1).Wins, 4);
+    TestFalse(TEXT("No ball after the end"), Table.PairRound(Error));
+    return true;
+}
+
+#endif

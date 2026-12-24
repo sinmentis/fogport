@@ -119,7 +119,7 @@ FString LDBuildRing::BatchSource(const FLDCardOfferView& Offer)
     case ELDCardOfferSource::BossKill: case ELDCardOfferSource::BossBuildCard: return TEXT("Boss");
     case ELDCardOfferSource::Locker: return LDTerms::Locker;
     case ELDCardOfferSource::Peddler: return LDTerms::Peddler;
-    case ELDCardOfferSource::Arena: return TEXT("擂台");
+    case ELDCardOfferSource::Arena: case ELDCardOfferSource::Brawl: case ELDCardOfferSource::BrawlLoser: return TEXT("擂台");
     case ELDCardOfferSource::MiniFlag: return TEXT("小旗");
     default: return TEXT("野外");
     }

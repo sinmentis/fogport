@@ -10,6 +10,7 @@
 #include "Evaluation/LDEvaluationSeeds.h"
 #include "Framework/LDGameMode.h"
 #include "Framework/LDVFXTestGameMode.h"
+#include "Development/LDDemoRuleset.h"
 
 namespace
 {
@@ -322,7 +323,35 @@ bool ALDDevelopmentDirector::BeginMatch(const FLDMatchContext& InMatch, const TA
         Error = TEXT("Growth requires exactly three active skill slots (Q/W/E) and the point-bought stats.");
         return false;
     }
-    const FLDGrowthBuild StartBuild = LDProgression::StartBuild(Definitions);
+    FLDGrowthBuild StartBuild = LDProgression::StartBuild(Definitions);
+    // 淫人王 plan v2: every contender plays the whole brawl at BRAWL.Level with Q/W/E open and the level's points spread
+    // evenly over the stats in design order (均衡加点); only the cards differ.
+    int64 StartXP = 0;
+    const bool bBrawl = LDRuleset::OfWorld(GetWorld()) == ELDRuleset::Brawl;
+    if (bBrawl)
+    {
+        FLDBrawlRules BrawlRules;
+        if (!LDDemoRuleset::LoadBrawlRules(BrawlRules, Error)) { return false; }
+        if (BrawlRules.Level < 1 || BrawlRules.Level > Definitions.Progression.MaxLevel
+            || !Definitions.Progression.XPThresholds.IsValidIndex(BrawlRules.Level - 1))
+        {
+            Error = TEXT("BRAWL.Level is outside the progression table.");
+            return false;
+        }
+        StartBuild = LDProgression::StartBuild(Definitions, uint8(Definitions.Progression.ActiveSlots));
+        StartBuild.Level = uint8(BrawlRules.Level);
+        StartXP = Definitions.Progression.XPThresholds[BrawlRules.Level - 1];
+        int64 Points = 0;
+        if (LDProgression::EarnedPoints(Definitions, StartBuild.Level, StartXP, Points) != ELDGrowthReason::None
+            || StartBuild.StatPoints.IsEmpty() || Points < 0)
+        {
+            Error = TEXT("The brawl level's points could not be derived.");
+            return false;
+        }
+        for (int64 Point = 0; Point < Points; ++Point) { ++StartBuild.StatPoints[int32(Point % StartBuild.StatPoints.Num())]; }
+        UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_BUILD level=%d xp=%lld points=%lld slots=%u"), BrawlRules.Level, StartXP, Points,
+            uint32(StartBuild.SlotCount));
+    }
     if (StartBuild.ActiveInSlot(0) == INDEX_NONE)
     {
         Error = TEXT("The approved catalog has no default Q delivery.");
@@ -350,6 +379,7 @@ bool ALDDevelopmentDirector::BeginMatch(const FLDMatchContext& InMatch, const TA
         FRecord& Record = NewRecords.Add(Id);
         Record.Build = StartBuild;
         Record.Progression.Revision = 1;
+        Record.Progression.CumulativeXP = StartXP;
         // Spec §6.4: the R0 opening card offer and the match's free rerolls.
         uint16 First = 0, Last = 0;
         if (LDProgression::QueueCardOffers(Record.Progression, ELDCardOfferSource::Opening, 1, First, Last) != ELDGrowthReason::None)
@@ -1170,6 +1200,52 @@ bool ALDDevelopmentDirector::GrantRestOffers(const FLDGameplayWritePermit& Permi
         UE_LOG(LogLDGrowth, Log, TEXT("LD_REST_OFFERS t=%lld contender=%s offers=%u-%u"), GameMode->GetAuthorityNowMs(),
             *LDLog::Id(Pair.Key), uint32(First), uint32(MechanismLast));
     }
+    return true;
+}
+
+bool ALDDevelopmentDirector::GrantBrawlOffers(const TMap<FGuid, int32>& Offers, const TSet<FGuid>& Losers, int32 Rerolls,
+    int32 LoserRerolls, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    ALDGameMode* GameMode = Mode();
+    if (!GameMode || !GameMode->Growth || !Content.IsValid() || Permit.GetBoundary().Match != Match
+        || GameMode->ValidateWritePermit(Permit, Permit.GetPhase()) != ELDCommitReject::None)
+    {
+        Error = TEXT("brawl offers need a world permit and the growth domain");
+        return false;
+    }
+    for (const TPair<FGuid, int32>& Pair : Offers)
+    {
+        FRecord* Record = Records.Find(Pair.Key);
+        if (!Record || Pair.Value < 0 || Record->Progression.Revision == MAX_uint64
+            || int32(Record->Progression.CardOffersEarned) + Pair.Value > int32(MAX_uint16))
+        {
+            Error = FString::Printf(TEXT("brawl offers of %s are invalid"), *LDLog::Id(Pair.Key));
+            return false;
+        }
+        if (Pair.Value == 0) { continue; }
+        FLDProgressionState& Progression = Record->Progression;
+        const bool bLoser = Losers.Contains(Pair.Key);
+        uint16 First = 0, Last = 0, RestFirst = 0, RestLast = 0;
+        // The last duel's loser sees one more card in the first offer of the window (BRAWL.LoserOfferSize).
+        ELDGrowthReason Reason = LDProgression::QueueCardOffers(Progression,
+            bLoser ? ELDCardOfferSource::BrawlLoser : ELDCardOfferSource::Brawl, 1, First, Last);
+        if (Reason == ELDGrowthReason::None && Pair.Value > 1)
+        {
+            Reason = LDProgression::QueueCardOffers(Progression, ELDCardOfferSource::Brawl, Pair.Value - 1, RestFirst, RestLast);
+        }
+        if (Reason != ELDGrowthReason::None)
+        {
+            Error = FString::Printf(TEXT("The brawl offers to %s were refused: %s."), *LDLog::Id(Pair.Key), LDGrowthWire::ReasonName(Reason));
+            return false;
+        }
+        Progression.CardRerollsGranted += Rerolls + (bLoser ? LoserRerolls : 0);
+        ++Progression.Revision;
+        DrawCardHead(Pair.Key, *Record);
+        GameMode->Growth->MarkDirty(Pair.Key);
+        UE_LOG(LogLDGrowth, Display, TEXT("LD_BRAWL_OFFERS t=%lld contender=%s offers=%d loser=%d rerolls=%d"),
+            GameMode->GetAuthorityNowMs(), *LDLog::Id(Pair.Key), Pair.Value, bLoser ? 1 : 0, Rerolls + (bLoser ? LoserRerolls : 0));
+    }
+    Error.Reset();
     return true;
 }
 
