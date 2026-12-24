@@ -191,6 +191,8 @@ struct FLDOpponentDuel
     int64 ReactionMeanMs = 300, ReactionSdMs = 80;
     int32 MissBp = 0;
     double PreferCm = 150;
+    // The own ring's ball is live (the public board): outside it nobody can act, so the body waits where it stands.
+    bool bLive = true;
     // The ring (public static geometry and its live boundary); RingRadiusCm 0 when the body stands in none.
     FVector RingCentreCm = FVector::ZeroVector;
     double RingRadiusCm = 0;
@@ -272,7 +274,14 @@ struct FLDOpponentPublicMatch
     // progress T at NowMs; #97 camp growth stages count T.
     FLDTimelineView Timeline;
     int64 FieldNowMs = 0;
-    LDProgression::EMatchStage BuildStage() const { return LDProgression::StageForPublic(Phase, Timeline); }
+    // 淫人王: the public board's stage and round (255: not a brawl).
+    uint8 BrawlStage = 255;
+    uint8 BrawlRound = 0;
+    LDProgression::EMatchStage BuildStage() const
+    {
+        const LDProgression::EMatchStage Shared = LDProgression::StageForPublic(Phase, Timeline);
+        return BrawlStage == 255 || Shared == LDProgression::EMatchStage::Closed ? Shared : LDProgression::StageForBrawl(BrawlStage);
+    }
     // D26: the public point of the current airdrop while it is announced or on the ground; None otherwise.
     FName AirdropPOI;
     bool bAirdropLanded = false;

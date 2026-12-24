@@ -51,6 +51,7 @@ RULES = {
         "BRAWL.PickSec": ("s", 5, 120),
         "BRAWL.EntrySec": ("s", 0, 10),
         "BRAWL.BallResetSec": ("s", 1, 10),
+        "BRAWL.BallFinishSec": ("s", 0, 5),
         "BRAWL.BallCapSec": ("s", 10, 120),
         "BRAWL.RoundSettleSec": ("s", 0, 10),
         "BRAWL.DuelWins": ("count", 1, 5),
@@ -196,6 +197,35 @@ def _apply_skill_scales(name, skills, author):
                         effect[field] = _scaled(effect[field], exact["damage"])
 
 
+def _apply_card_scales(name, build, author):
+    """The build rules that are plain numbers of a card, applied to the author document in place: every build card's damage
+    rows (BUILD.CardDamageScale; the stat term CARDS.SkillScale* a card also adds stays whole, as in the offline model) and
+    the momentum and cooldown of its craft_cost row (BUILD.CardCostScale, an amplifier's BUILD.AmpCardCostScale; never its
+    windup). A cost scaled to nothing leaves the row, and an emptied row leaves the card. The server's charge, the owner's
+    price and the opponents' plan then read one number."""
+    rules = {key: Decimal(str(row["value"])) for key, row in build["rules"].items()}
+    amps = set(build["amp_cards"])
+    for card in author["cards"]:
+        if card["form"] != "build":
+            continue
+        cost = rules["BUILD.AmpCardCostScale" if card["id"] in amps else "BUILD.CardCostScale"]
+        kept = []
+        for effect in card["effects"]:
+            if effect["op"] == "damage":
+                for field in [key for key, value in effect.items() if type(value) is dict]:
+                    effect[field] = _scaled(effect[field], rules["BUILD.CardDamageScale"])
+            elif effect["op"] == "craft_cost":
+                for field in ("momentum", "cooldown"):
+                    if field in effect:
+                        effect[field] = _scaled(effect[field], cost)
+                        if effect[field]["value"] == 0:
+                            del effect[field]
+                if set(effect) == {"op"}:
+                    continue
+            kept.append(effect)
+        card["effects"] = kept
+
+
 def _project_build(name, build, author):
     source = f"{SOURCE}/{name}.json"
     shape = {"rules", "skills", *BUILD_CARDS}
@@ -267,6 +297,7 @@ def compile_ruleset(name, root=ROOT):
         derived["parameters"][key] = deepcopy(row)
     build = _project_build(name, overlay["build"], author)
     _apply_skill_scales(name, overlay["build"]["skills"], derived)
+    _apply_card_scales(name, overlay["build"], derived)
     content = _compile_author_document(root, derived, inputs)
     rules = overlay["rules"]
     require(type(rules) is dict and set(rules) == set(RULES[name]), "RulesetRules", source,
@@ -279,6 +310,8 @@ def compile_ruleset(name, root=ROOT):
     if name == "brawl":
         require(projected["BRAWL.EntryRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"], "RulesetRule", source,
                 "the entry points stand inside the arena")
+        require(projected["BRAWL.BallFinishSec"]["ms"] + 1000 <= projected["BRAWL.BallResetSec"]["ms"], "RulesetRule", source,
+                "the finish leaves at least a second of the reset to stand up again")
     document = canonical({
         "format": FORMAT,
         "format_revision": FORMAT_REVISION,

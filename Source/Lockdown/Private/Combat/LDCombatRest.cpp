@@ -221,6 +221,25 @@ void ALDCombatDirector::RetireBodyForPhase(const FLDCombatBodyRef& Body)
     RemoveRegisteredBody(Body);
 }
 
+bool ALDCombatDirector::EndEntityEffects(const FGuid& Entity, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    const ALDGameMode* Mode=Core();
+    if (!Mode || Mode->ValidateWritePermit(Permit,ELDCommitPhase::RespawnsAndWorld)!=ELDCommitReject::None)
+    {
+        Error=TEXT("Ending an entity's effects needs the current RespawnsAndWorld permit.");
+        return false;
+    }
+    CancelEntityEffects(Entity);
+    Tethers.RemoveAll([&Entity](const FLDCombatTether& Tie)
+        { return Tie.Caster.Victim.EntityId==Entity || Tie.Target.Victim.EntityId==Entity; });
+    AutoRecasts.RemoveAll([&Entity](const FLDCombatAutoRecast& Row) { return Row.Body.Victim.EntityId==Entity; });
+    DuelCasts.RemoveAll([&Entity](const FDuelCastWatch& Watch) { return Watch.Caster.Victim.EntityId==Entity; });
+    ALDCharacter* Actor=nullptr;
+    FLDBodyCombatState* Body=FindEntityBody(Entity,&Actor);
+    Error.Reset();
+    return !Body || Body->bPendingDeath || ClearBodyForPhase(*Body,Actor,Mode->GetAuthorityNowMs(),Error);
+}
+
 bool ALDCombatDirector::ClearBodyForPhase(FLDBodyCombatState& Body, ALDCharacter* Actor, int64 NowMs, FString& Error)
 {
     // An unreleased action of a body that stays (a world body, a training pair) ends unreleased.

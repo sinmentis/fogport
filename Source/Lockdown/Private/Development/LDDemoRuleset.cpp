@@ -115,6 +115,7 @@ bool ProjectBrawlRules(const TSharedPtr<FJsonObject>& Rules, FLDBrawlRules& Out,
         && ReadRule(Rules, TEXT("BRAWL.PickSec"), TEXT("ms"), R.PickMs, 5000, 120000, Check)
         && ReadRule(Rules, TEXT("BRAWL.EntrySec"), TEXT("ms"), R.EntryMs, 0, 10000, Check)
         && ReadRule(Rules, TEXT("BRAWL.BallResetSec"), TEXT("ms"), R.BallResetMs, 1000, 10000, Check)
+        && ReadRule(Rules, TEXT("BRAWL.BallFinishSec"), TEXT("ms"), R.BallFinishMs, 0, 5000, Check)
         && ReadRule(Rules, TEXT("BRAWL.BallCapSec"), TEXT("ms"), R.BallCapMs, 10000, 120000, Check)
         && ReadRule(Rules, TEXT("BRAWL.RoundSettleSec"), TEXT("ms"), R.RoundSettleMs, 0, 10000, Check)
         && ReadRule(Rules, TEXT("BRAWL.DuelWins"), TEXT("count"), DuelWins, 1, 5, Check)
@@ -129,8 +130,10 @@ bool ProjectBrawlRules(const TSharedPtr<FJsonObject>& Rules, FLDBrawlRules& Out,
         && ReadRule(Rules, TEXT("BRAWL.FamilyBias"), TEXT("ratio"), R.FamilyBiasBp, 0, 10000, Check)
         && ReadRule(Rules, TEXT("BRAWL.ArenaRadius"), TEXT("cm"), ArenaCm, 300, 2000, Check)
         && ReadRule(Rules, TEXT("BRAWL.EntryRadius"), TEXT("cm"), EntryCm, 100, 1900, Check)
-        && Check.Require(Rules->Values.Num() == 20, TEXT("ruleset.rules"), TEXT("unexpected rule"))
+        && Check.Require(Rules->Values.Num() == 21, TEXT("ruleset.rules"), TEXT("unexpected rule"))
         && Check.Require(EntryCm < ArenaCm, TEXT("ruleset.rules"), TEXT("the entry points stand inside the arena"))
+        && Check.Require(R.BallFinishMs + 1000 <= R.BallResetMs, TEXT("ruleset.rules"),
+            TEXT("the finish leaves at least a second of the reset to stand up again"))
         && Check.Require(FinalWins > Head, TEXT("ruleset.rules"), TEXT("the final's head start leaves a ball to play"));
     if (!bRead) { return false; }
     R.Seats = int32(Seats); R.Level = int32(Level); R.DuelWins = int32(DuelWins); R.FinalWins = int32(FinalWins);

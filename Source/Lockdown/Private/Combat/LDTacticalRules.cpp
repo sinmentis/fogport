@@ -153,10 +153,14 @@ namespace LDTactical
             Damage = Numbers.Add(Damage, Numbers.Mul(Numbers.Value(Input.SourceMaxHPP2.GetValue()),
                 Numbers.Value(Definition.MaxHPRatioBp, 10000)));
         }
-        // A critical hit multiplies by STAT.CritMultiplier before the damage factors.
+        if (Input.CritShareBp < 0 || Input.CritShareBp > 10000)
+        {
+            return Fail(EError::Domain, TEXT("CritShareBp"), TEXT("A crit adds between none and all of its bonus"));
+        }
+        // A critical hit multiplies by STAT.CritMultiplier (or the hit's share of its bonus) before the damage factors.
         if (Input.bCritical.GetValue())
         {
-            Damage = Numbers.Mul(Damage, Numbers.Value(Parameters.CritMultiplierBp, 10000));
+            Damage = Numbers.Mul(Damage, Numbers.Value(10000 + (Parameters.CritMultiplierBp - 10000) * Input.CritShareBp / 10000, 10000));
         }
         if (Input.DamageFactorBp <= 0 || Input.DeliveryScaleBp < 0 || Input.DeliveryScaleBp > 10000
             || Input.PackageScaleBp <= 0 || Input.PackageScaleBp > 100000)

@@ -687,6 +687,7 @@ bool ALDGameMode::TryCloseMatch(ELDMatchEndReason Reason, const FGuid& Winner, i
         }
     }
     FillResultDecider(View);
+    FillModeResult(View);
     // P3-E: the final's wave story, recorded on the authority only and frozen here with the result. The story never blocks
     // the result: a summary the validator refuses is dropped, the result locks without it.
     TurfRush.FreezeWaves(EndedAtMs, RosterOrder, LDCapture::MaxResultWaves, View.Waves);

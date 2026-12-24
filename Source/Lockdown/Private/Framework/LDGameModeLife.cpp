@@ -155,7 +155,7 @@ bool ALDGameMode::IsContenderProtected(const FGuid& ContenderId) const
 {
     const auto* Life = Lives.Find(ContenderId);
     return Life && Life->Kind == ELDVictimKind::Contender && Life->Phase == ELDLifePhase::Alive
-        && (AuthorityNowMs < Life->ProtectedUntilMs || IsContenderParked(ContenderId));
+        && (AuthorityNowMs < Life->ProtectedUntilMs || IsContenderParked(ContenderId) || !ModeActionsOpen(ContenderId));
 }
 
 int64 ALDGameMode::NextLifeDueMs() const

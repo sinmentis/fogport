@@ -137,6 +137,9 @@ public:
     // permit; only the progression changes.
     bool GrantBrawlOffers(const TMap<FGuid, int32>& Offers, const TSet<FGuid>& Losers, int32 Rerolls, int32 LoserRerolls,
         const FLDGameplayWritePermit& Permit, FString& Error);
+    // 淫人王: the pick window ended. Every offer Seats still hold is picked by the opponents' own scoring (SelectCard, toward the
+    // roster entry's preset where the seat has one) and installed where it fits. Transactions, the board still in Pick.
+    bool AutoPickBrawl(TConstArrayView<FGuid> Seats, const FLDGameplayWritePermit& Permit, FString& Error);
     // 淫人王: installs every contender's start build (BRAWL.Level, the spread points) into Combat before the first pick, so a
     // seat that never picks a card fights with the same life and stats as one that does. A world permit; once per match.
     bool InstallBrawlStartBuilds(const FLDGameplayWritePermit& Permit, FString& Error);

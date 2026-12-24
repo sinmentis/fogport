@@ -1944,12 +1944,12 @@ struct LOCKDOWN_API FLDBrawlCombat
 // 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7; brawl.json "build", Scripts/DemoRulesets.py BUILD): what one release may
 // grow to, what a build may hold and what its cards cost. The defaults are the classic rules, and only the brawl catalog
 // (LDDemoRuleset::Load) changes them. Ratios bp; a count of 0 is no limit. The section's per-row skill scales are not here:
-// they are compiled into the ruleset's ability rows.
+// they are compiled into the ruleset's ability rows, as the card damage and card cost shares are into its cards.
 struct LOCKDOWN_API FLDBrawlBuild
 {
     // A release's summed growth (梭哈, 蓄力, 亡命 …) holds at this share of its compiled package.
     int64 ReleaseGrowthCapBp = 30000;
-    // What a release's further hits on a body it already struck (barrage, fan, repeat) deal.
+    // What a press's further hits on a body it already struck (barrage, fan, repeat) deal (FLDCombatPress).
     int64 FollowupShareBp = 10000;
     // Every heal and shield.
     int64 SustainBp = 10000;
@@ -1957,11 +1957,12 @@ struct LOCKDOWN_API FLDBrawlBuild
     int32 AmpsPerRelease = 0;
     // Amplifiers one skill may hold.
     int32 AmpsPerSkill = 0;
-    // The damage rows and stat terms cards add to their skill.
+    // The damage rows build cards add to their skill. Already in the ruleset's cards (DemoRulesets.py): never applied again.
     int64 CardDamageBp = 10000;
     // The share of the usual crit bonus 手感火热's sure crit adds.
     int64 HotHandCritBp = 10000;
-    // The momentum and cooldown a card adds to its skill (never its windup); amplifiers have their own share.
+    // The momentum and cooldown a card adds to its skill (never its windup); amplifiers have their own share. Already in the
+    // ruleset's cards too.
     int64 CardCostBp = 10000;
     int64 AmpCardCostBp = 10000;
     // Cards one host may hold: Q, W, E (the craft slots 0..2) and the body.
@@ -1973,6 +1974,9 @@ struct LOCKDOWN_API FLDBrawlBuild
     TArray<FName> BannedCards;
 
     bool IsAmp(FName Card) const { return AmpCards.Contains(Card) || BodyAmps.Contains(Card); }
+    // Whether a place can be full while the workshop still has room.
+    bool HasInstallLimits() const
+    { return AmpsPerSkill > 0 || SlotCaps[0] > 0 || SlotCaps[1] > 0 || SlotCaps[2] > 0 || SlotCaps[BodySlot] > 0; }
 };
 
 USTRUCT()

@@ -300,6 +300,8 @@ private:
     // The breakout goal is logged once it is drawn; its progress, from the last decided frame, closes the match summary.
     bool bGoalReported = false;
     int32 GoalCards = 0, GoalCardsTotal = 0;
+    // The duel answer and threat of the last decision: a walk out of one threat spans many decisions and is logged once.
+    uint8 LastDuelAnswer = 0, LastDuelThreat = 0;
     uint64 LastClaimedAirdrop = 0;
     // #153: drawn once per match from the core's server random stream: the moment after the countdown began from which
     // this adapter makes its countdown build decisions (1-4 s).

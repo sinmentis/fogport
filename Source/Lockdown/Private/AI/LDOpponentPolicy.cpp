@@ -3632,9 +3632,11 @@ bool DecideBuild(const FLDOpponentDecisionFrame& Frame, const FLDDemoContentSnap
     // cards or that suits the build's stat focus (SelectDelivery, DeliveryScore).
     if (LDProgression::CommandGate(ELDBuildCommandKind::SetDelivery, Context) == ELDGrowthReason::None)
     {
-        // One change per window: each rest (1 + RestIndex) and each field segment (10 + FieldSegment).
+        // One change per window: each rest (1 + RestIndex), each field segment (10 + FieldSegment), each brawl pick window (40 +
+        // round).
         const FLDTimelineView& Timeline = Frame.Public.Timeline;
-        const uint8 RestMark = LDProgression::IsRestWindow(Context) ? uint8(Timeline.RestIndex + 1)
+        const uint8 RestMark = Context.Stage == LDProgression::EMatchStage::BrawlPick ? uint8(40 + Frame.Public.BrawlRound)
+            : LDProgression::IsRestWindow(Context) ? uint8(Timeline.RestIndex + 1)
             : (Timeline.Stage == ELDMatchStage::Field || Timeline.Stage == ELDMatchStage::FinalField) && Self.Phase == ELDLifePhase::Alive
                 ? uint8(10 + Timeline.FieldSegment) : 0;
         const bool bSwap = RestMark != 0 && State.DeliverySwapRest != RestMark;
@@ -4618,7 +4620,11 @@ bool OwnOutput(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot& Catalo
         }
         if (!(Cast > 0)) { continue; }
         // 连珠炮: every follow-up shot of its barrage deals its share again.
-        if (Terms.BarrageShots > 1) { Cast *= 1. + double(Terms.BarrageShots - 1) * double(Terms.BarrageScaleBp) / 10000.; }
+        if (Terms.BarrageShots > 1)
+        {
+            // Every follow-up strikes the body the first shot did (BUILD.FollowupShare).
+            Cast *= 1. + double(Terms.BarrageShots - 1) * double(Terms.BarrageScaleBp) / 10000. * double(Content.Build.FollowupShareBp) / 10000.;
+        }
         int64 CooldownMs = 0;
         if (!LDTactical::CooldownDurationMs(Terms.Values.CooldownMs, Self.Attributes.CooldownHasteP2, Content.Formulas.HasteScaleP2,
             CooldownMs, SkillError)) { continue; }
@@ -5102,7 +5108,8 @@ static bool ComputeBuildCardGain(const FLDOpponentSelf& Self, const FLDDemoConte
         Target.Kind = ELDCardTargetKind::Skill;
         Target.Active = FName(*Active->DefinitionId);
         Target.Element = Place.Value;
-        // The player's install rule (LDProgression::CheckInstall); a full workshop still scores, a replace frees the place.
+        // The player's install rule (LDProgression::CheckInstall); a full workshop still scores, a replace frees the place. A
+        // place at its own limit (淫人王's slot caps) does not: another host takes the card, or a swap frees that place first.
         const LDProgression::EInstallFit Fit = LDProgression::CheckInstall(Content, Build, FName(*Card), Target, IgnoreSerial).Fit;
         if (Fit != LDProgression::EInstallFit::Fits && Fit != LDProgression::EInstallFit::Full) { continue; }
         FLDOpponentActiveTerms Before, After;
@@ -5888,7 +5895,39 @@ bool CardTarget(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot& Catal
         Out = Place.IsSet() ? Place->Key : FLDCardTarget();
         return Place.IsSet();
     }
-    return LDProgression::DefaultCardTarget(Content, OpponentBuild(Self, Content), FName(*Card), Out);
+    const FLDGrowthBuild Build = OpponentBuild(Self, Content);
+    if (!LDProgression::DefaultCardTarget(Content, Build, FName(*Card), Out)) { return false; }
+    // A body at its own limit takes no further card.
+    return !Content.Build.HasInstallLimits() || LDProgression::CheckInstall(Content, Build, FName(*Card), Out).Fit != LDProgression::EInstallFit::SlotFull;
+}
+
+// 淫人王's slot caps: a place can be full while the workshop has room, so the card to take off is the one whose place a stored
+// card uses best, not the least fitting of the whole build. A stored card that has a place now needs no swap.
+static bool SelectLimitedSwap(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot& Catalog, FName Goal, bool bFull, uint16& OutSerial)
+{
+    TArray<const FLDOpponentCard*> Waiting;
+    for (const FLDOpponentCard& Owned : Self.Cards)
+    {
+        FLDCardTarget Target;
+        if (!Owned.IsInstalled() && (bFull || !CardTarget(Self, Catalog, Owned.DefinitionId, Target))) { Waiting.Add(&Owned); }
+    }
+    double Best = 0.;
+    for (const FLDOpponentCard& Owned : Self.Cards)
+    {
+        if (!Owned.IsInstalled() || Waiting.IsEmpty()) { continue; }
+        const double Fit = OpponentCardFit(Self, Catalog, Goal, Owned.DefinitionId, Owned.Serial);
+        FLDOpponentSelf Without = Self;
+        Without.Cards.RemoveAll([&Owned](const FLDOpponentCard& Each) { return Each.Serial == Owned.Serial; });
+        for (const FLDOpponentCard* Stored : Waiting)
+        {
+            FLDCardTarget Target;
+            const double Gain = OpponentCardFit(Self, Catalog, Goal, Stored->DefinitionId, Owned.Serial);
+            if (Gain < 0. || Gain - Fit <= Best || !CardTarget(Without, Catalog, Stored->DefinitionId, Target)) { continue; }
+            Best = Gain - Fit;
+            OutSerial = Owned.Serial;
+        }
+    }
+    return Best > 0.;
 }
 
 int32 InstalledCards(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot& Catalog)
@@ -5921,7 +5960,10 @@ bool SelectCardInstall(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot
 bool SelectCardSwap(const FLDOpponentSelf& Self, const FLDDemoContentSnapshot& Catalog, FName Goal, uint16& OutSerial)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(LDAI_SelectCardSwap);
-    if (Self.CardCapacity <= 0 || InstalledCards(Self, Catalog) < Self.CardCapacity) { return false; }
+    if (Self.CardCapacity <= 0) { return false; }
+    const bool bFull = InstalledCards(Self, Catalog) >= Self.CardCapacity;
+    if (Catalog.Get().Build.HasInstallLimits()) { return SelectLimitedSwap(Self, Catalog, Goal, bFull, OutSerial); }
+    if (!bFull) { return false; }
     double Lowest = TNumericLimits<double>::Max();
     for (const FLDOpponentCard& Owned : Self.Cards)
     {
@@ -6561,7 +6603,7 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
     // 淫人王 step 2: a brawl roster opponent fights the rival in its ring with the duel brain (it never retreats there).
     if (Self.Duel.bOn && Self.Phase == ELDLifePhase::Alive)
     {
-        const FLDOpponentUnit* Foe = DuelFoe(C);
+        const FLDOpponentUnit* Foe = Self.Duel.bLive ? DuelFoe(C) : nullptr;
         DuelObserve(C, Foe);
         if (Foe)
         {
@@ -6581,6 +6623,14 @@ FLDOpponentDecision Decide(const FLDOpponentDecisionFrame& Frame, const FLDDemoC
             else { Out.Body = DuelEngage(C, *Foe); }
             if (bActionLive) { Out.Body = FLDOpponentBodyIntent(); Out.Body.Kind = EBody::Keep; }
             return Finish(EMode::Engage, EReason::EngageTarget);
+        }
+        if (!Self.Duel.bLive)
+        {
+            // The pick window, a countdown or the moment after a knockout: nothing to answer and nowhere to go (the classic
+            // brain below would send a body without a rival off to farm).
+            ForgetTarget(State);
+            Out.Body = Halt(C);
+            return Finish(EMode::Engage, bBuilt ? EReason::ChooseOffer : EReason::EngageTarget);
         }
     }
 

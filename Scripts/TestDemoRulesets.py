@@ -40,7 +40,9 @@ class RulesetOverlayTests(unittest.TestCase):
 
     def test_an_overridden_parameter_changes_only_itself(self):
         self.overlay(lambda d: (d.update({"parameters": {"STAT.MaxHP.Base": {"unit": "hp", "value": 688}}}),
-                                d["build"].update({"skills": {}})))
+                                d["build"].update({"skills": {}}),
+                                [d["build"]["rules"][key].update({"value": 1}) for key in
+                                 ("BUILD.CardDamageScale", "BUILD.CardCostScale", "BUILD.AmpCardCostScale")]))
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)
         classic = json.loads((self.root / CONTENT_OUTPUT).read_text(encoding="utf-8"))
         changed = [key for key in classic["parameters"] if classic["parameters"][key] != document["content"]["parameters"][key]]
@@ -48,6 +50,32 @@ class RulesetOverlayTests(unittest.TestCase):
         for table in DemoRulesets.LOCKED_TABLES:
             if table != "parameters":
                 self.assertEqual(document["content"][table], classic[table], table)
+
+    def cards(self):
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        return {card["id"]: card for card in document["content"]["cards"]}
+
+    def test_the_card_scales_reach_the_compiled_cards(self):
+        def scales(d):
+            d["build"]["rules"]["BUILD.CardDamageScale"]["value"] = 0.8
+            d["build"]["rules"]["BUILD.CardCostScale"]["value"] = 0.5
+            d["build"]["rules"]["BUILD.AmpCardCostScale"]["value"] = 0
+        self.overlay(scales)
+        cards = self.cards()
+        row = lambda card, op: next((e for e in cards[card]["effects"] if e["op"] == op), None)
+        # 30 + 0.3 AP at 0.8; its cost is a windup, which no scale touches.
+        self.assertEqual((row("build_blaze", "damage")["base"]["p2"], row("build_blaze", "damage")["ap_ratio"]["bp"]), (2400, 2400))
+        self.assertEqual(row("build_blaze", "craft_cost")["windup"]["ms"], 150)
+        self.assertEqual(row("build_heavy", "craft_cost")["momentum"]["p2"], 500)
+        self.assertEqual(row("build_frost", "craft_cost")["cooldown"]["ms"], 500)
+        # An amplifier whose cost is scaled to nothing has no cost row left; one that also winds up keeps the windup.
+        self.assertIsNone(row("card_encore", "craft_cost"))
+        self.assertEqual({k for k in row("build_charge", "craft_cost") if k not in ("op", "opcode")}, {"windup"})
+
+    def test_the_finish_fits_inside_the_reset(self):
+        self.overlay(lambda d: d["rules"]["BRAWL.BallFinishSec"].update({"value": 3.5}))
+        with self.assertRaises(ContentError):
+            DemoRulesets.compile_ruleset("brawl", self.root)
 
     def test_an_overlay_refuses_an_unknown_parameter_or_a_new_unit(self):
         self.overlay(lambda d: d["parameters"].update({"STAT.NoSuchThing": {"unit": "hp", "value": 1}}))

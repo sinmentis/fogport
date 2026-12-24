@@ -427,6 +427,7 @@ ELDOpponentSettle SettleGrowthRejection(ELDGrowthReason Reason)
     case ELDGrowthReason::StaleContext:
     // #198: the phase or the offer moved on between the read and the commit; the next decision rereads them.
     case ELDGrowthReason::PhaseClosed:
+    case ELDGrowthReason::BrawlFight:
     // The card offer was resolved or rerolled meanwhile.
     case ELDGrowthReason::NoCardOffer: return ELDOpponentSettle::Dropped;
     // Stale guards, offers, slots, points and authority faults never loop unbounded.

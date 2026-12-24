@@ -83,6 +83,8 @@ bool FLDViewSchemaTest::RunTest(const FString& Parameters)
         TEXT("Deaths"),TEXT("Assists"),TEXT("FinalLevel"),TEXT("CompletedSprays"),TEXT("TurfScore"),
         // P3-E: when the score was reached (the timeout tiebreak) and the style title read from the frozen Build below.
         TEXT("TurfReachedAtMs"),TEXT("StyleTitle"),TEXT("Build"),
+        // 淫人王: the final place and the round robin record, public on the brawl board all match long.
+        TEXT("BrawlPlace"),TEXT("BrawlWins"),TEXT("BrawlDraws"),TEXT("BrawlLosses"),TEXT("BrawlNetKOs"),
         TEXT("Combat"),TEXT("Growth")},
         TEXT("Result rows carry settled totals and frozen build, combat, and growth summaries"));
     ExpectStruct(FLDResultCombat::StaticStruct(),{TEXT("bAvailable"),TEXT("HitToPlayersP2"),
