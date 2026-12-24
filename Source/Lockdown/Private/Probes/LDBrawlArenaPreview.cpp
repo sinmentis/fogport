@@ -19,14 +19,15 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "NavigationSystem.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "World/LDBrawlArena.h"
 
-namespace
+namespace LDBrawlArenaPreviewDetail
 {
 // The three stages shown, one per ring, and the seats posed in each (six roster seats, as a full brawl room).
-FLDBrawlArenaState Stage(int32 Arena)
+FLDBrawlArenaState BrawlStage(int32 Arena)
 {
     FLDBrawlArenaState S;
     S.SeatA = uint8(Arena * 2);
@@ -37,14 +38,14 @@ FLDBrawlArenaState Stage(int32 Arena)
 }
 
 // Where each ring's two bodies stand (local plan cm): the step-1 ring at its entries, the others mid-fight.
-FVector2D BodyAt(int32 Arena, int32 Side)
+FVector2D BrawlBodyAt(int32 Arena, int32 Side)
 {
     if (Arena == 0) { return LDBrawlArena::EntryPoint(Side); }
     if (Arena == 1) { return Side == 0 ? FVector2D(-260., 330.) : FVector2D(120., -40.); }
     return Side == 0 ? FVector2D(-120., 160.) : FVector2D(150., -150.);
 }
 
-TSharedPtr<FJsonValue> Check(const FString& Name, bool bPassed, const FString& Detail)
+TSharedPtr<FJsonValue> BrawlCheck(const FString& Name, bool bPassed, const FString& Detail)
 {
     auto Object = MakeShared<FJsonObject>();
     Object->SetStringField(TEXT("name"), Name);
@@ -53,6 +54,8 @@ TSharedPtr<FJsonValue> Check(const FString& Name, bool bPassed, const FString& D
     return MakeShared<FJsonValueObject>(Object);
 }
 }
+
+using namespace LDBrawlArenaPreviewDetail;
 
 ALDBrawlArenaPreview::ALDBrawlArenaPreview()
 {
@@ -68,8 +71,8 @@ void ALDBrawlArenaPreview::StartPlay()
     if (Output.IsEmpty()) { Output = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BrawlArenaCapture")); }
     for (int32 I = 0; I < LDBrawlArena::SiteCount; ++I)
     {
-        if (ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), I)) { Arena->SetState(Stage(I)); }
-        else { bPassed = false; Checks.Add(Check(FString::Printf(TEXT("arena_%d_present"), I), false, TEXT("missing"))); }
+        if (ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), I)) { Arena->SetState(BrawlStage(I)); }
+        else { bPassed = false; Checks.Add(BrawlCheck(FString::Printf(TEXT("arena_%d_present"), I), false, TEXT("missing"))); }
     }
     Pose();
     Probe();
@@ -78,8 +81,8 @@ void ALDBrawlArenaPreview::StartPlay()
     for (int32 I = 0; I < LDBrawlArena::SiteCount; ++I)
     {
         // The game camera on the south-west body (what that player sees), the rules' framing hint, and a wide establishing view.
-        Shots.Add({FString::Printf(TEXT("arena%d_player"), I), I, Game, BodyAt(I, 0)});
-        Shots.Add({FString::Printf(TEXT("arena%d_framed"), I), I, Framed, LDBrawlArena::FramingFocus(BodyAt(I, 0))});
+        Shots.Add({FString::Printf(TEXT("arena%d_player"), I), I, Game, BrawlBodyAt(I, 0)});
+        Shots.Add({FString::Printf(TEXT("arena%d_framed"), I), I, Framed, LDBrawlArena::FramingFocus(BrawlBodyAt(I, 0))});
         Shots.Add({FString::Printf(TEXT("arena%d_wide"), I), I, Game * 1.75, FVector2D(0, 120.)});
     }
     FActorSpawnParameters Params;
@@ -98,7 +101,7 @@ void ALDBrawlArenaPreview::Pose()
         if (!Arena) { continue; }
         for (int32 Side = 0; Side < 2; ++Side)
         {
-            const FVector2D At = BodyAt(I, Side), Other = BodyAt(I, 1 - Side);
+            const FVector2D At = BrawlBodyAt(I, Side), Other = BrawlBodyAt(I, 1 - Side);
             const FVector World = Arena->GetActorTransform().TransformPosition(FVector(At, Half));
             const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Other.Y - At.Y, Other.X - At.X));
             AActor* Body = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FRotator(0, Yaw, 0), World));
@@ -114,7 +117,7 @@ void ALDBrawlArenaPreview::Pose()
             Looks.Add(Look);
         }
     }
-    Checks.Add(Check(TEXT("bodies_posed"), Looks.Num() == 6, FString::Printf(TEXT("%d seat bodies"), Looks.Num())));
+    Checks.Add(BrawlCheck(TEXT("bodies_posed"), Looks.Num() == 6, FString::Printf(TEXT("%d seat bodies"), Looks.Num())));
 }
 
 void ALDBrawlArenaPreview::Probe()
@@ -176,8 +179,25 @@ void ALDBrawlArenaPreview::Probe()
             }
             const bool bOk = Reach >= Lo && Reach <= Hi;
             bPassed &= bOk;
-            Checks.Add(Check(FString::Printf(TEXT("arena%d_sweep_%s"), I, Ray.Name), bOk,
+            Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_sweep_%s"), I, Ray.Name), bOk,
                 FString::Printf(TEXT("%s; capsule centre reached %.1f cm (want %.1f..%.1f), hit %s"), *Expect, Reach, Lo, Hi, *What)));
+        }
+        // Baked navigation under the centre and both entry points (opponent AI walks the ring on it).
+        if (const auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+        {
+            int32 OnNav = 0;
+            for (const FVector& At : {Arena->CentreWorld(), Arena->EntryWorld(0), Arena->EntryWorld(1)})
+            {
+                FNavLocation Out;
+                OnNav += Nav->ProjectPointToNavigation(At, Out, FVector(50., 50., 150.)) ? 1 : 0;
+            }
+            bPassed &= OnNav == 3;
+            Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_navigation"), I), OnNav == 3, FString::Printf(TEXT("%d of 3 points on the navmesh"), OnNav)));
+        }
+        else
+        {
+            bPassed = false;
+            Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_navigation"), I), false, TEXT("no navigation system")));
         }
         // Flight and sight policy of the parts (LDVisionDirector: a flight stops only at LDFadeable statics; sight at LDVision).
         const auto* Rails = Arena->GetRailCollision();
@@ -189,15 +209,15 @@ void ALDBrawlArenaPreview::Probe()
             && Pillars->GetCollisionResponseToChannel(ECC_GameTraceChannel2) == ECR_Ignore
             && Pillars->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block;
         bPassed &= bRailPolicy && bPillarPolicy;
-        Checks.Add(Check(FString::Printf(TEXT("arena%d_rail_policy"), I), bRailPolicy, TEXT("rails block Pawn (WorldStatic), no LDFadeable, ignore LDVision: bodies stop, flights and sight pass")));
-        Checks.Add(Check(FString::Printf(TEXT("arena%d_pillar_policy"), I), bPillarPolicy, TEXT("pillars block Pawn, carry LDFadeable (flights stop), ignore LDVision (sight passes)")));
+        Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_rail_policy"), I), bRailPolicy, TEXT("rails block Pawn (WorldStatic), no LDFadeable, ignore LDVision: bodies stop, flights and sight pass")));
+        Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_pillar_policy"), I), bPillarPolicy, TEXT("pillars block Pawn, carry LDFadeable (flights stop), ignore LDVision (sight passes)")));
         const int32 Slabs = Rails ? Rails->GetInstanceCount() : 0;
         TArray<LDBrawlArena::FRailSlab> Expected;
         LDBrawlArena::RailSlabs(Shown.bGaps, Expected);
-        Checks.Add(Check(FString::Printf(TEXT("arena%d_rail_slabs"), I), Slabs == Expected.Num(), FString::Printf(TEXT("%d slabs"), Slabs)));
+        Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_rail_slabs"), I), Slabs == Expected.Num(), FString::Printf(TEXT("%d slabs"), Slabs)));
         bPassed &= Slabs == Expected.Num();
         const int32 PillarCount = Pillars ? Pillars->GetInstanceCount() : 0;
-        Checks.Add(Check(FString::Printf(TEXT("arena%d_pillars"), I), PillarCount == LDBrawlArena::PillarCount,
+        Checks.Add(BrawlCheck(FString::Printf(TEXT("arena%d_pillars"), I), PillarCount == LDBrawlArena::PillarCount,
             FString::Printf(TEXT("%d pillars, shown=%d"), PillarCount, int32(Shown.bPillars))));
     }
 }
