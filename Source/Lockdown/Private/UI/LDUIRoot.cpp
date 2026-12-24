@@ -888,6 +888,8 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
         Paint.Shape(Paint.Layer,LDUIPaint::EShape::Rounded,BoxOf(Paint),0.f,LDUIPaint::FFill::Linear(180.f,
             {{0,LDAstra::Deep.CopyWithNewOpacity(.86f)},{.4f,LDAstra::Ink.CopyWithNewOpacity(0.f)},{1,LDAstra::Ink}}));
     }));
+    // 淫人王 chosen: the arena's neon sign lights over the harbour sky (LDBrawlHud::PaintLobbySign).
+    Fill(PaintLayer(WidgetTree,[this](const LDUIPaint::FContext& Paint){LDBrawlHud::PaintLobbySign(Paint,BrawlSignOnAt<0.?-1.:FPlatformTime::Seconds()-BrawlSignOnAt,FPlatformTime::Seconds());}));
     auto* Banner=LDWidgets::Text(WidgetTree,TEXT("FOGPORT"),232,NAME_None,LDUIFonts::ERole::Figure);
     Banner->SetColorAndOpacity(LDAstra::Linen.CopyWithNewOpacity(.19f));Banner->SetAutoWrapText(false);
     Fill(Banner,FMargin(0,142,0,0),VAlign_Top)->SetHorizontalAlignment(HAlign_Center);
@@ -1980,6 +1982,27 @@ void ULDUIRoot::RefreshLobby(const ALDPlayerController& PC,const ALDGameState& P
         BrawlSwitch->Tint=bBrawlOn?LDBroadcast::Orange:FLinearColor::Transparent;
         SetLine(BrawlState,bBrawlOn?TEXT("开"):TEXT("关"));
     }
+    if(bBrawlOn!=(BrawlSignOnAt>=0.))
+    {
+        // The sign switches on with its tube's buzz when the room turns to 淫人王 (also on arriving in such a room).
+        BrawlSignOnAt=bBrawlOn?Now:-1.;
+        if(bBrawlOn&&bCurrent){LDWidgets::PlayCue(this,ELDAudioCue::BrawlCrowned);}
+    }
+    if(ClassicRuleLine&&BrawlRuleLine)
+    {
+        ClassicRuleLine->SetVisibility(bBrawlOn?ESlateVisibility::Collapsed:ESlateVisibility::HitTestInvisible);
+        BrawlRuleLine->SetVisibility(bBrawlOn?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed);
+    }
+#if WITH_DEV_AUTOMATION_TESTS
+    // -LDBrawlUIProbe (docs/systems/BRAWL_UI.md): the Host turns 淫人王 on and enters the arena by itself, so the brawl
+    // interface can be captured in a real match without anyone at the keyboard. Development builds only.
+    if(bHost&&bCurrent&&FParse::Param(FCommandLine::Get(),TEXT("LDBrawlUIProbe")))
+    {
+        auto* Owner=Cast<ALDPlayerController>(GetOwningPlayer());
+        if(Owner&&!bBrawlOn&&Now-BrawlProbeAskedAt>2.){BrawlProbeAskedAt=Now;Owner->SetBrawlMode(true);}
+        else if(bBrawlOn&&Lobby.CanStart&&Now-BrawlProbeAskedAt>2.){BrawlProbeAskedAt=Now;StartMatch();}
+    }
+#endif
     // The one main action: the Host's 开始对局 (orange once the room can start, grey otherwise) or a guest's 准备 (orange) /
     // 取消准备 (white, the taken choice that can be undone). The other button's place collapses.
     const bool bCanStart=bHost&&bCurrent&&Lobby.CanStart;
@@ -2084,6 +2107,11 @@ void ULDUIRoot::BuildLobbyRules()
     }
     const auto& Params=Content->Parameters;
     Line(FString::Printf(TEXT("先交 %lld 枚徽章获胜"),int64(Params.TurfWinScore)),20.f,LDAstra::Muted,LDUIFonts::ERole::Body);
+    // 淫人王: its own rule line takes this one's place while it is chosen (RefreshLobby).
+    ClassicRuleLine=LobbyRules->GetChildAt(LobbyRules->GetChildrenCount()-1);
+    BrawlRuleLine=DesignText(LDBrawlHud::LobbyRuleLine(),20.f,LDAstra::Muted,LDUIFonts::ERole::Body);
+    LobbyRules->AddChildToVerticalBox(BrawlRuleLine)->SetPadding(FMargin(0,1,0,1));
+    BrawlRuleLine->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void ULDUIRoot::BuildBumper(UCanvasPanel& Canvas)

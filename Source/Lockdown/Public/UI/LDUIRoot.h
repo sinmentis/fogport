@@ -337,6 +337,10 @@ private:
     LDBrawlHud::FModel BrawlModel;
     LDBrawlHud::FMoments BrawlMoments;
     bool bBrawlTableHeld=false;
+    double BrawlProbeAskedAt=-10.;
+    double BrawlSignOnAt=-1.;
+    UPROPERTY() TObjectPtr<UWidget> ClassicRuleLine;
+    UPROPERTY() TObjectPtr<UWidget> BrawlRuleLine;
     UPROPERTY() TObjectPtr<UTextBlock> PracticeState;
     // The line-up's places (RebuildRoster changes only the ones that changed) and the two 「+ AI」 places, right and left.
     TArray<FLDLobbyPlace> LobbySeats;

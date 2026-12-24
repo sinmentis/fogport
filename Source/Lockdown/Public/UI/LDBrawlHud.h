@@ -178,4 +178,9 @@ namespace LDBrawlHud
     // Everything the brawl paints, over the whole HUD (1080p reference units, centred on the layer). bTableHeld: the
     // standings are held open (Tab).
     LOCKDOWN_API void Paint(const LDUIPaint::FContext& P, const FModel& Model, const FMoments& Moments, double Now, bool bTableHeld);
+    // The room page while 淫人王 is chosen: the arena's neon sign switched on OnAge seconds ago over the key art's harbour sky,
+    // with the mode's rules in one line under it (OnAge negative: off, nothing painted).
+    LOCKDOWN_API void PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, double Now);
+    // The room's rule line for 淫人王.
+    LOCKDOWN_API FString LobbyRuleLine();
 }

@@ -737,3 +737,22 @@ void LDBrawlHud::Paint(const LDUIPaint::FContext& P, const FModel& M, const FMom
     if (bTable) { PaintTable(P, M, bTableHeld ? -1. : Moments.Age(EMoment::Table, Now), Size); }
     if (M.Stage == EStage::Fight || M.Stage == EStage::Settle) { PaintCallout(P, M, Moments, Now, Size); }
 }
+
+FString LDBrawlHud::LobbyRuleLine()
+{
+    return TEXT("六人循环斗牛 · 先拿 2 次击倒赢一场");
+}
+
+void LDBrawlHud::PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, double Now)
+{
+    if (OnAge < 0.) { return; }
+    const FVector2D Size(P.Geometry.GetLocalSize());
+    const FVector2D At(Size.X * .79, Size.Y * .3);
+    const float Lit = NeonFlicker(OnAge, Now);
+    const FBox2D Word = NeonText(P, P.Layer + 1, TEXT("淫人王"), 88.f, At, Lit);
+    const float Words = LDTween::Progress(OnAge - .5, LDMotionTokens::Enter, LDTween::ECurve::EaseOut);
+    const FContext W = P.WithOpacity(Words);
+    const FVector2D Line(At.X, Word.Max.Y + 22.);
+    FillSlab(W, P.Layer, FBox2D(FVector2D(Line.X - 230., Line.Y - 17.), FVector2D(Line.X + 230., Line.Y + 17.)), LDBroadcast::Ink.CopyWithNewOpacity(.8f));
+    Text(W, P.Layer + 1, TEXT("五场循环赛 · 第一对第二打冠军战 · 约 10 分钟"), Plain(18.f), Line, LDBroadcast::White, FVector2D(.5, .5));
+}
