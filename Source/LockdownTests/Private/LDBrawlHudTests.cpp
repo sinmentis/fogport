@@ -133,6 +133,49 @@ bool FLDBrawlHudMomentsTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlHudParryTest, "Lockdown.Rules.Brawl.HudParry",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlHudParryTest::RunTest(const FString&)
+{
+    FLDBrawlBoardView Fight = BoardOf(2, 0);
+    LDBrawlHud::FMoments Moments;
+    LDBrawlHud::FInputs In;
+    In.View = &Fight;
+    In.Self = Fight.Rows[0].Contender;
+    In.bClock = true;
+    In.bParry = true;
+    TArray<ELDAudioCue> Cues;
+    auto Observe = [&](int64 NowMs, double Now) { In.NowMs = NowMs; Cues.Reset(); const LDBrawlHud::FModel M = LDBrawlHud::Build(In); Moments.Observe(M, Now, Cues); return M; };
+    LDBrawlHud::FModel M = Observe(1000, 1.);
+    TestTrue(TEXT("A ready parry"), M.bParry && M.ParryReadyIn == 0.f && !M.bParryOpen && Cues.IsEmpty());
+    // Pressed: the window opens for 0.4 s and the 12 s cooldown starts.
+    In.ParryUntilMs = 1400; In.ParryReadyAtMs = 13000;
+    M = Observe(1100, 1.1);
+    TestTrue(TEXT("The window is open, the cooldown counts"), M.bParryOpen && FMath::IsNearlyEqual(M.ParryReadyIn, 11.9f, .01f)
+        && FMath::IsNearlyEqual(Moments.ParryCooldownSec(), 11.9f, .01f));
+    // It closes into the act lock: a whiff, with the lockout's sound.
+    In.ParryUntilMs = 0; In.ActLockUntilMs = 1750;
+    M = Observe(1400, 1.4);
+    TestTrue(TEXT("A whiff locks and sounds"), M.ActLockIn > 0.f && Moments.ParryWhiffAge(1.5) >= 0. && Cues == TArray<ELDAudioCue>({ELDAudioCue::LockoutOn}));
+    // Ready again: the slot pings once.
+    In.ActLockUntilMs = 0;
+    Observe(12000, 12.);
+    M = Observe(13000, 13.);
+    TestTrue(TEXT("Ready again pings"), M.ParryReadyIn == 0.f && Cues == TArray<ELDAudioCue>({ELDAudioCue::UISlotReady}));
+    // A window that closes with no lock caught something: silent here (the world plays SelfParry).
+    In.ParryUntilMs = 13400; In.ParryReadyAtMs = 25000;
+    Observe(13100, 13.1);
+    In.ParryUntilMs = 0;
+    Observe(13300, 13.3);
+    TestTrue(TEXT("The catch waits for the lock"), Moments.ParryCaughtAge(13.3) < 0.);
+    Observe(13500, 13.5);
+    TestTrue(TEXT("A catch is shown, silent"), Moments.ParryCaughtAge(13.5) >= 0. && Cues.IsEmpty());
+    // Outside the brawl the owner view has no parry and the slot is not there.
+    In.bParry = false;
+    TestFalse(TEXT("No parry, no slot"), LDBrawlHud::Build(In).bParry);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlMusicTest, "Lockdown.Rules.Brawl.Music",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlMusicTest::RunTest(const FString&)

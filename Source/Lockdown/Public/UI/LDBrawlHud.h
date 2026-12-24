@@ -94,6 +94,14 @@ namespace LDBrawlHud
         // Balls played in the own duel and how the last one ended (0 none, 1 ko, 2 cap, 3 cap_tie, 4 left).
         int32 Ball = 0;
         int32 LastEnd = 0;
+        // The duel parry (F, brawl only; claude/brawl-combat BRAWL_COMBAT.md) from the own owner view: seconds until it is
+        // ready again (0 ready), whether its window is open now, and seconds of the whiff's act lock left.
+        bool bParry = false;
+        float ParryReadyIn = 0.f;
+        bool bParryOpen = false;
+        float ActLockIn = 0.f;
+        // Where the classic action strip's last slot stands on screen (absolute; invalid when unknown): the F slot sits above it.
+        FBox2D ParryAnchorAbs = FBox2D(ForceInit);
     };
 
     struct FInputs
@@ -106,14 +114,17 @@ namespace LDBrawlHud
         TFunction<int32(const FGuid&)> SeatOf;
         // Remaining life 0..1 of a contender's body, negative when none is in sight.
         TFunction<float(const FGuid&)> LifeOf;
+        // The own owner view's duel parry fields (authority ms; 0 when unset).
+        bool bParry = false;
+        int64 ParryReadyAtMs = 0, ParryUntilMs = 0, ActLockUntilMs = 0;
     };
     LOCKDOWN_API FModel Build(const FInputs& Inputs);
 
-    // The round's name: 第 n / 5 回合, 名次战, or 冠军战 for the championship's two.
     // Dev capture (-LDBrawlUIPreview): the real board's rows replayed through a scripted minute: pick with the reveal, a
     // 2:1 duel, the table, the championship's intro and duel, the crown. ElapsedMs loops every 60 s.
     LOCKDOWN_API FLDBrawlBoardView PreviewView(const FLDBrawlBoardView& Real, const FGuid& Self, int64 ElapsedMs, int64 NowMs);
 
+    // The round's name: 第 n / 5 回合, 名次战, or 冠军战 for the championship's two.
     LOCKDOWN_API FString RoundTitle(const FModel& Model);
     // A record as 胜负 ("2胜1负").
     LOCKDOWN_API FString Record(const FSide& Side);
@@ -162,6 +173,12 @@ namespace LDBrawlHud
         double Age(EMoment Moment, double Now) const { return At[int32(Moment)] < 0. ? -1. : Now - At[int32(Moment)]; }
         // The score just changed: which side's pip lit (0 me, 1 the opponent) and when.
         int32 LastScorer() const { return Scorer; }
+        // The F slot's own beats: a parry caught (window closed with no act lock), whiffed (closed into the act lock), ready
+        // again; and the cooldown's full length as first seen, for the slot's fill. Ages are negative when never.
+        double ParryCaughtAge(double Now) const { return ParryCaughtAt < 0. ? -1. : Now - ParryCaughtAt; }
+        double ParryWhiffAge(double Now) const { return ParryWhiffAt < 0. ? -1. : Now - ParryWhiffAt; }
+        double ParryReadyAge(double Now) const { return ParryReadyAt < 0. ? -1. : Now - ParryReadyAt; }
+        float ParryCooldownSec() const { return ParryTotal; }
         void Reset();
     private:
         void Start(EMoment Moment, double Now, TArray<ELDAudioCue>& OutCues);
@@ -177,6 +194,10 @@ namespace LDBrawlHud
         int32 Ball = 0;
         int32 LastTick = 0;
         int32 Scorer = INDEX_NONE;
+        bool bParryWasOpen = false;
+        float ParryWasIn = 0.f;
+        float ParryTotal = 12.f;
+        double ParryCaughtAt = -1., ParryWhiffAt = -1., ParryReadyAt = -1., ParryClosedAt = -1.;
     };
 
     // Everything the brawl paints, over the whole HUD (1080p reference units, centred on the layer). bTableHeld: the

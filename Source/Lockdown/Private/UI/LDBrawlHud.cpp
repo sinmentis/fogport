@@ -285,6 +285,49 @@ namespace
     }
 
     // ---- the centre callouts ----
+    // The F slot (duel parry) above the classic strip's last slot: a guard glyph on ink, the key band orange when ready,
+    // the cooldown draining from the top with its seconds, the open window framed white, 架住 / 架空 for a beat after it.
+    void PaintParry(const FContext& P, const LDBrawlHud::FModel& M, const LDBrawlHud::FMoments& Moments, double Now, FVector2D Size)
+    {
+        const int32 L = P.Layer + 30;
+        constexpr float S = 56.f, Band = 18.f;
+        FVector2D At(Size.X * .5 + 300., Size.Y - 170.);
+        if (M.ParryAnchorAbs.bIsValid)
+        {
+            const FVector2D Min = P.Geometry.AbsoluteToLocal(M.ParryAnchorAbs.Min), Max = P.Geometry.AbsoluteToLocal(M.ParryAnchorAbs.Max);
+            At = FVector2D(Max.X - S, Min.Y - S - Band - 12.);
+        }
+        const FBox2D Face(At, At + FVector2D(S, S));
+        const FBox2D KeyBox(FVector2D(Face.Min.X, Face.Max.Y), FVector2D(Face.Max.X, Face.Max.Y + Band));
+        const bool bReady = M.ParryReadyIn <= 0.f && M.ActLockIn <= 0.f;
+        Block(P, L, Face, LDBroadcast::Ink.CopyWithNewOpacity(.92f));
+        Text(P, L + 1, TEXT("架"), Heavy(30.f), Face.GetCenter(), bReady ? LDBroadcast::White : LDBroadcast::Mute, FVector2D(.5, .5));
+        if (M.ParryReadyIn > 0.f)
+        {
+            const float Share = FMath::Clamp(M.ParryReadyIn / FMath::Max(1.f, Moments.ParryCooldownSec()), 0.f, 1.f);
+            Block(P, L + 2, FBox2D(Face.Min, FVector2D(Face.Max.X, Face.Min.Y + S * Share)), LDBroadcast::Ink.CopyWithNewOpacity(.6f));
+            Text(P, L + 3, FString::FromInt(LDBrawlHud::CeilSeconds(M.ParryReadyIn)), FigureFont(24.f), Face.GetCenter(), LDBroadcast::White, FVector2D(.5, .5));
+        }
+        Block(P, L + 1, KeyBox, M.ActLockIn > 0.f ? LDBroadcast::LiveRed : bReady ? LDBroadcast::Orange : LDBroadcast::Raised);
+        Text(P, L + 2, M.ActLockIn > 0.f ? FString(TEXT("硬直")) : FString(TEXT("F 架招")), Plain(13.f), KeyBox.GetCenter(),
+            bReady ? LDBroadcast::Ink : LDBroadcast::White, FVector2D(.5, .5));
+        if (M.bParryOpen) { Frame(P, L + 4, Face.ExpandBy(2.), LDBroadcast::White, 3.f); }
+        const double ReadyAge = Moments.ParryReadyAge(Now);
+        if (ReadyAge >= 0. && ReadyAge < LDMotionTokens::Ring) { LDFx::Burst(P, L + 4, Face, LDBroadcast::Orange, ReadyAge, 1.2f); }
+        const double Caught = Moments.ParryCaughtAge(Now), Whiff = Moments.ParryWhiffAge(Now);
+        const bool bCaught = Caught >= 0. && Caught < .9 && (Whiff < 0. || Caught < Whiff);
+        const bool bWhiff = !bCaught && Whiff >= 0. && Whiff < .9;
+        if (bCaught || bWhiff)
+        {
+            const double Age = bCaught ? Caught : Whiff;
+            const float Fade = 1.f - LDTween::Progress(Age - .5, .4, LDTween::ECurve::EaseIn);
+            const FContext Q = P.WithOpacity(Fade);
+            const FVector2D Word(Face.GetCenter().X, Face.Min.Y - 20. - 8. * LDTween::Progress(Age, .2, LDTween::ECurve::EaseOut));
+            Text(Q, L + 5, bCaught ? TEXT("架住") : TEXT("架空"), Heavy(22.f), Word, bCaught ? LDBroadcast::White : LDBroadcast::LiveRed, FVector2D(.5, .5));
+            if (bCaught && Age < LDMotionTokens::Ring) { LDFx::Burst(P, L + 4, Face, LDBroadcast::White, Age, 1.5f); }
+        }
+    }
+
     void PaintCallout(const FContext& P, const LDBrawlHud::FModel& M, const LDBrawlHud::FMoments& Moments, double Now, FVector2D Size)
     {
         using LDBrawlHud::EMoment;
@@ -607,6 +650,16 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
         Duel.bFinal = M.bPlacement && Row.Ring == 0;
     }
     M.Others.Sort([](const FDuel& A, const FDuel& B) { return A.Ring < B.Ring; });
+    if (In.bParry)
+    {
+        M.bParry = true;
+        if (In.bClock)
+        {
+            M.ParryReadyIn = In.ParryReadyAtMs > In.NowMs ? Seconds(In.ParryReadyAtMs - In.NowMs) : 0.f;
+            M.bParryOpen = In.ParryUntilMs > In.NowMs;
+            M.ActLockIn = In.ActLockUntilMs > In.NowMs ? Seconds(In.ActLockUntilMs - In.NowMs) : 0.f;
+        }
+    }
     if (View->Rows.IsValidIndex(View->Champion))
     {
         M.Champion = SideOf(View->Champion);
@@ -791,6 +844,21 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
     {
         Start(M.bSelfChampion ? EMoment::Champion : EMoment::Crowned, Now, OutCues);
     }
+    // The F slot. A window that closes into the act lock was a whiff; one that closes without it (given the lock a moment
+    // to arrive) caught something, whose own sound (SelfParry, from the CardParry effect) already plays in the world.
+    if (M.bParry)
+    {
+        if (!bFirst)
+        {
+            if (bParryWasOpen && !M.bParryOpen) { ParryClosedAt = Now; }
+            if (ParryClosedAt >= 0. && M.ActLockIn > 0.f) { ParryClosedAt = -1.; ParryWhiffAt = Now; OutCues.Add(ELDAudioCue::LockoutOn); }
+            else if (ParryClosedAt >= 0. && Now - ParryClosedAt >= .15) { ParryClosedAt = -1.; ParryCaughtAt = Now; }
+            if (ParryWasIn > 0.f && M.ParryReadyIn <= 0.f) { ParryReadyAt = Now; OutCues.Add(ELDAudioCue::UISlotReady); }
+        }
+        if (M.ParryReadyIn > ParryWasIn + .5f) { ParryTotal = FMath::Max(1.f, M.ParryReadyIn); }
+        bParryWasOpen = M.bParryOpen;
+        ParryWasIn = M.ParryReadyIn;
+    }
     Stage = M.Stage;
     Round = M.Round;
     Foe = M.bHasDuel ? M.Foe.Id : FGuid();
@@ -825,6 +893,7 @@ void LDBrawlHud::Paint(const LDUIPaint::FContext& P, const FModel& M, const FMom
     }
     if (bTable) { PaintTable(P, M, bTableHeld ? -1. : Moments.Age(EMoment::Table, Now), Size); }
     if (M.Stage == EStage::Fight || M.Stage == EStage::Settle) { PaintCallout(P, M, Moments, Now, Size); }
+    if (M.bParry && (M.Stage == EStage::Pick || M.Stage == EStage::Fight)) { PaintParry(P, M, Moments, Now, Size); }
 }
 
 FString LDBrawlHud::LobbyRuleLine()

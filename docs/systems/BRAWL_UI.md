@@ -72,15 +72,26 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
 
 - `-LDBrawlUIProbe`: the host turns 淫人王 on and starts by itself, so the real arena can be captured with nobody at the keyboard.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
-  with the reveal, a 2:1 duel, the table, the championship intro and duel, and the crown, looping. Only the client's read of
+  with the reveal, a 2:1 duel, the table, the championship intro and duel, and the crown, looping; F is pressed every 15 s,
+  caught and whiffed in turn. Only the client's read of
   the board is replaced; the server is untouched.
 
-## Reserved for combat (claude/brawl-combat, `BRAWL_COMBAT.md`)
+## Parry slot (F)
 
-The parry key F exists only in the brawl. Its slot is reserved right of the D slot of the ability bar, with its cooldown,
-once the owner view carries the cooldown and the whiff stagger. Moments reserved for picture and sound: a parry caught
-(the body's public `ReflectWindow` cue flag, `CardParry` effect), a parry whiffed, a dash dodge, a heavy hit's hitstop, a shove.
+The duel parry belongs to claude/brawl-combat (`BRAWL_COMBAT.md`); the HUD only reads the own owner view
+(`FLDCombatOwnerView::bDuelParry`, `DuelParryReadyAtMs`, `DuelParryUntilMs`, `DuelActLockUntilMs`, brawl only). The F slot is
+painted by `LDBrawlHud` above the classic strip's rightmost slot (`ULDHUD::RightmostActionSlotAbs`), because the strip's right
+side already carries the hand count and the build key. It shows 架 on ink, the key band "F 架招" (orange when ready), the
+cooldown draining from the top with its seconds, a white frame while the window is open, 硬直 in live red during the whiff's
+act lock, and 架住 / 架空 for a beat after a window closes.
+
+Sounds reuse existing cues with the same meaning, so no new asset was needed: a whiff plays `LockoutOn`, the slot ready again
+plays `UISlotReady`; a catch is silent here because the world already plays `SelfParry` from the `CardParry` effect. A window
+that closes into the act lock is a whiff; one that closes with no lock within 0.15 s is a catch.
+
+Still open for combat moments: a dash dodge (`SelfDash` already sounds), a heavy hit's hitstop and a shove are world effects
+owned by the combat thread; nothing extra is painted for them on the HUD.
 
 ## Tests
 
-`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.Music`.
+`LDBrawlHudTests.cpp`: `Lockdown.Rules.Brawl.HudModel`, `.HudMoments`, `.HudParry`, `.Music`.

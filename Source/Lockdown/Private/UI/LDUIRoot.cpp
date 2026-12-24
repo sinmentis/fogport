@@ -1829,7 +1829,24 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
         if(Id==Self){const FLDCombatOwnerView& Own=PC.CombatView;return Own.bHasBody&&Own.MaxHPP2>0?float(FMath::Clamp(double(Own.HPP2)/double(Own.MaxHPP2),0.,1.)):-1.f;}
         const float* Life=Seen.Find(Id);return Life?*Life:-1.f;
     };
+    {
+        const FLDCombatOwnerView& Own=PC.CombatView;
+        In.bParry=Own.bDuelParry;In.ParryReadyAtMs=Own.DuelParryReadyAtMs;In.ParryUntilMs=Own.DuelParryUntilMs;In.ActLockUntilMs=Own.DuelActLockUntilMs;
+    }
+#if WITH_DEV_AUTOMATION_TESTS
+    // The preview presses F every 15 s, catching on even cycles and whiffing on odd ones (11 s cooldown).
+    if(BrawlPreviewStartMs>=0&&FParse::Param(FCommandLine::Get(),TEXT("LDBrawlUIPreview")))
+    {
+        const int64 Elapsed=In.NowMs-BrawlPreviewStartMs,T=Elapsed%15000,Cycle=In.NowMs-T;
+        const bool bWhiff=(Elapsed/15000)%2==1;
+        In.bParry=true;
+        In.ParryReadyAtMs=T>=3000?Cycle+14000:0;
+        In.ParryUntilMs=T>=3000&&T<3400?Cycle+3400:0;
+        In.ActLockUntilMs=bWhiff&&T>=3400&&T<3750?Cycle+3750:0;
+    }
+#endif
     BrawlModel=LDBrawlHud::Build(In);
+    if(PC.HUDUI){BrawlModel.ParryAnchorAbs=PC.HUDUI->RightmostActionSlotAbs();}
     bBrawlTableHeld=PC.HUDUI&&PC.HUDUI->IsScoreboardHeld();
     const double Now=FPlatformTime::Seconds();
     TArray<ELDAudioCue> Cues;

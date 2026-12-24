@@ -218,6 +218,8 @@ public:
     // DEV captures: pins the scoreboard open as its button does, and reads back whether the combat presentation left the
     // screen (no scoreboard or blur shade, no status row or status mark); Why names what stayed.
     void DevPinScoreboard(bool bPinned);
+    // The rightmost shown action slot's box on screen (absolute; invalid before layout). 淫人王 seats its F slot above it.
+    FBox2D RightmostActionSlotAbs() const;
     // The scoreboard key is held (or pinned) and the board would show now.
     bool IsScoreboardHeld() const {return ScoreHold==LDHUD::EScoreboardHold::Board;}
     bool DevCombatPresentationClear(FString& Why) const;
