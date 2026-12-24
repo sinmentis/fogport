@@ -1941,6 +1941,40 @@ struct LOCKDOWN_API FLDBrawlCombat
     }
 };
 
+// 淫人王 build rules (docs/systems/BRAWL_MODEL.md §7; brawl.json "build", Scripts/DemoRulesets.py BUILD): what one release may
+// grow to, what a build may hold and what its cards cost. The defaults are the classic rules, and only the brawl catalog
+// (LDDemoRuleset::Load) changes them. Ratios bp; a count of 0 is no limit. The section's per-row skill scales are not here:
+// they are compiled into the ruleset's ability rows.
+struct LOCKDOWN_API FLDBrawlBuild
+{
+    // A release's summed growth (梭哈, 蓄力, 亡命 …) holds at this share of its compiled package.
+    int64 ReleaseGrowthCapBp = 30000;
+    // What a release's further hits on a body it already struck (barrage, fan, repeat) deal.
+    int64 FollowupShareBp = 10000;
+    // Every heal and shield.
+    int64 SustainBp = 10000;
+    // Amplifiers one release counts: the skill's own first, then the body's, then a waiting 先手铺垫 mark.
+    int32 AmpsPerRelease = 0;
+    // Amplifiers one skill may hold.
+    int32 AmpsPerSkill = 0;
+    // The damage rows and stat terms cards add to their skill.
+    int64 CardDamageBp = 10000;
+    // The share of the usual crit bonus 手感火热's sure crit adds.
+    int64 HotHandCritBp = 10000;
+    // The momentum and cooldown a card adds to its skill (never its windup); amplifiers have their own share.
+    int64 CardCostBp = 10000;
+    int64 AmpCardCostBp = 10000;
+    // Cards one host may hold: Q, W, E (the craft slots 0..2) and the body.
+    static constexpr int32 BodySlot = 3;
+    int32 SlotCaps[4] = {0, 0, 0, 0};
+    TArray<FName> AmpCards;
+    TArray<FName> BodyAmps;
+    // Never offered.
+    TArray<FName> BannedCards;
+
+    bool IsAmp(FName Card) const { return AmpCards.Contains(Card) || BodyAmps.Contains(Card); }
+};
+
 USTRUCT()
 struct LOCKDOWN_API FLDDemoContentDefinitions
 {
@@ -1965,6 +1999,8 @@ struct LOCKDOWN_API FLDDemoContentDefinitions
     UPROPERTY() TArray<FLDDemoDisplayDefinition> Display;
     // Not authored content: the ruleset's combat switches (all off outside the brawl catalog; LDDemoRuleset::Load).
     FLDBrawlCombat Combat;
+    // Likewise the ruleset's build rules (the classic ones outside the brawl catalog).
+    FLDBrawlBuild Build;
 
     // #198: the point-bought stats in their design order 体格, 脸皮, 力道, 脑力, 身手 (ascending native id). Stats itself is
     // id-sorted like every catalog list; every per-stat array (build points, AllocatePoints counts, received points, owner

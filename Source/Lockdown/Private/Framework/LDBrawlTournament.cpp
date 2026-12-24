@@ -1,5 +1,32 @@
 #include "Framework/LDBrawlTournament.h"
 
+const TCHAR* LDBrawlBall::EndName(EEnd End)
+{
+    switch (End)
+    {
+    case EEnd::Ko: return TEXT("ko");
+    case EEnd::Cap: return TEXT("cap");
+    case EEnd::CapTie: return TEXT("cap_tie");
+    case EEnd::Left: return TEXT("left");
+    case EEnd::TieDamage: return TEXT("tie_damage");
+    case EEnd::TieDraw: return TEXT("tie_draw");
+    case EEnd::TieSeed: return TEXT("tie_seed");
+    case EEnd::RingOut: return TEXT("ring_out");
+    case EEnd::BothDown: return TEXT("both_down");
+    default: return TEXT("none");
+    }
+}
+
+LDBrawlBall::EEnd LDBrawlBall::Judge(const ELDBrawlFall (&Fallen)[2], int32& OutScorer)
+{
+    OutScorer = INDEX_NONE;
+    if (Fallen[0] != ELDBrawlFall::None && Fallen[1] != ELDBrawlFall::None) { return EEnd::BothDown; }
+    const int32 Down = Fallen[0] != ELDBrawlFall::None ? 0 : 1;
+    if (Fallen[Down] == ELDBrawlFall::None) { return EEnd::None; }
+    OutScorer = 1 - Down;
+    return Fallen[Down] == ELDBrawlFall::RingOut ? EEnd::RingOut : Fallen[Down] == ELDBrawlFall::Left ? EEnd::Left : EEnd::Ko;
+}
+
 bool FLDBrawlTournament::Begin(const FLDBrawlRules& InRules, FString& Error)
 {
     if (InRules.Seats < 2 || InRules.Seats > MaxSeats || InRules.Seats % 2 != 0 || InRules.DuelWins < 1 || InRules.FinalWins < 1

@@ -42,6 +42,32 @@ bool FLDBrawlDuelSwitchesTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlBuildRulesTest, "Lockdown.Rules.Brawl.BuildRules",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlBuildRulesTest::RunTest(const FString&)
+{
+    // The classic rules are the struct's defaults: no cap below the native x3, no scale, no limit.
+    const FLDBrawlBuild Classic;
+    TestTrue(TEXT("Classic scales"), Classic.ReleaseGrowthCapBp == 30000 && Classic.FollowupShareBp == 10000 && Classic.SustainBp == 10000
+        && Classic.CardDamageBp == 10000 && Classic.HotHandCritBp == 10000 && Classic.CardCostBp == 10000 && Classic.AmpCardCostBp == 10000);
+    TestTrue(TEXT("Classic limits"), Classic.AmpsPerRelease == 0 && Classic.AmpsPerSkill == 0 && Classic.SlotCaps[0] == 0
+        && Classic.SlotCaps[1] == 0 && Classic.SlotCaps[2] == 0 && Classic.SlotCaps[FLDBrawlBuild::BodySlot] == 0
+        && Classic.AmpCards.IsEmpty() && Classic.BodyAmps.IsEmpty() && Classic.BannedCards.IsEmpty());
+    TArray<uint8> Payload;
+    if (!TestTrue(TEXT("The brawl payload is on disk"), FFileHelper::LoadFileToArray(Payload, *LDDemoRuleset::PayloadPath(ELDRuleset::Brawl))))
+    { return false; }
+    FLDBrawlBuild B;
+    FString Error;
+    if (!TestTrue(FString::Printf(TEXT("The build section parses: %s"), *Error), LDDemoRuleset::ParseBrawlBuild(Payload, B, Error)))
+    { return false; }
+    TestEqual(TEXT("Release growth cap"), B.ReleaseGrowthCapBp, int64(15000));
+    TestTrue(TEXT("One amplifier a skill and a release"), B.AmpsPerSkill == 1 && B.AmpsPerRelease == 1);
+    TestTrue(TEXT("Three cards a slot"), B.SlotCaps[0] == 3 && B.SlotCaps[1] == 3 && B.SlotCaps[2] == 3 && B.SlotCaps[FLDBrawlBuild::BodySlot] == 3);
+    TestTrue(TEXT("The amplifier lists"), B.IsAmp(TEXT("build_all_in")) && B.AmpCards.Contains(TEXT("card_encore"))
+        && B.BodyAmps.Contains(TEXT("build_tally")) && !B.IsAmp(TEXT("build_wall")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlDuelRulesTest, "Lockdown.Rules.Brawl.DuelRules",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLDBrawlDuelRulesTest::RunTest(const FString&)

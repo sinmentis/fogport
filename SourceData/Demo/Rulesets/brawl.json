@@ -234,5 +234,85 @@
       "unit": "switch",
       "value": 1
     }
+  },
+  "build": {
+    "rules": {
+      "BUILD.ReleaseGrowthCap": {
+        "unit": "ratio",
+        "value": 1.5
+      },
+      "BUILD.FollowupShare": {
+        "unit": "ratio",
+        "value": 0.25
+      },
+      "BUILD.SustainScale": {
+        "unit": "ratio",
+        "value": 1
+      },
+      "BUILD.AmpsPerRelease": {
+        "unit": "count",
+        "value": 1
+      },
+      "BUILD.AmpsPerSkill": {
+        "unit": "count",
+        "value": 1
+      },
+      "BUILD.CardDamageScale": {
+        "unit": "ratio",
+        "value": 0.8
+      },
+      "BUILD.HotHandCritShare": {
+        "unit": "ratio",
+        "value": 0.5
+      },
+      "BUILD.CardCostScale": {
+        "unit": "ratio",
+        "value": 0.5
+      },
+      "BUILD.AmpCardCostScale": {
+        "unit": "ratio",
+        "value": 0.5
+      },
+      "BUILD.SlotCapQ": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapW": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapE": {
+        "unit": "count",
+        "value": 3
+      },
+      "BUILD.SlotCapBody": {
+        "unit": "count",
+        "value": 3
+      }
+    },
+    "amp_cards": [
+      "build_all_in",
+      "build_charge",
+      "build_desperado",
+      "build_hot_hand",
+      "card_setup_line",
+      "card_combo_chain",
+      "build_let_fly",
+      "card_practice",
+      "card_crowd_hit",
+      "card_encore",
+      "build_rapid_fire",
+      "build_fan_shot",
+      "build_tab",
+      "card_long_reach",
+      "build_run_hit"
+    ],
+    "body_amps": [
+      "build_tally",
+      "card_charge_up",
+      "card_pin_amp"
+    ],
+    "banned_cards": [],
+    "skills": {}
   }
 }
