@@ -117,7 +117,7 @@
     },
     "DUEL.Health": 1,
     "DUEL.HealthScale": {
-      "bp": 8000,
+      "bp": 9000,
       "unit": "ratio"
     },
     "DUEL.Lock": 1,
@@ -219,11 +219,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 17100,
+              "bp": 14400,
               "unit": "ratio"
             },
             "base": {
-              "p2": 17100,
+              "p2": 14400,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -271,7 +271,7 @@
       },
       {
         "cooldown": {
-          "ms": 5680,
+          "ms": 8000,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -300,11 +300,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 16200,
+              "bp": 13770,
               "unit": "ratio"
             },
             "base": {
-              "p2": 14580,
+              "p2": 12393,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -319,7 +319,7 @@
         "hit_type": "area",
         "id": "craft_e_ground",
         "momentum_cost": {
-          "p2": 2485,
+          "p2": 3500,
           "unit": "momentum"
         },
         "native_id": 145,
@@ -342,7 +342,7 @@
       },
       {
         "cooldown": {
-          "ms": 8736,
+          "ms": 7104,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -381,7 +381,7 @@
         "hit_type": "area",
         "id": "craft_e_self",
         "momentum_cost": {
-          "p2": 3185,
+          "p2": 2590,
           "unit": "momentum"
         },
         "native_id": 148,
@@ -398,7 +398,7 @@
       },
       {
         "cooldown": {
-          "ms": 7200,
+          "ms": 6912,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_e",
@@ -409,11 +409,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 10125,
+              "bp": 12150,
               "unit": "ratio"
             },
             "base": {
-              "p2": 10125,
+              "p2": 12150,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -428,7 +428,7 @@
         "hit_type": "targeted",
         "id": "craft_e_targeted",
         "momentum_cost": {
-          "p2": 3150,
+          "p2": 3024,
           "unit": "momentum"
         },
         "native_id": 147,
@@ -461,11 +461,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 7000,
+              "bp": 7500,
               "unit": "ratio"
             },
             "base": {
-              "p2": 7000,
+              "p2": 7500,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -513,7 +513,7 @@
       },
       {
         "cooldown": {
-          "ms": 3080,
+          "ms": 3800,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_q",
@@ -561,7 +561,7 @@
         "hit_type": "area",
         "id": "craft_q_ground",
         "momentum_cost": {
-          "p2": 1540,
+          "p2": 1900,
           "unit": "momentum"
         },
         "native_id": 137,
@@ -584,7 +584,7 @@
       },
       {
         "cooldown": {
-          "ms": 3552,
+          "ms": 3984,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_q",
@@ -623,7 +623,7 @@
         "hit_type": "area",
         "id": "craft_q_self",
         "momentum_cost": {
-          "p2": 1480,
+          "p2": 1660,
           "unit": "momentum"
         },
         "native_id": 140,
@@ -640,7 +640,7 @@
       },
       {
         "cooldown": {
-          "ms": 4800,
+          "ms": 4368,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_q",
@@ -651,11 +651,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 7125,
+              "bp": 7500,
               "unit": "ratio"
             },
             "base": {
-              "p2": 7125,
+              "p2": 7500,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -670,7 +670,7 @@
         "hit_type": "targeted",
         "id": "craft_q_targeted",
         "momentum_cost": {
-          "p2": 2400,
+          "p2": 2184,
           "unit": "momentum"
         },
         "native_id": 139,
@@ -703,11 +703,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 9750,
+              "bp": 10400,
               "unit": "ratio"
             },
             "base": {
-              "p2": 9750,
+              "p2": 10400,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -755,7 +755,7 @@
       },
       {
         "cooldown": {
-          "ms": 4400,
+          "ms": 5500,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -803,7 +803,7 @@
         "hit_type": "area",
         "id": "craft_w_ground",
         "momentum_cost": {
-          "p2": 2000,
+          "p2": 2500,
           "unit": "momentum"
         },
         "native_id": 141,
@@ -826,7 +826,7 @@
       },
       {
         "cooldown": {
-          "ms": 5082,
+          "ms": 6072,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -865,7 +865,7 @@
         "hit_type": "area",
         "id": "craft_w_self",
         "momentum_cost": {
-          "p2": 1925,
+          "p2": 2300,
           "unit": "momentum"
         },
         "native_id": 144,
@@ -882,7 +882,7 @@
       },
       {
         "cooldown": {
-          "ms": 6600,
+          "ms": 4884,
           "unit": "ms"
         },
         "cooldown_family": "cd_craft_w",
@@ -893,11 +893,11 @@
               "unit": "ratio"
             },
             "ap_ratio": {
-              "bp": 8775,
+              "bp": 9750,
               "unit": "ratio"
             },
             "base": {
-              "p2": 8775,
+              "p2": 9750,
               "unit": "points"
             },
             "max_hp_ratio": {
@@ -912,7 +912,7 @@
         "hit_type": "targeted",
         "id": "craft_w_targeted",
         "momentum_cost": {
-          "p2": 3000,
+          "p2": 2220,
           "unit": "momentum"
         },
         "native_id": 143,
@@ -14691,14 +14691,19 @@
         "card_eagle_stance",
         "card_heated_up",
         "card_sticky_fists",
-        "card_hands_first"
+        "card_hands_first",
+        "build_tonnage",
+        "build_leech",
+        "build_snare",
+        "build_stance",
+        "build_ball_kick"
       ],
-      "core": "build_breach",
+      "core": "build_snare",
       "id": "fists",
       "name": "拳脚",
       "skills": [
         "craft_q_targeted",
-        "craft_w_directional",
+        "craft_w_self",
         "craft_e_directional"
       ]
     },
@@ -14709,25 +14714,22 @@
         "card_skate_blade",
         "card_hulking_presence",
         "build_heavy",
-        "build_tonnage",
         "build_run_hit",
         "build_skid",
         "build_turf",
         "build_bulldozer",
         "build_bouncy",
         "build_ap_push",
-        "build_ball_kick",
         "build_bowling",
-        "build_juggle",
-        "build_no_loitering"
+        "build_juggle"
       ],
       "core": "build_heavy",
       "id": "push",
       "name": "推人撞墙",
       "skills": [
         "craft_q_directional",
-        "craft_w_self",
-        "craft_e_ground"
+        "craft_w_ground",
+        "craft_e_targeted"
       ]
     },
     {
@@ -14767,8 +14769,10 @@
         "build_fan_shot",
         "build_desperado",
         "build_charge",
+        "build_blood_money",
         "build_tab",
-        "build_blood_money"
+        "build_shield_store",
+        "build_no_loitering"
       ],
       "core": "build_fan_shot",
       "id": "burst",
@@ -14805,16 +14809,12 @@
       "cards": [
         "card_held_breath",
         "build_guard",
-        "build_mend",
-        "build_leech",
         "build_iron_head",
         "build_shake",
-        "build_stance",
         "build_hit_back",
         "build_burn_guard",
         "build_escort",
         "build_flop",
-        "build_shield_store",
         "build_share",
         "build_shield_strike",
         "card_spiky_hide"
@@ -14841,7 +14841,8 @@
         "build_pump",
         "build_refresh",
         "card_setup_line",
-        "card_combo_chain"
+        "card_combo_chain",
+        "build_mend"
       ],
       "core": "build_rapid_fire",
       "id": "tempo",
@@ -14857,7 +14858,6 @@
         "card_pass_through",
         "card_head_down",
         "card_ice_trail",
-        "build_snare",
         "build_gravity",
         "build_hook",
         "build_swap",

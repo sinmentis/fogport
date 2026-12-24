@@ -683,7 +683,10 @@ void ALDBrawlGameMode::UpdateWatching()
         const int32 Own = RingOf(Id);
         if (!RingStates.IsValidIndex(Own) || (Open & (1u << Own))) { Watching.Remove(Id); continue; }
         const int32* Current = Watching.Find(Id);
-        const int32 Ring = LDBrawlWatch::Choose(Own, Current ? *Current : INDEX_NONE, Open, Rings);
+        int32 Rival = INDEX_NONE;
+        for (int32 Seed = 0; Seed < Table.Seats(); ++Seed) { if (SeedId(Seed) == Id) { Rival = Table.NextRivalOf(Seed); break; } }
+        const int32 Ring = LDBrawlWatch::Choose(Own, Current ? *Current : INDEX_NONE, Open, Rings,
+            Rival == INDEX_NONE ? INDEX_NONE : Table.DuelOf(Rival));
         if (Ring != INDEX_NONE) { Watching.Add(Id, Ring); }
     }
 }

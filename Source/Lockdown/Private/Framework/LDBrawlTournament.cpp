@@ -117,6 +117,17 @@ int32 FLDBrawlTournament::DuelOf(int32 Seed) const
     return INDEX_NONE;
 }
 
+int32 FLDBrawlTournament::NextRivalOf(int32 Seed) const
+{
+    if (CurrentRound + 1 >= Rules.RobinRounds()) { return INDEX_NONE; }
+    for (const TPair<int32, int32>& Pair : RobinPairs(Rules.Seats, CurrentRound + 1))
+    {
+        if (Pair.Key == Seed) { return Pair.Value; }
+        if (Pair.Value == Seed) { return Pair.Key; }
+    }
+    return INDEX_NONE;
+}
+
 bool FLDBrawlTournament::ScoreBall(int32 Ring, int32 Scorer, const int32 LifeBp[2], FString& Error, int32* OutScorer,
     const int64* DealtBp)
 {
@@ -263,9 +274,10 @@ int32 LDBrawlWatch::Step(int32 Current, uint8 Open, int32 Rings, bool bNext)
     return Current;
 }
 
-int32 LDBrawlWatch::Choose(int32 Own, int32 Current, uint8 Open, int32 Rings)
+int32 LDBrawlWatch::Choose(int32 Own, int32 Current, uint8 Open, int32 Rings, int32 Wanted)
 {
     if (Current != INDEX_NONE && (Open & (1u << Current))) { return Current; }
+    if (Wanted != INDEX_NONE && Wanted != Own && (Open & (1u << Wanted))) { return Wanted; }
     const int32 Next = Step(Own, Open, Rings, true);
     return Next == Own ? Current : Next;
 }

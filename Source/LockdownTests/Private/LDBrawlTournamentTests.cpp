@@ -248,6 +248,20 @@ bool FLDBrawlWatchTest::RunTest(const FString&)
     // The placement round: rings 1 and 2 fight, the finalists of ring 0 wait and watch.
     TestEqual(TEXT("A finalist first watches the duel for third place"), Choose(0, INDEX_NONE, 0b110, 3), 1);
     TestEqual(TEXT("It stays there while that duel is on"), Choose(0, 1, 0b110, 3), 1);
+    // In the round robin the duel of the next rival comes first, while it is on.
+    TestEqual(TEXT("The next rival's duel"), Choose(0, INDEX_NONE, 0b110, 3, 2), 2);
+    TestEqual(TEXT("not once it is over"), Choose(0, INDEX_NONE, 0b010, 3, 2), 1);
+    TestEqual(TEXT("nor over the duel already watched"), Choose(0, 1, 0b110, 3, 2), 1);
+    {
+        FLDBrawlRules Rules;
+        FLDBrawlTournament Table;
+        FString Error;
+        if (!TestTrue(TEXT("Paired"), Table.Begin(Rules, Error) && Table.PairRound(Error))) { return false; }
+        for (const TPair<int32, int32>& Pair : FLDBrawlTournament::RobinPairs(Rules.Seats, 1))
+        {
+            TestTrue(TEXT("The next round's pairing is known"), Table.NextRivalOf(Pair.Key) == Pair.Value && Table.NextRivalOf(Pair.Value) == Pair.Key);
+        }
+    }
     TestEqual(TEXT("Then it watches the other one"), Choose(0, 1, 0b100, 3), 2);
     TestEqual(TEXT("The loser of ring 1 watches ring 2"), Choose(1, INDEX_NONE, 0b100, 3), 2);
     TestEqual(TEXT("Everyone moves on to the championship"), Choose(1, 2, 0b001, 3), 0);

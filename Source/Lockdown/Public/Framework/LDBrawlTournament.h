@@ -54,8 +54,9 @@ namespace LDBrawlLoad
 namespace LDBrawlWatch
 {
     // Open has bit r set while ring r has a duel to watch. The ring a seat without a duel of its own now watches: Current while
-    // it is open, else the first open one after Own; Current (INDEX_NONE before the first) when none is open.
-    LOCKDOWN_API int32 Choose(int32 Own, int32 Current, uint8 Open, int32 Rings);
+    // it is open, else Wanted (the ring of the rival it meets next; INDEX_NONE without one) while that is open, else the first
+    // open one after Own; Current (INDEX_NONE before the first) when none is open.
+    LOCKDOWN_API int32 Choose(int32 Own, int32 Current, uint8 Open, int32 Rings, int32 Wanted = INDEX_NONE);
     // The next (or previous) open ring after Current; Current when there is no other.
     LOCKDOWN_API int32 Step(int32 Current, uint8 Open, int32 Rings, bool bNext);
 }
@@ -94,6 +95,8 @@ public:
     const TArray<FLDBrawlDuel>& Duels() const { return RoundDuels; }
     // The duel (ring) a seed plays this round; INDEX_NONE before PairRound or after the tournament.
     int32 DuelOf(int32 Seed) const;
+    // The seed this one meets next round; INDEX_NONE when the standings still decide it (the placement round) or nothing follows.
+    int32 NextRivalOf(int32 Seed) const;
 
     // A ball of duel Ring ended: Scorer (side 0/1) knocked the other out or led on life at the cap, or INDEX_NONE for a tie at
     // the cap. LifeBp[i] is side i's remaining life ratio at the end. The first tie of a duel is replayed; from its second
