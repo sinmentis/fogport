@@ -1,6 +1,7 @@
 #include "Character/LDBrawlLooks.h"
 
-namespace
+// Named: an anonymous namespace would leak these names into its unity neighbours (LDSliceVfx has an FLook too).
+namespace LDBrawlLooksDetail
 {
     using LDBrawlLooks::EShape;
     using LDBrawlLooks::FLook;
@@ -132,7 +133,7 @@ namespace
 
 const TArray<FLook>& LDBrawlLooks::All()
 {
-    static const TArray<FLook> Looks = MakeLooks();
+    static const TArray<FLook> Looks = LDBrawlLooksDetail::MakeLooks();
     return Looks;
 }
 

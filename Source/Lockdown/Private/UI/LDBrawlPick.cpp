@@ -124,7 +124,7 @@ bool LDBrawlPick::FamilyOf(const FLDDemoContentDefinitions& Content, FName Core,
         Skill.bEmpty = false;
         Skill.IconId = LDHUD::ContentIconId(&Content, Family->Skills[Slot].ToString());
         // "锁定·Q": the key stands beside it already.
-        Skill.Name = LDHUD::ContentName(&Content, Family->Skills[Slot]);
+        Skill.Name = LDHUD::ContentName(&Content, Family->Skills[Slot].ToString());
         FString Head, Tail;
         if (Skill.Name.Split(TEXT("·"), &Head, &Tail)) { Skill.Name = Head; }
     }
@@ -509,10 +509,10 @@ void ULDBrawlPick::PaintFamily(const LDUIPaint::FContext& In, int32 Layer, const
     float Y = float(Box.Min.Y) + 92.f;
     for (const FString& Line : LDBrawlPick::Wrap(Card.Family.How, W, 2, Wide)) { Text(In, Layer + 2, Line, Body, FVector2D(X, Y), LDBroadcast::Orange); Y += 29.f; }
     // Its three skills.
-    for (int32 Slot = 0; Slot < 3; ++Slot)
+    for (int32 SkillRow = 0; SkillRow < 3; ++SkillRow)
     {
-        const LDBrawlPick::FSkill& Skill = Card.Family.Skills[Slot];
-        const double Row = Box.Min.Y + 160. + Slot * 52.;
+        const LDBrawlPick::FSkill& Skill = Card.Family.Skills[SkillRow];
+        const double Row = Box.Min.Y + 160. + SkillRow * 52.;
         const FBox2D Icon(FVector2D(X, Row), FVector2D(X + 44., Row + 44.));
         const FBox2D Key(FVector2D(X + 54., Row + 8.), FVector2D(X + 82., Row + 36.));
         PickIcon(In, Layer + 2, Icon, Skill.IconId, Skill.Name);
