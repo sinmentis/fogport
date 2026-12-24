@@ -2629,6 +2629,14 @@ void ULDWorkshop::ProbeClick(EHit Kind,int32 Host,int32 Index,bool bRight)
     Click(FHit{Kind,Host,Index},bRight);
 #endif
 }
+bool ULDWorkshop::ProbeBox(EHit Kind,int32 Host,int32 Index,FVector2D& OutAbsolute) const
+{
+    const FHit Hit{Kind,Host,Index};
+    const FBoxHit* Box=Layout.Boxes.FindByPredicate([&Hit](const FBoxHit& Each){return Each.Hit==Hit;});
+    if(!Box||!IsOpen()||!GetCachedWidget().IsValid()){return false;}
+    OutAbsolute=FVector2D(GetCachedGeometry().LocalToAbsolute(Box->Box.GetCenter()));
+    return true;
+}
 #if WITH_DEV_AUTOMATION_TESTS
 TArray<FString> ULDWorkshop::ProbeOptionLines(int32 Batch,int32 Index) const
 {

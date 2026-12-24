@@ -32,7 +32,8 @@ namespace LDBroadcastPaint
 
     // A seat plate: a slab in the seat's ink framing the seat's avatar (LDUIBackgrounds::AvatarAsset) on a darker ink. A seat
     // outside the roster paints a neutral plate with "?"; a missing avatar leaves the ink alone (logged once).
-    LOCKDOWN_API void SeatPlate(const LDUIPaint::FContext& P,int32 Layer,const FBox2D& Box,int32 Seat);
+    // Bust: a picture of the seat's own body (LDBrawlPortraits) in the avatar's place.
+    LOCKDOWN_API void SeatPlate(const LDUIPaint::FContext& P,int32 Layer,const FBox2D& Box,int32 Seat,UTexture2D* Bust=nullptr);
     // The seat's avatar texture, loaded once; null outside 0..7 or when the asset is missing.
     LOCKDOWN_API UTexture2D* SeatAvatar(int32 Seat);
 

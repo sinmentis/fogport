@@ -77,6 +77,10 @@ public:
     bool IsHit(FVector2D Absolute) const;
     // A pick key: the head batch's option Index, or while an element is asked for, that element. True when taken.
     bool HandleKey(int32 Index);
+    // Probes: what can be pressed on the page now, and the middle of one of them in absolute space (false when it is not there).
+    enum class EPart : uint8 { Card = 1, Element, Reroll, Skip, Arrange };
+    bool ProbeBox(EPart Part, int32 Index, FVector2D& OutAbsolute) const;
+    bool IsAskingElement() const { return Asking != INDEX_NONE; }
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;

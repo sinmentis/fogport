@@ -140,6 +140,8 @@ public:
     void FinishStatAllocation(bool bCommit);
     // Probes (WITH_DEV_AUTOMATION_TESTS; nothing otherwise): the click a pointer press on that part makes.
     void ProbeClick(EHit Kind,int32 Host,int32 Index,bool bRight=false);
+    // Probes: the middle of a part as it is laid out now, in absolute space; false when it is not on the page.
+    bool ProbeBox(EHit Kind,int32 Host,int32 Index,FVector2D& OutAbsolute) const;
     bool SelectHand(int32 Index);
     void ShowTab(ETab Next);
     ETab ShownTab() const {return Tab;}

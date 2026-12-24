@@ -174,6 +174,11 @@ Development builds only (`WITH_DEV_AUTOMATION_TESTS`):
     -LDAudioEventLog -LDBrawlShowPilot -LDBrawlShowWin -LDDevGrowthFixture
     -LDRecordGame=<out>/rec -LDRecordGameFps=30 -LDRecordGameWidth=1920
   ```
+- `-LDBrawlInputProbe`: plays the host's seat with mouse and key events only, through Slate's own hit test: the lobby's switch and
+  start, the pick page (reroll, family, card by click and by key, skip), the build page (swap a delivery, bag a card, sell it),
+  walking, Q/W/E, dash, F, watching with the arrows, the settle's button and Space, and the results' way back. Each control logs
+  `LD_BRAWL_INPUT ok=` or `no_effect=`; the end is `LD_BRAWL_INPUT_DONE ... missing=`. The pilot calls the controller directly and
+  cannot see a button that does not take the pointer.
 - `-LDBrawlUIPreview`: over the real arena and the real six rows, a scripted minute (`LDBrawlHud::PreviewView`) replays a pick
   with the reveal, a duel, the table, the championship intro and duel, and the crown, looping (every second minute ends on a draw
   and a title by standing); F is pressed every 15 s,

@@ -1,4 +1,5 @@
 #include "UI/LDBroadcastPaint.h"
+#include "Character/LDBrawlPortraits.h"
 #include "Framework/LDMatchLifecycleTypes.h"
 #include "Core/LDLog.h"
 #include "UI/LDBroadcastStyle.h"
@@ -85,7 +86,7 @@ FBox2D LDBroadcastPaint::Text(const LDUIPaint::FContext& P,int32 Layer,const FSt
     }
     return FBox2D(TopLeft,TopLeft+Size);
 }
-void LDBroadcastPaint::SeatPlate(const LDUIPaint::FContext& P,int32 Layer,const FBox2D& Box,int32 Seat)
+void LDBroadcastPaint::SeatPlate(const LDUIPaint::FContext& P,int32 Layer,const FBox2D& Box,int32 Seat,UTexture2D* Bust)
 {
     const bool bKnown=Seat>=0&&Seat<LDMatchLifecycle::VFXMaxContenders;
     const float Height=float(Box.Max.Y-Box.Min.Y);
@@ -104,6 +105,10 @@ void LDBroadcastPaint::SeatPlate(const LDUIPaint::FContext& P,int32 Layer,const 
     if(Seat>=LDMatchLifecycle::MaxContenders)
     {
         Text(P,Layer+2,TEXT("AI"),FigureFont(Height*.64f),Box.GetCenter(),LDBroadcast::Ink,FVector2D(.5,.5));
+    }
+    else if(Bust)
+    {
+        P.PicturePolygon(Layer+1,Slab(Inner),LDBrawlPortraits::PlateBox(Inner),Bust);
     }
     else if(UTexture2D* Avatar=SeatAvatar(Seat))
     {

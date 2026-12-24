@@ -36,6 +36,8 @@ namespace LDBrawlHud
         FString Family;
         // Lobby seat (body tint, seat ink); INDEX_NONE when the roster does not list it.
         int32 Seat = INDEX_NONE;
+        // Its own picture (ULDBrawlPortraits), null until taken.
+        TWeakObjectPtr<UTexture2D> Bust;
         int32 Wins = 0, Draws = 0, Losses = 0, NetKOs = 0, Rank = 0;
         // Knockouts in the current duel.
         int32 KOs = 0;
@@ -153,6 +155,8 @@ namespace LDBrawlHud
         bool bClock = false;
         int64 NowMs = 0;
         TFunction<int32(const FGuid&)> SeatOf;
+        // The picture of a lobby seat, null until taken.
+        TFunction<UTexture2D*(int32)> BustOf;
         // Remaining life 0..1 of a contender's body, negative when none is in sight.
         TFunction<float(const FGuid&)> LifeOf;
         // The own owner view's duel parry fields (authority ms; 0 when unset).
