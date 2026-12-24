@@ -3334,7 +3334,7 @@ const TArray<uint8>* ALDWorldViewRelay::ReadGroundFog(uint64& OutSerial) const
     if (!GroundFog || GroundFog->DisplayCoverage.IsEmpty()) { return nullptr; }
     const auto* Owning = Cast<ALDPlayerController>(GetOwner());
     // P4-B: a bench spectator has no body; its fog is the followed focus's legal coverage from the current frame.
-    if (Owning && Owning->bBenchSpectator) { return &GroundFog->DisplayCoverage; }
+    if (Owning && Owning->IsWatching()) { return &GroundFog->DisplayCoverage; }
     return Owning && Owning->OwnerState.LifePhase == ELDLifePhase::Alive
         && Owning->OwnerState.Match == GroundFog->Match && Owning->OwnerState.Life == GroundFog->Life
         && Owning->GetPawn() == GroundFog->Pawn.Get() ? &GroundFog->DisplayCoverage : nullptr;
@@ -3382,7 +3382,7 @@ void ALDWorldViewRelay::UpdateBenchFog()
 void ALDWorldViewRelay::UpdateGroundFog(const ALDPlayerController& Owning, double Now)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(LDLocalGroundFog);
-    if (Owning.bBenchSpectator) { UpdateBenchFog(); return; }
+    if (Owning.IsWatching()) { UpdateBenchFog(); return; }
     UWorld* World = GetWorld();
     const auto* Registry = World->GetSubsystem<ULDMapRegistry>();
     const auto* Game = World->GetGameState<ALDGameState>();

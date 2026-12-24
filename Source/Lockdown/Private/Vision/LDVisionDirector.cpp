@@ -1275,6 +1275,18 @@ bool FLDObserverLedger::Bind(ELDLifePhase InPhase, uint32 InLife, bool& bReset, 
     return true;
 }
 
+bool FLDObserverLedger::NextInterval(FString& Error)
+{
+    if (!bBegun || LifePhase == ELDLifePhase::Alive || Gen == MAX_uint32)
+    {
+        Error = TEXT("Only a bodiless observer starts another observation interval.");
+        return false;
+    }
+    ++Gen;
+    Error.Reset();
+    return true;
+}
+
 bool FLDObserverLedger::AllocateRevision(uint32& Out, FString& Error)
 {
     if (!bBegun || Rev == MAX_uint32)
@@ -2122,14 +2134,28 @@ bool ALDVisionDirector::SampleObserver(FObserver& Observer, const TArray<FLDObse
     // 死亡保留视野: a contender that just fell still sees from where it fell for FLDDeathSight::Seconds; its ledger stays bound
     // to the living phase until then, so nothing it saw is concealed early.
     const bool bLiving = Life.Phase == ELDLifePhase::Alive;
-    const bool bDeathSight = Life.Phase == ELDLifePhase::Dead && AuthorityMode()
+    ALDWorldViewRelay* Relay = Observer.Relay.Get();
+    // A player its mode lets watch another fight follows that one instead (PublishWatchers), also inside the grace.
+    const FGuid Watched = Relay && !bLiving && AuthorityMode() ? AuthorityMode()->ModeWatchFocus(Observer.ContenderId) : FGuid();
+    if (Observer.Watch.Focus != Watched)
+    {
+        Observer.Watch.Focus = Watched;
+        Observer.Watch.FocusGeneration = 0;
+        Observer.Watch.bSelfShown = false;
+        UE_LOG(LogLDNet, Display, TEXT("LD_WATCH_FOCUS contender=%s focus=%s"), *LDLog::Id(Observer.ContenderId), *LDLog::Id(Watched));
+    }
+    if (Relay && Observer.Controller->BenchFocus != Watched)
+    {
+        Observer.Controller->BenchFocus = Watched;
+        Observer.Controller->ForceNetUpdate();
+    }
+    const bool bDeathSight = !Watched.IsValid() && Life.Phase == ELDLifePhase::Dead && AuthorityMode()
         && Observer.DeathSight.Observe(false, Life.Life, Foot, AuthorityMode()->GetAuthorityNowSeconds());
     if (bLiving && AuthorityMode()) { Observer.DeathSight.Observe(true, Life.Life, Foot, AuthorityMode()->GetAuthorityNowSeconds()); }
     if (bDeathSight) { Foot = Observer.DeathSight.FootCm; }
     bool bReset = false;
     if (!Observer.Ledger.Bind(bDeathSight ? ELDLifePhase::Alive : Life.Phase, Life.Life, bReset, Error)) { return false; }
     if (bReset) { Observer.Coverage.Reset(); Observer.LastSeen.Reset(); }
-    ALDWorldViewRelay* Relay = Observer.Relay.Get();
     if (bReset && Relay)
     {
         FLDObservedConceal ResetNotice;
@@ -2358,7 +2384,7 @@ bool ALDVisionDirector::SampleObserver(FObserver& Observer, const TArray<FLDObse
     Observer.SpareBits = MoveTemp(Observer.Latest.Footprint.CurrentBits);
     Observer.Latest = MoveTemp(View);
     Observer.bHasLatest = true;
-    if (bPublish && Relay)
+    if (bPublish && Relay && !Watched.IsValid())
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(LDVisionObserverSend);
         // Only a remote connection carries the frame over the wire; the Listen Host's own view never leaves the process.
@@ -2491,7 +2517,92 @@ bool ALDVisionDirector::PublishAuthority(const FLDMatchContext& InMatch, FString
         if (!SampleObserver(Observer, Targets, Flights, Grounds, bPublish, Error)) { return false; }
     }
     // P4-B: the bench mirrors what its followed observers just published, nothing sampled for itself.
-    if (bPublish && !PublishBench(Targets, Error)) { return false; }
+    if (bPublish && (!PublishWatchers(Targets, Error) || !PublishBench(Targets, Error))) { return false; }
+    Error.Reset();
+    return true;
+}
+
+bool ALDVisionDirector::FollowView(FBenchViewer& Viewer, const FObserver& Source, const TArray<FLDObservedTarget>& Targets, uint32 Generation,
+    uint32 Revision, FLDWorldView& Out, FString& Error)
+{
+    const FLDWorldView& Followed = Source.Latest;
+    // The followed body as anyone who sees it sees it, under a handle of this bench interval.
+    const FLDObservedTarget* Self = Followed.Footprint.SourceStatus == ELDObservationSource::ActiveBody
+        ? Targets.FindByPredicate([&Viewer, &Followed](const FLDObservedTarget& Each)
+            { return Each.Body.Victim.EntityId == Viewer.Focus && Each.Body.Victim.Life == Followed.ObserverLife; })
+        : nullptr;
+    FLDObservedUnitView Shown;
+    if (Self)
+    {
+        Shown = Self->Presented;
+        Shown.EventCue = 0;
+        Shown.EventCueAgePlusOneMs = 0;
+        if (!Viewer.SelfHandle.IsValid() || Viewer.SelfLife != Self->Body.Victim.Life || !Viewer.bSelfShown)
+        {
+            if (Viewer.SelfEpoch == MAX_uint32) { Error = TEXT("Bench observation epoch exhausted."); return false; }
+            Viewer.SelfHandle = FGuid::NewGuid();
+            Viewer.SelfLife = Self->Body.Victim.Life;
+            ++Viewer.SelfEpoch;
+            Viewer.SelfRevision = 1;
+            Viewer.SelfShown = Shown;
+            Viewer.bSelfShown = true;
+        }
+        else if (!SameObservedPresentation(Viewer.SelfShown, Shown))
+        {
+            if (Viewer.SelfRevision == MAX_uint32) { Error = TEXT("Bench observed state revision exhausted."); return false; }
+            ++Viewer.SelfRevision;
+            Viewer.SelfShown = Shown;
+        }
+        Shown.Handle = Viewer.SelfHandle;
+        Shown.ObservationEpoch = Viewer.SelfEpoch;
+        Shown.StateRevision = Viewer.SelfRevision;
+        if (Shown.RecentHitId.IsValid())
+        {
+            Shown.RecentHitId = LDObservation::ScopedHitId(Shown.Handle, Shown.RecentHitId);
+            if (!Shown.RecentHitId.IsValid()) { Error = TEXT("Could not scope a bench hit identity."); return false; }
+        }
+    }
+    // A followed rune sight is the focus's own power: the bench still sees only around the focus, never the whole map.
+    const bool bRuneSight = (Followed.OwnRuneFlags & LDObservation::RuneSightFlag) != 0;
+    const double Limit = bRuneSight ? Sight.Radius() : 0.;
+    if (!LDObservation::BenchView(Followed, Self ? &Shown : nullptr, Generation, Revision, Limit, Out, Error))
+    { return false; }
+    // A followed opponent AI has no relay, so its sampled coverage is the codec's empty raster: the bench then draws the
+    // plain sight disk around the focus instead (display only; units, flights and orbs stay exactly the focus's).
+    if ((bRuneSight || !Source.Relay.IsValid()) && Out.Footprint.SourceStatus == ELDObservationSource::ActiveBody)
+    {
+        Out.Footprint.CurrentBits.Init(0, LDObservation::CoverageBytes);
+        Sight.AddDisk(Out.Footprint.SourceFeetCm, Sight.Radius(), Out.Footprint.CurrentBits);
+    }
+    Error.Reset();
+    return true;
+}
+
+bool ALDVisionDirector::PublishWatchers(const TArray<FLDObservedTarget>& Targets, FString& Error)
+{
+    for (FObserver& Observer : Observers)
+    {
+        FBenchViewer& Watch = Observer.Watch;
+        ALDWorldViewRelay* Relay = Observer.Relay.Get();
+        if (!Watch.Focus.IsValid() || !Relay) { continue; }
+        const FObserver* Current = Observers.FindByPredicate([&Watch](const FObserver& Each) { return Each.ContenderId == Watch.Focus; });
+        if (!Current || !Current->bHasLatest) { continue; }
+        // Another focus, or another life of it, is another interval of this observer.
+        if (Watch.FocusGeneration != Current->Latest.Generation)
+        {
+            if (!Observer.Ledger.NextInterval(Error)) { return false; }
+            Watch.FocusGeneration = Current->Latest.Generation;
+            Watch.bSelfShown = false;
+        }
+        uint32 Revision = 0;
+        FLDWorldView View;
+        if (!Observer.Ledger.AllocateRevision(Revision, Error)
+            || !FollowView(Watch, *Current, Targets, Observer.Ledger.Generation(), Revision, View, Error)) { return false; }
+        // The frame is this observer's: its machine reads it for its own (ended) life.
+        View.ObserverLife = Observer.Ledger.ObserverLife();
+        Relay->ClientFullView(View);
+        Relay->PublishBossMusic(FLDBossMusicView());
+    }
     Error.Reset();
     return true;
 }
@@ -2558,56 +2669,9 @@ bool ALDVisionDirector::PublishBench(const TArray<FLDObservedTarget>& Targets, F
             Viewer.Revision = 0;
             Viewer.bSelfShown = false;
         }
-        // The followed body as anyone who sees it sees it, under a handle of this bench interval.
-        const FLDObservedTarget* Self = Followed.Footprint.SourceStatus == ELDObservationSource::ActiveBody
-            ? Targets.FindByPredicate([&Viewer, &Followed](const FLDObservedTarget& Each)
-                { return Each.Body.Victim.EntityId == Viewer.Focus && Each.Body.Victim.Life == Followed.ObserverLife; })
-            : nullptr;
-        FLDObservedUnitView Shown;
-        if (Self)
-        {
-            Shown = Self->Presented;
-            Shown.EventCue = 0;
-            Shown.EventCueAgePlusOneMs = 0;
-            if (!Viewer.SelfHandle.IsValid() || Viewer.SelfLife != Self->Body.Victim.Life || !Viewer.bSelfShown)
-            {
-                if (Viewer.SelfEpoch == MAX_uint32) { Error = TEXT("Bench observation epoch exhausted."); return false; }
-                Viewer.SelfHandle = FGuid::NewGuid();
-                Viewer.SelfLife = Self->Body.Victim.Life;
-                ++Viewer.SelfEpoch;
-                Viewer.SelfRevision = 1;
-                Viewer.SelfShown = Shown;
-                Viewer.bSelfShown = true;
-            }
-            else if (!SameObservedPresentation(Viewer.SelfShown, Shown))
-            {
-                if (Viewer.SelfRevision == MAX_uint32) { Error = TEXT("Bench observed state revision exhausted."); return false; }
-                ++Viewer.SelfRevision;
-                Viewer.SelfShown = Shown;
-            }
-            Shown.Handle = Viewer.SelfHandle;
-            Shown.ObservationEpoch = Viewer.SelfEpoch;
-            Shown.StateRevision = Viewer.SelfRevision;
-            if (Shown.RecentHitId.IsValid())
-            {
-                Shown.RecentHitId = LDObservation::ScopedHitId(Shown.Handle, Shown.RecentHitId);
-                if (!Shown.RecentHitId.IsValid()) { Error = TEXT("Could not scope a bench hit identity."); return false; }
-            }
-        }
-        // A followed rune sight is the focus's own power: the bench still sees only around the focus, never the whole map.
-        const bool bRuneSight = (Followed.OwnRuneFlags & LDObservation::RuneSightFlag) != 0;
-        const double Limit = bRuneSight ? Sight.Radius() : 0.;
         if (Viewer.Revision == MAX_uint32) { Error = TEXT("Bench observation revision exhausted."); return false; }
         FLDWorldView View;
-        if (!LDObservation::BenchView(Followed, Self ? &Shown : nullptr, Viewer.Generation, ++Viewer.Revision, Limit, View, Error))
-        { return false; }
-        // A followed opponent AI has no relay, so its sampled coverage is the codec's empty raster: the bench then draws the
-        // plain sight disk around the focus instead (display only; units, flights and orbs stay exactly the focus's).
-        if ((bRuneSight || !Current->Relay.IsValid()) && View.Footprint.SourceStatus == ELDObservationSource::ActiveBody)
-        {
-            View.Footprint.CurrentBits.Init(0, LDObservation::CoverageBytes);
-            Sight.AddDisk(View.Footprint.SourceFeetCm, Sight.Radius(), View.Footprint.CurrentBits);
-        }
+        if (!FollowView(Viewer, *Current, Targets, Viewer.Generation, ++Viewer.Revision, View, Error)) { return false; }
         Relay->ClientFullView(View);
     }
     Error.Reset();

@@ -517,7 +517,8 @@ void ALDPlayerController::UpdateDownedView(float DeltaSeconds)
     const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
     const bool bInMatch=!IsFrontend() && Public && OwnerState.Match!=0 && Public->PublicMatch.Generation==OwnerState.Match
         && Public->PublicMatch.Phase!=ELDMatchPhase::Results;
-    const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead;
+    // A watcher looks at someone else's fight, in full colour.
+    const bool bDown=bInMatch && OwnerState.LifePhase==ELDLifePhase::Dead && !IsWatching();
     // Only the accepted owner state's Dead -> Alive stands the body up again: the sweep and the camera drop start here.
     if (RespawnView.Observe(bInMatch ? OwnerState.Match : 0u, bDown, bInMatch && OwnerState.LifePhase==ELDLifePhase::Alive, FPlatformTime::Seconds()))
     { SweepGrey=DownedMix; }
@@ -802,8 +803,8 @@ void ALDPlayerController::UpdateLocalViewTarget()
         if (IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
         return;
     }
-    if (bBenchSpectator && UpdateBenchCamera()) { return; }
-    if (!bBenchSpectator && IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
+    if (IsWatching() && UpdateBenchCamera()) { return; }
+    if (!IsWatching() && IsValid(BenchCamera)) { BenchCamera->Destroy(); BenchCamera=nullptr; }
     // A missing replicated pawn does not mean the owner life receipt has caught up. Keep the last rendered pose
     // through this gap instead of exposing the controller's origin or a newly spawned pawn's default arm position.
     if (!IsValid(WaitingCamera))

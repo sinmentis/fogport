@@ -56,7 +56,10 @@ bool FLDBrawlTableTest::RunTest(const FString&)
             TestTrue(TEXT("Second KO decides"), Table.ScoreBall(Ring, Winner, Full, Error));
         }
         TestTrue(TEXT("Round done"), Table.IsRoundDone());
+        if (!TestTrue(TEXT("Counts"), Table.TallyRound(Error))) { return false; }
+        const TArray<int32> Shown = Table.Ranking();
         if (!TestTrue(TEXT("Closes"), Table.CloseRound(Error))) { return false; }
+        TestTrue(TEXT("The settle's ranking is the final one"), Table.Ranking() == Shown);
     }
     const TArray<int32> Ranked = Table.Ranking();
     TestEqual(TEXT("Seat 0 leads on 5 wins"), Ranked[0], 0);
@@ -168,8 +171,10 @@ bool FLDBrawlTieTest::RunTest(const FString&)
         }
         // The settle counts the round before it closes, and closing it does not count it again.
         TestTrue(TEXT("Round counts"), Table.TallyRound(Error) && Table.Round() == 0 && Table.StandingOf(A).Played == 1);
+        const TArray<int32> Shown = Table.Ranking();
         if (!TestTrue(TEXT("Round closes"), Table.CloseRound(Error))) { return false; }
         TestEqual(TEXT("On to the next"), Table.Round(), 1);
+        TestTrue(TEXT("A tied table ranks the same through the settle"), Table.Ranking() == Shown);
         TestEqual(TEXT("Both played"), Table.StandingOf(A).Played + Table.StandingOf(B).Played, 2);
         TestEqual(TEXT("Both drew"), Table.StandingOf(A).Draws + Table.StandingOf(B).Draws, 2);
         TestEqual(TEXT("Neither won"), Table.StandingOf(A).Wins + Table.StandingOf(B).Wins, 0);
@@ -201,6 +206,27 @@ bool FLDBrawlBallJudgeTest::RunTest(const FString&)
     TestTrue(TEXT("End codes"), uint8(EEnd::Ko) == 1 && uint8(EEnd::Cap) == 2 && uint8(EEnd::CapTie) == 3 && uint8(EEnd::Left) == 4
         && uint8(EEnd::TieSeed) == 7 && uint8(EEnd::RingOut) == 8 && uint8(EEnd::BothDown) == 9
         && uint8(EEnd::TieLead) == 10);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlWatchTest, "Lockdown.Rules.Brawl.Watch",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlWatchTest::RunTest(const FString&)
+{
+    using namespace LDBrawlWatch;
+    // The placement round: rings 1 and 2 fight, the finalists of ring 0 wait and watch.
+    TestEqual(TEXT("A finalist first watches the duel for third place"), Choose(0, INDEX_NONE, 0b110, 3), 1);
+    TestEqual(TEXT("It stays there while that duel is on"), Choose(0, 1, 0b110, 3), 1);
+    TestEqual(TEXT("Then it watches the other one"), Choose(0, 1, 0b100, 3), 2);
+    TestEqual(TEXT("The loser of ring 1 watches ring 2"), Choose(1, INDEX_NONE, 0b100, 3), 2);
+    TestEqual(TEXT("Everyone moves on to the championship"), Choose(1, 2, 0b001, 3), 0);
+    TestEqual(TEXT("Nothing open keeps the last ring"), Choose(1, 0, 0, 3), 0);
+    TestEqual(TEXT("Nothing open and nothing watched yet: nothing"), Choose(1, INDEX_NONE, 0, 3), int32(INDEX_NONE));
+    TestEqual(TEXT("Next"), Step(1, 0b110, 3, true), 2);
+    TestEqual(TEXT("Next wraps past the closed ring"), Step(2, 0b110, 3, true), 1);
+    TestEqual(TEXT("Previous"), Step(1, 0b111, 3, false), 0);
+    TestEqual(TEXT("Previous wraps"), Step(0, 0b111, 3, false), 2);
+    TestEqual(TEXT("The only open ring stays"), Step(2, 0b100, 3, true), 2);
     return true;
 }
 

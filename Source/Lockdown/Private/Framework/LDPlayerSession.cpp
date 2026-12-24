@@ -40,6 +40,16 @@ void ALDPlayerController::ServerSkipBrawlSettle_Implementation()
     if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->SkipSettle(*this); }
 }
 
+void ALDPlayerController::CycleBrawlWatch(bool bNext)
+{
+    ServerCycleBrawlWatch(bNext);
+}
+
+void ALDPlayerController::ServerCycleBrawlWatch_Implementation(bool bNext)
+{
+    if (ALDBrawlGameMode* Brawl = GetWorld() ? GetWorld()->GetAuthGameMode<ALDBrawlGameMode>() : nullptr) { Brawl->CycleWatch(*this, bNext); }
+}
+
 void ALDPlayerController::ReturnFromPractice()
 {
     SendDemoSessionCommand(ELDSessionCommand::ReturnFromPractice);

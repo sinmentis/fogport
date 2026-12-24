@@ -491,6 +491,7 @@ bool ALDBrawlGameMode::StartRound(int64 Now, const FLDGameplayWritePermit& Permi
         }
     }
     Stage = EStage::Pick;
+    Watching.Reset();
     bAutoPickDue = bAutoPicked = false;
     StageStartMs = Now;
     StageEndsMs = Now + Rules.PickWindowMs(Table.Round());
@@ -523,9 +524,84 @@ bool ALDBrawlGameMode::EndRingEffects(int32 Ring, const FLDGameplayWritePermit& 
     return true;
 }
 
-bool ALDBrawlGameMode::BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall After, const FLDGameplayWritePermit& Permit, FString& Error)
+bool ALDBrawlGameMode::IsFinalWaiting() const
 {
-    FRing& State = RingStates[Ring];
+    return Stage == EStage::Fight && Table.IsPlacementRound() && Table.Duels().Num() > 1 && RingStates.IsValidIndex(0)
+        && RingStates[0].Ball == EBall::Idle;
+}
+
+uint8 ALDBrawlGameMode::OpenRings() const
+{
+    uint8 Open = 0;
+    if (Stage != EStage::Fight) { return Open; }
+    for (int32 Ring = 0; Ring < RingStates.Num() && Ring < Table.Duels().Num(); ++Ring)
+    {
+        if (RingStates[Ring].Ball != EBall::Done && RingStates[Ring].Ball != EBall::Idle) { Open |= uint8(1u << Ring); }
+    }
+    return Open;
+}
+
+FGuid ALDBrawlGameMode::WatchedDuelist(int32 Ring) const
+{
+    FGuid Side[2];
+    for (const TPair<FGuid, TPair<int32, int32>>& Each : Placement)
+    {
+        if (Each.Value.Key == Ring) { Side[Each.Value.Value] = Each.Key; }
+    }
+    const auto Stands = [this](const FGuid& Id)
+    {
+        const FLDLifeRecord* Life = Id.IsValid() ? Lives.Find(Id) : nullptr;
+        return Life && Life->Phase == ELDLifePhase::Alive;
+    };
+    // Between balls both are down for a moment: the watched side stays, so the view never jumps at a knockout.
+    const bool bDecided = RingStates.IsValidIndex(Ring) && RingStates[Ring].Ball == EBall::Done;
+    return (bDecided || !IsMemberPresent(Side[0])) && !Stands(Side[0]) && Stands(Side[1]) ? Side[1] : Side[0];
+}
+
+void ALDBrawlGameMode::UpdateWatching()
+{
+    if (Stage != EStage::Fight) { return; }
+    const uint8 Open = OpenRings();
+    for (const FGuid& Id : RosterOrder)
+    {
+        const int32 Own = RingOf(Id);
+        if (!RingStates.IsValidIndex(Own) || (Open & (1u << Own))) { Watching.Remove(Id); continue; }
+        const int32* Current = Watching.Find(Id);
+        const int32 Ring = LDBrawlWatch::Choose(Own, Current ? *Current : INDEX_NONE, Open, Rings);
+        if (Ring != INDEX_NONE) { Watching.Add(Id, Ring); }
+    }
+}
+
+FGuid ALDBrawlGameMode::ModeWatchFocus(const FGuid& Contender) const
+{
+    const int32* Ring = Watching.Find(Contender);
+    return Ring ? WatchedDuelist(*Ring) : FGuid();
+}
+
+FGuid ALDBrawlGameMode::ReadBenchFocus() const
+{
+    if (!IsGameplayWriteOpen(MatchContext) || Placement.IsEmpty()) { return Super::ReadBenchFocus(); }
+    const uint8 Open = OpenRings();
+    for (int32 Ring = 0; Ring < Rings; ++Ring) { if (Open & (1u << Ring)) { return WatchedDuelist(Ring); } }
+    // No duel is on (the pick window, the settle): whoever stands.
+    for (int32 Ring = 0; Ring < Rings; ++Ring)
+    {
+        const FGuid Id = WatchedDuelist(Ring);
+        const FLDLifeRecord* Life = Id.IsValid() ? Lives.Find(Id) : nullptr;
+        if (Life && Life->Phase == ELDLifePhase::Alive) { return Id; }
+    }
+    return Super::ReadBenchFocus();
+}
+
+void ALDBrawlGameMode::CycleWatch(ALDPlayerController& Controller, bool bNext)
+{
+    const FLDContenderRecord* Record = Contenders.Find(&Controller);
+    int32* Ring = Record ? Watching.Find(Record->Session) : nullptr;
+    if (Ring) { *Ring = LDBrawlWatch::Step(*Ring, OpenRings(), Rings, bNext); }
+}
+
+bool ALDBrawlGameMode::RetireRing(int32 Ring, const FLDGameplayWritePermit& Permit, FString& Error)
+{
     if (!EndRingEffects(Ring, Permit, Error)) { return false; }
     for (int32 Side = 0; Side < 2; ++Side)
     {
@@ -534,6 +610,14 @@ bool ALDBrawlGameMode::BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall 
         if (Life && Life->Phase == ELDLifePhase::Alive && !RetireLifeForPhase(Id, Permit, Error)) { return false; }
         if (Life) { PendingPhasePlacement.Add(Id); }
     }
+    Error.Reset();
+    return true;
+}
+
+bool ALDBrawlGameMode::BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall After, const FLDGameplayWritePermit& Permit, FString& Error)
+{
+    FRing& State = RingStates[Ring];
+    if (!RetireRing(Ring, Permit, Error)) { return false; }
     State.Ball = EBall::Placing;
     State.PlaceProtectUntilMs = ProtectUntil;
     State.AfterPlace = After;
@@ -687,7 +771,13 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
     if (State.Ball == EBall::Finish)
     {
         if (Now < State.FinishUntilMs) { return true; }
-        if (Table.Duels()[Ring].IsDone()) { State.Ball = EBall::Done; return true; }
+        if (Table.Duels()[Ring].IsDone())
+        {
+            State.Ball = EBall::Done;
+            // While another duel is on or still to come both leave their ring and watch it; the round's last winner stays standing.
+            const bool bMore = RingStates.ContainsByPredicate([](const FRing& Other) { return Other.Ball != EBall::Done; });
+            return !bMore || RetireRing(Ring, Permit, Error);
+        }
         // Both back to their ends at full life and momentum, every cooldown ready, protected until the next ball.
         return BeginRingPlacement(Ring, State.NextLiveAtMs, EBall::Reset, Permit, Error);
     }
@@ -744,8 +834,16 @@ bool ALDBrawlGameMode::AdvanceFlow(const FLDGameplayWritePermit& Permit, FString
     {
         // Every ring enters the fight together: both bodies stand again at their ends (the new cards installed, every
         // cooldown ready), protected BRAWL.EntrySec from now, and the first ball starts then.
+        // The championship alone waits: its finalists leave their ring and watch the other placement duels first.
+        const bool bFinalWaits = Table.IsPlacementRound() && Table.Duels().Num() > 1;
         for (int32 Ring = 0; Ring < RingStates.Num(); ++Ring)
         {
+            if (bFinalWaits && Ring == 0)
+            {
+                if (!RetireRing(Ring, Permit, Error)) { return false; }
+                RingStates[Ring] = FRing();
+                continue;
+            }
             if (!BeginRingPlacement(Ring, Now + Rules.EntryMs, EBall::Reset, Permit, Error)) { return false; }
         }
         UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_FIGHT round=%d window_used_ms=%lld"), Table.Round(), Now - StageStartMs);
@@ -757,6 +855,12 @@ bool ALDBrawlGameMode::AdvanceFlow(const FLDGameplayWritePermit& Permit, FString
     {
         if (!AdvanceRing(Ring, Now, Permit, Error)) { return false; }
     }
+    if (IsFinalWaiting() && OpenRings() == 0)
+    {
+        if (!BeginRingPlacement(0, Now + Rules.EntryMs, EBall::Reset, Permit, Error)) { return false; }
+        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_FINAL_START round=%d waited_ms=%lld"), Table.Round(), Now - StageStartMs);
+    }
+    UpdateWatching();
     if (Stage == EStage::Fight && Table.IsRoundDone()
         && !RingStates.ContainsByPredicate([](const FRing& Ring) { return Ring.Ball == EBall::Finish; }))
     {
@@ -764,7 +868,8 @@ bool ALDBrawlGameMode::AdvanceFlow(const FLDGameplayWritePermit& Permit, FString
         if (!Table.TallyRound(Error)) { return false; }
         Stage = EStage::Settle;
         StageStartMs = Now;
-        StageEndsMs = Now + Rules.RoundSettleMs;
+        // The championship was the last duel: its winner is crowned now, not after a settle.
+        StageEndsMs = Now + (Table.IsPlacementRound() ? 0 : Rules.RoundSettleMs);
         SettleSkipped.Reset();
     }
     if (Stage == EStage::Settle && (Now >= StageEndsMs || HumansSkippedSettle()))

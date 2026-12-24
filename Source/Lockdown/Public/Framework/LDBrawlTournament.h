@@ -42,6 +42,15 @@ namespace LDBrawlBall
     LOCKDOWN_API EEnd Judge(const ELDBrawlFall (&Fallen)[2], int32& OutScorer);
 }
 
+namespace LDBrawlWatch
+{
+    // Open has bit r set while ring r has a duel to watch. The ring a seat without a duel of its own now watches: Current while
+    // it is open, else the first open one after Own; Current (INDEX_NONE before the first) when none is open.
+    LOCKDOWN_API int32 Choose(int32 Own, int32 Current, uint8 Open, int32 Rings);
+    // The next (or previous) open ring after Current; Current when there is no other.
+    LOCKDOWN_API int32 Step(int32 Current, uint8 Open, int32 Rings, bool bNext);
+}
+
 struct LOCKDOWN_API FLDBrawlStanding
 {
     int32 Seed = INDEX_NONE;

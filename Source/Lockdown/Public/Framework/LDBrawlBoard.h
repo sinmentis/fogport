@@ -40,7 +40,7 @@ USTRUCT()
 struct FLDBrawlBoardRing
 {
     GENERATED_BODY()
-    // 0 Idle, 1 Placing, 2 Reset, 3 Live, 4 Done, 5 Finish (scored, both bodies still where the ball ended; LiveAtMs is then the
+    // 0 Idle (in the Fight stage: the championship, which waits for the other placement duels), 1 Placing, 2 Reset, 3 Live, 4 Done, 5 Finish (scored, both bodies still where the ball ended; LiveAtMs is then the
     // next ball's start, 0 when the duel is decided).
     UPROPERTY() uint8 Ball = 0;
     // Server ms the ball goes live (Reset), and the ms it went live (Live).
