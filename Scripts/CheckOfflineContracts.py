@@ -380,6 +380,15 @@ def check_removed_tests(root, base):
             for name in sorted(removed_tests(diff.stdout) - set(ALLOWED_REMOVED_TESTS))]
 
 
+def check_brawl(root):
+    """The 淫人王 offline model's contracts (Scripts/BrawlModel.py over SourceData/Brawl/brawl_mode.json): one-key and
+    two-key bursts, delivery parity, slot caps, the evolutions' and signature cards' budgets, the roster's odds."""
+    if not (root / "SourceData" / "Brawl" / "brawl_mode.json").is_file():
+        return []
+    import BrawlModel
+    return BrawlModel.check(BrawlModel.BrawlModel(*BrawlModel.load(root)))
+
+
 def run(root, base, skip_git=False):
     content = load_json(root, CONTENT)
     world = load_json(root, WORLD)
@@ -390,6 +399,7 @@ def run(root, base, skip_git=False):
     errors += check_economy(content, world) + check_objectives(content, world) + check_grammar(content, sources)
     errors += check_card_faces(content) + check_balance(content) + check_stat_value(content)
     errors += check_runtime_labels(runtime_sources(root))
+    errors += check_brawl(root)
     if not skip_git:
         errors += check_removed_tests(root, base)
     return errors
