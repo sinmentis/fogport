@@ -1,4 +1,5 @@
 #include "Combat/LDCombatDirector.h"
+#include "Combat/LDCombatDuel.h"
 #include "Character/LDMechanicFeel.h"
 #include "Framework/LDGameMode.h"
 #include "Combat/LDSkillCraft.h"
@@ -593,6 +594,23 @@ bool LDCombatCardsDetail::CompileRelease(const FLDAttributeProjection& Projectio
     const int32 Slot=Host ? LDProgression::CraftedSlot(*Host) : INDEX_NONE;
     const auto Has=[&Values](ELDDemoEffectOp Op)
     { return Values.Effects.ContainsByPredicate([Op](const FLDDemoEffectDefinition& Effect) { return Effect.GetOp()==Op; }); };
+    // 淫人王 step 2 (FLDBrawlCombat::bPush): the E slot pushes on its own (DUEL.AcePush) unless its cards already push or pull;
+    // the push this release starts from (before its cards grow it) is the base its card growth is capped against.
+    const FLDBrawlCombat* Duel=Content && Content->Get().Combat.AnyOn() ? &Content->Get().Combat : nullptr;
+    if (Duel && Duel->bPush && Source.Kind==ELDCombatSourceKind::Learned)
+    {
+        if (Slot==FLDDemoSlotParameters::AceSlot && Duel->AcePushCm>0 && !Has(ELDDemoEffectOp::Knockback) && !Has(ELDDemoEffectOp::Pull))
+        {
+            FLDDemoEffectDefinition& Push=Values.Effects.AddDefaulted_GetRef();
+            Push.Opcode=uint16(ELDDemoEffectOp::Knockback);
+            Push.DistanceCm=FLDDemoRational{int64(Duel->AcePushCm),1};
+            Push.DurationMs=LDCombatDuel::PushMs(Duel->AcePushCm);
+        }
+        if (const FLDDemoEffectDefinition* Push=Values.Effects.FindByPredicate([](const FLDDemoEffectDefinition& Effect)
+            { return Effect.GetOp()==ELDDemoEffectOp::Knockback; }))
+        { Terms.DuelPushBaseCm=Cm(Push->DistanceCm); }
+        Terms.bAllInKeepsDistance=false;
+    }
     // A build card's pull leaves the value set and turns the skill's push toward the caster.
     if (const int32 Index=Values.Effects.IndexOfByPredicate([](const FLDDemoEffectDefinition& Effect)
         { return Effect.GetOp()==ELDDemoEffectOp::Pull; }); Index!=INDEX_NONE)
@@ -895,6 +913,9 @@ bool LDCombatCardsDetail::CompileRelease(const FLDAttributeProjection& Projectio
             Terms.KineticPushBp=Kinetic.PushBp;
         }
     }
+    // 淫人王 step 2: flight speed, landing delay and the lock-on face (LDCombatDuel::ShapeRelease); after the 势大力沉 terms,
+    // which compare the flight with its blank and scale with both.
+    if (Duel && Source.Kind==ELDCombatSourceKind::Learned) { LDCombatDuel::ShapeRelease(*Duel,Terms); }
     // 王牌·E: every release of the E slot carries one native empowerment (SKILL.Ace*): its shapes grow by AceShapeScaleBp
     // and its push pinned on a wall is upgraded to an AceWallStunMs true stun (WallImpactOutcome).
     if (Slot==FLDDemoSlotParameters::AceSlot && Content)
@@ -1000,7 +1021,8 @@ int64 LDCombatSourceRules::ReleasePackageBp(int64 CompiledBp, const FLDReleaseGr
 
 bool LDCombatSourceRules::ApplyReleaseGrowth(FLDCombatActiveTerms& Terms, const FLDReleaseGrowth& Growth)
 {
-    ScaleReleaseEffects(Terms, Growth.AllInBp, true);
+    // 淫人王 step 2: 梭哈 grows no distance there (FLDBrawlCombat::bPush).
+    ScaleReleaseEffects(Terms, Growth.AllInBp, Terms.bAllInKeepsDistance);
     ScaleReleaseEffects(Terms, Growth.ChargeBp, false);
     if (const int64 AmpBp=Growth.AmpBp(); AmpBp!=10000)
     {
@@ -1311,6 +1333,17 @@ bool ALDCombatDirector::OnBasicLanded(FLDBodyCombatState& Body, FLDCombatHit& Pr
             Primary.bKnockbackFromAnchor=false;
             Primary.KnockbackSource=Basic;
             LedgerCardTriggered(Body,Pushes[0].Key);
+        }
+        // 淫人王 step 2 (DUEL.Push): a contender's third punch on a contender pushes DUEL.ThirdPush of its own, on top of the
+        // cards' push; that whole push is the base its later growth (千斤重锤) is capped against.
+        const FLDBrawlCombat& Duel=DuelRules();
+        if (Duel.bPush && Duel.ThirdPushCm>0 && Body.Victim.Kind==ELDVictimKind::Contender
+            && Primary.Target.Victim.Kind==ELDVictimKind::Contender)
+        {
+            if (Primary.KnockbackCm<=0.) { Primary.KnockbackMs=LDCombatDuel::PushMs(Duel.ThirdPushCm); Primary.bKnockbackFromAnchor=false; }
+            Primary.KnockbackCm+=Duel.ThirdPushCm;
+            Primary.KnockbackSource=Basic;
+            Primary.DuelPushBaseCm=Primary.KnockbackCm;
         }
     }
     // A11: a magic rider of the primary at its AP ratio (copies add), sharing its crit and factors.

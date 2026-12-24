@@ -1888,6 +1888,59 @@ struct FLDDemoContentIdentity
     UPROPERTY() FString ApprovalDecision;
 };
 
+// 淫人王 plan v2 §战斗 (step 2): the brawl ruleset's combat changes, each behind its own switch (SourceData/Demo/Rulesets/
+// brawl.json "combat", Scripts/DemoRulesets.py COMBAT). Only the brawl catalog (LDDemoRuleset::Load) sets any of them; the
+// classic and practice catalogs keep every switch off, so their combat runs exactly as before. Times ms, lengths cm, ratios bp.
+struct LOCKDOWN_API FLDBrawlCombat
+{
+    // Directional flights leave at ProjectileSpeed instead of their blank's speed (cards keep their share of it).
+    bool bProjectile=false;
+    double ProjectileSpeedCmPerSec=1400.;
+    // A ground impact lands GroundDelayMs after its release (its blank's delay replaced; cards keep their share).
+    bool bGroundDelay=false;
+    int64 GroundDelayMs=500;
+    // Lock-on (Unit) releases: at least LockWindupMs of windup, LockSlackCm past range before the lock misses, direct damage x
+    // LockDamageBp.
+    bool bLock=false;
+    int64 LockWindupMs=300;
+    double LockSlackCm=60.;
+    int64 LockDamageBp=8000;
+    // A basic attack whose target stands further than its range + BasicSlackCm at release misses.
+    bool bBasicReach=false;
+    double BasicSlackCm=30.;
+    // The innate D: no hit lands on the dasher for its first DashGuardMs.
+    bool bDashGuard=false;
+    int64 DashGuardMs=100;
+    // Everyone's innate parry (ELDCombatEntry::Parry): a ParryWindowMs window that catches one hit (no damage, no control) and
+    // slows its attacker; ParryCooldownMs; a window that caught nothing leaves its owner unable to act for ParryWhiffMs.
+    bool bParry=false;
+    int64 ParryWindowMs=400, ParryCooldownMs=12000, ParryWhiffMs=350, ParrySlowBp=3000, ParrySlowMs=600;
+    // A Q or W release that struck nobody leaves its caster unable to act for WhiffQWMs, an E one WhiffEMs (walking is free).
+    bool bWhiff=false;
+    int64 WhiffQWMs=250, WhiffEMs=400;
+    // A heavy move's hit, a third punch and a crit stagger a contender StaggerMs (it stands, its windup runs on) and slow it
+    // StaggerSlowBp for StaggerSlowMs (never on top of another slow); at most once per StaggerGapMs per target; the stagger
+    // counts in the hard-control budget.
+    bool bStagger=false;
+    int64 StaggerMs=150, StaggerSlowBp=3000, StaggerSlowMs=400, StaggerGapMs=1500;
+    // E carries AcePushCm of its own and the third punch ThirdPushCm; another contender's push travels
+    // base x (PushFloorBp + PushPerLostBp x missing life share), its cards growing it at most PushCardCapBp; 梭哈 grows no distance.
+    bool bPush=false;
+    double AcePushCm=320., ThirdPushCm=120.;
+    int64 PushFloorBp=5000, PushPerLostBp=15000, PushCardCapBp=15000;
+    // Every body's final max HP x HealthScaleBp.
+    bool bHealth=false;
+    int64 HealthScaleBp=8000;
+    // The opponents' 1v1 fight brain (LDOpponentPolicy, brawl duels).
+    bool bBrain=false;
+
+    bool AnyOn() const
+    {
+        return bProjectile || bGroundDelay || bLock || bBasicReach || bDashGuard || bParry || bWhiff || bStagger || bPush
+            || bHealth || bBrain;
+    }
+};
+
 USTRUCT()
 struct LOCKDOWN_API FLDDemoContentDefinitions
 {
@@ -1910,6 +1963,8 @@ struct LOCKDOWN_API FLDDemoContentDefinitions
     UPROPERTY() FLDDemoProgressionDefinition Progression;
     UPROPERTY() FLDDemoWorldReferences World;
     UPROPERTY() TArray<FLDDemoDisplayDefinition> Display;
+    // Not authored content: the ruleset's combat switches (all off outside the brawl catalog; LDDemoRuleset::Load).
+    FLDBrawlCombat Combat;
 
     // #198: the point-bought stats in their design order 体格, 脸皮, 力道, 脑力, 身手 (ascending native id). Stats itself is
     // id-sorted like every catalog list; every per-stat array (build points, AllocatePoints counts, received points, owner

@@ -39,7 +39,7 @@ class RulesetOverlayTests(unittest.TestCase):
         self.assertEqual(document["rules"]["BRAWL.PickSec"], {"ms": 30000, "unit": "ms"})
 
     def test_an_overridden_parameter_changes_only_itself(self):
-        self.overlay(lambda d: d["parameters"].update({"STAT.MaxHP.Base": {"unit": "hp", "value": 688}}))
+        self.overlay(lambda d: d.update({"parameters": {"STAT.MaxHP.Base": {"unit": "hp", "value": 688}}}))
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)
         classic = json.loads((self.root / CONTENT_OUTPUT).read_text(encoding="utf-8"))
         changed = [key for key in classic["parameters"] if classic["parameters"][key] != document["content"]["parameters"][key]]
@@ -70,6 +70,25 @@ class RulesetOverlayTests(unittest.TestCase):
         self.overlay(lambda d: d["rules"]["BRAWL.BallCapSec"].update({"value": 500}))
         with self.assertRaises(ContentError):
             DemoRulesets.compile_ruleset("brawl", self.root)
+
+    def test_combat_switches_are_exactly_declared_and_bounded(self):
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        self.assertEqual(set(document["combat"]), set(DemoRulesets.COMBAT["brawl"]))
+        self.assertEqual(document["combat"]["DUEL.Parry"], 1)
+        self.assertEqual(document["combat"]["DUEL.ProjectileSpeed"], 1400)
+        self.assertEqual(document["combat"]["DUEL.ParryWindowSec"], {"ms": 400, "unit": "ms"})
+        self.assertEqual(document["combat"]["DUEL.PushPerLost"], {"bp": 15000, "unit": "ratio"})
+        self.overlay(lambda d: d["combat"].pop("DUEL.Parry"))
+        with self.assertRaises(ContentError):
+            DemoRulesets.compile_ruleset("brawl", self.root)
+        self.setUp()
+        self.overlay(lambda d: d["combat"]["DUEL.Parry"].update({"value": 2}))
+        with self.assertRaises(ContentError):
+            DemoRulesets.compile_ruleset("brawl", self.root)
+        self.setUp()
+        self.overlay(lambda d: d["combat"]["DUEL.Health"].update({"value": 0}))
+        _, document = DemoRulesets.compile_ruleset("brawl", self.root)
+        self.assertEqual(document["combat"]["DUEL.Health"], 0)
 
     def test_the_classic_lock_holds_and_turns_red_on_any_classic_change(self):
         self.assertEqual(DemoRulesets.check_lock(self.root), [])

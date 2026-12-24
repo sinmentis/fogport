@@ -69,19 +69,63 @@ RULES = {
 }
 
 
+# 淫人王 plan v2 §战斗: the brawl's combat changes, each behind its own switch (DUEL.<Item> 0 or 1) with its values. A ruleset
+# declares exactly these keys in its "combat" object; switch, count and cm/s project as integers, the rest as rules do.
+# Move speed is the one change made as a classic parameter override (UNIT.MoveSpeedCmPerSec); its switch is that entry.
+COMBAT = {
+    "brawl": {
+        "DUEL.Projectile": ("switch", 0, 1),
+        "DUEL.ProjectileSpeed": ("cm/s", 500, 8000),
+        "DUEL.GroundDelay": ("switch", 0, 1),
+        "DUEL.GroundDelaySec": ("s", 0.1, 2),
+        "DUEL.Lock": ("switch", 0, 1),
+        "DUEL.LockWindupSec": ("s", 0.05, 1),
+        "DUEL.LockSlack": ("cm", 0, 300),
+        "DUEL.LockDamage": ("ratio", 0.1, 1),
+        "DUEL.BasicReach": ("switch", 0, 1),
+        "DUEL.BasicSlack": ("cm", 0, 200),
+        "DUEL.DashGuard": ("switch", 0, 1),
+        "DUEL.DashGuardSec": ("s", 0, 0.5),
+        "DUEL.Parry": ("switch", 0, 1),
+        "DUEL.ParryWindowSec": ("s", 0.1, 2),
+        "DUEL.ParryCooldownSec": ("s", 1, 60),
+        "DUEL.ParryWhiffSec": ("s", 0, 2),
+        "DUEL.ParrySlow": ("ratio", 0, 0.9),
+        "DUEL.ParrySlowSec": ("s", 0, 3),
+        "DUEL.Whiff": ("switch", 0, 1),
+        "DUEL.WhiffQWSec": ("s", 0, 2),
+        "DUEL.WhiffESec": ("s", 0, 2),
+        "DUEL.Stagger": ("switch", 0, 1),
+        "DUEL.StaggerSec": ("s", 0.01, 1),
+        "DUEL.StaggerSlow": ("ratio", 0, 0.9),
+        "DUEL.StaggerSlowSec": ("s", 0, 3),
+        "DUEL.StaggerGapSec": ("s", 0, 10),
+        "DUEL.Push": ("switch", 0, 1),
+        "DUEL.AcePush": ("cm", 0, 2000),
+        "DUEL.ThirdPush": ("cm", 0, 2000),
+        "DUEL.PushFloor": ("ratio", 0, 4),
+        "DUEL.PushPerLost": ("ratio", 0, 4),
+        "DUEL.PushCardCap": ("ratio", 1, 4),
+        "DUEL.Health": ("switch", 0, 1),
+        "DUEL.HealthScale": ("ratio", 0.2, 2),
+        "DUEL.Brain": ("switch", 0, 1),
+    },
+}
+
+
 def output_path(name):
     return DATA / f"ruleset_{name}.json"
 
 
-def _project_rule(name, key, row):
-    unit, low, high = RULES[name][key]
-    path = f"{SOURCE}/{name}.json rules.{key}"
+def _project_rule(name, key, row, table=None, section="rules"):
+    unit, low, high = (table or RULES)[name][key]
+    path = f"{SOURCE}/{name}.json {section}.{key}"
     require(type(row) is dict and set(row) == {"unit", "value"} and row["unit"] == unit, "RulesetRule", path,
             f"a rule is {{unit: {unit}, value}}")
     value = row["value"]
     require(type(value) in (int, float, Decimal) and type(value) is not bool, "RulesetRule", path, "a rule value is a number")
     exact = Decimal(str(value))
-    require(Decimal(low) <= exact <= Decimal(high), "RulesetRule", path, f"outside [{low}, {high}]")
+    require(Decimal(str(low)) <= exact <= Decimal(str(high)), "RulesetRule", path, f"outside [{low}, {high}]")
     if unit == "s":
         ms = exact * 1000
         require(ms == ms.to_integral_value(), "RulesetRule", path, "seconds resolve to whole milliseconds")
@@ -91,7 +135,7 @@ def _project_rule(name, key, row):
         require(bp == bp.to_integral_value(), "RulesetRule", path, "a ratio resolves to whole basis points")
         return {"bp": int(bp), "unit": "ratio"}
     require(exact == exact.to_integral_value(), "RulesetRule", path, "a count or a length is a whole number")
-    return int(exact) if unit == "count" else {"cm": int(exact), "unit": "cm"}
+    return int(exact) if unit in ("count", "switch", "cm/s") else {"cm": int(exact), "unit": "cm"}
 
 
 def _compile_author_document(root, author, inputs):
@@ -124,9 +168,9 @@ def compile_ruleset(name, root=ROOT):
     inputs = {relative: read_bytes(root, relative) for relative in AUTHOR_INPUT_PATHS}
     source = SOURCE / f"{name}.json"
     overlay = parse_json(read_bytes(root, source), source)
-    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules"}
+    require(type(overlay) is dict and set(overlay) == {"ruleset", "decision", "parameters", "rules", "combat"}
             and overlay["ruleset"] == name, "RulesetShape", source,
-            "a ruleset declares ruleset, decision, parameters and rules")
+            "a ruleset declares ruleset, decision, parameters, rules and combat")
     require(type(overlay["decision"]) is str and overlay["decision"].strip(), "RulesetShape", source,
             "a ruleset names its approved decision")
     author = parse_json(inputs[CONTENT_SOURCE], CONTENT_SOURCE)
@@ -146,6 +190,10 @@ def compile_ruleset(name, root=ROOT):
     require(type(rules) is dict and set(rules) == set(RULES[name]), "RulesetRules", source,
             "a ruleset declares exactly its rules: " + ", ".join(sorted(set(RULES[name]) ^ set(rules if type(rules) is dict else {}))))
     projected = {key: _project_rule(name, key, rules[key]) for key in sorted(rules)}
+    combat = overlay["combat"]
+    require(type(combat) is dict and set(combat) == set(COMBAT[name]), "RulesetCombat", source,
+            "a ruleset declares exactly its combat keys: " + ", ".join(sorted(set(COMBAT[name]) ^ set(combat if type(combat) is dict else {}))))
+    fight = {key: _project_rule(name, key, combat[key], COMBAT, "combat") for key in sorted(combat)}
     if name == "brawl":
         require(projected["BRAWL.EntryRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"], "RulesetRule", source,
                 "the entry points stand inside the arena")
@@ -157,6 +205,7 @@ def compile_ruleset(name, root=ROOT):
         "overridden": sorted(overlay["parameters"]),
         "content": content,
         "rules": projected,
+        "combat": fight,
     })
     return encode(document), document
 
