@@ -6086,6 +6086,7 @@ void DuelObserve(const FContext& C, const FLDOpponentUnit* Foe)
         M.bHome = true;
     }
     if (!Foe) { return; }
+    if (M.FightSinceMs < 0) { M.FightSinceMs = C.Now; }
     if (M.Foe != Foe->Handle)
     {
         M.Foe = Foe->Handle;
@@ -6275,17 +6276,32 @@ bool DuelOpening(const FContext& C, const FLDOpponentUnit& Foe)
     return !RatioAtLeast(C.Self.HpP2, C.Self.MaxHpP2, 3500);
 }
 
-// The own family's distance: back off a rival inside it (along the edge when the edge is behind), step in to it from beyond,
-// and in between strike in basic reach or step round him. bNoStrike: no basic either (a dry spell).
-FLDOpponentBodyIntent DuelKeepDistance(const FContext& C, const FLDOpponentUnit& Foe, bool bNoStrike)
+// Whether a damaging Q/W/E could be cast now but for its reach (ready, paid for, not held), and the longest such reach.
+bool DuelNextCast(const FContext& C, const FActivationNeed& Need, double& OutReachCm)
+{
+    OutReachCm = 0;
+    for (const FLDOpponentSource& Source : C.Self.Sources)
+    {
+        FSourceShape Shape;
+        if (Source.Slot == ELDOpponentSourceSlot::Dash || !Source.bReady || Source.MomentumCostP2 > C.Self.MomentumP2
+            || (Need.bDuelHold && Source.Slot == ELDOpponentSourceSlot::E)
+            || !ResolveSource(Source, C.Self, C.Catalog, Shape) || !Shape.bDamage) { continue; }
+        OutReachCm = FMath::Max(OutReachCm, Shape.Mode == ELDDemoTargetMode::Self ? Shape.AreaRadiusCm : Shape.RangeCm);
+    }
+    return OutReachCm > 0;
+}
+
+// A distance of PreferCm: back off a rival well inside it (along the edge when the edge is behind), step in from more than
+// SlackCm beyond it, and in between strike in basic reach or step round him.
+FLDOpponentBodyIntent DuelKeepDistance(const FContext& C, const FLDOpponentUnit& Foe, double PreferCm, double SlackCm)
 {
     const FLDOpponentDuel& D = C.Self.Duel;
     const double Gap = C.Distance(Foe.FootCm);
     FVector Away = (C.Self.FootCm - Foe.FootCm).GetSafeNormal2D();
     if (Away.IsNearlyZero()) { Away = FVector::ForwardVector; }
-    if (Gap < D.PreferCm - 120.)
+    if (Gap < PreferCm - 120.)
     {
-        const double Step = FMath::Min(200., D.PreferCm - Gap);
+        const double Step = FMath::Min(200., PreferCm - Gap);
         FVector Best = C.Self.FootCm + Away * Step;
         for (const double Turn : {0., 70., -70.})
         {
@@ -6295,13 +6311,35 @@ FLDOpponentBodyIntent DuelKeepDistance(const FContext& C, const FLDOpponentUnit&
         }
         if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, Best, TEXT("duel_back_off"))) { return Walk.GetValue(); }
     }
-    else if (Gap > D.PreferCm + 150.)
+    else if (Gap > PreferCm + SlackCm)
     {
-        if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, Foe.FootCm + Away * D.PreferCm, TEXT("duel_step_in"))) { return Walk.GetValue(); }
+        if (TOptional<FLDOpponentBodyIntent> Walk = DuelWalk(C, Foe.FootCm + Away * PreferCm, TEXT("duel_step_in"))) { return Walk.GetValue(); }
     }
-    if (!bNoStrike && Gap <= C.AttackRangeCm) { return AttackBody(C, Foe); }
+    if (Gap <= C.AttackRangeCm) { return AttackBody(C, Foe); }
     if (TOptional<FLDOpponentBodyIntent> Step = FootworkStep(C, Foe)) { return Step.GetValue(); }
     return Hold(C);
+}
+
+// A ranged family's rhythm: with a cast up it stands at its distance, but inside that cast's reach; after a cast it steps back
+// for DuelKiteMs (never the tempo body, which keeps pressing); with nothing to cast it comes in and punches, which is what
+// fills its bar again. Late in a ball (bPress) it only presses.
+FLDOpponentBodyIntent DuelRanged(const FContext& C, const FLDOpponentUnit& Foe, const FActivationNeed& Need, bool bPress)
+{
+    const FLDOpponentDuel& D = C.Self.Duel;
+    const FLDOpponentDuelMemory& M = C.State.Duel;
+    if (!bPress)
+    {
+        double ReachCm = 0;
+        if (DuelNextCast(C, Need, ReachCm))
+        {
+            return DuelKeepDistance(C, Foe, FMath::Min(D.PreferCm, FMath::Max(ReachCm - 60., C.AttackRangeCm - 20.)), 40.);
+        }
+        if (D.Family != ELDOpponentDuelFamily::Tempo && M.CastAtMs >= 0 && C.Now - M.CastAtMs < LDOpponentPolicy::DuelKiteMs)
+        {
+            return DuelKeepDistance(C, Foe, D.PreferCm, 150.);
+        }
+    }
+    return AttackBody(C, Foe);
 }
 
 FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
@@ -6310,7 +6348,8 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     const FLDOpponentDuel& D = C.Self.Duel;
     FLDOpponentDuelMemory& M = C.State.Duel;
     const double Gap = C.Distance(Foe.FootCm);
-    // dry_spell (快手): with the bar unable to pay any skill it casts nothing at all for the flaw's time.
+    const bool bPress = M.FightSinceMs >= 0 && C.Now - M.FightSinceMs >= LDOpponentPolicy::DuelPressMs;
+    // dry_spell (快手): with the bar unable to pay any skill it casts nothing at all for the flaw's time; it only punches.
     if (D.Flaw == ELDOpponentDuelFlaw::DrySpell)
     {
         bool bCanPay = false;
@@ -6324,7 +6363,7 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
             M.bDryArmed = false;
             M.DryUntilMs = C.Now + D.FlawMs;
         }
-        if (C.Now < M.DryUntilMs) { return DuelKeepDistance(C, Foe, true); }
+        if (C.Now < M.DryUntilMs) { return AttackBody(C, Foe); }
     }
     // stays_home (老包): it holds its spot; a shrink that leaves the spot outside the ring moves it to the middle, and a rival
     // who keeps out of its reach for DuelHomePatienceMs makes it pick up and set its spot again next to him (a rival who
@@ -6332,13 +6371,13 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     if (D.Flaw == ELDOpponentDuelFlaw::StaysHome)
     {
         if (DuelEdgeRoom(D, M.HomeCm) < LDOpponentPolicy::DuelEdgeKeepCm) { M.HomeCm = D.RingCentreCm; }
-        if (FVector::Dist2D(Foe.FootCm, M.HomeCm) <= D.PreferCm + 150.) { M.HomeFarSinceMs = -1; }
+        if (FVector::Dist2D(Foe.FootCm, M.HomeCm) <= D.PreferCm) { M.HomeFarSinceMs = -1; }
         else if (M.HomeFarSinceMs < 0) { M.HomeFarSinceMs = C.Now; }
         else if (C.Now - M.HomeFarSinceMs >= LDOpponentPolicy::DuelHomePatienceMs)
         {
             FVector Away = (D.RingCentreCm - Foe.FootCm).GetSafeNormal2D();
             if (Away.IsNearlyZero()) { Away = (C.Self.FootCm - Foe.FootCm).GetSafeNormal2D(); }
-            M.HomeCm = DuelInside(D, Foe.FootCm + Away * D.PreferCm, LDOpponentPolicy::DuelEdgeKeepCm);
+            M.HomeCm = DuelInside(D, Foe.FootCm + Away * D.PreferCm * .7, LDOpponentPolicy::DuelEdgeKeepCm);
             M.HomeFarSinceMs = -1;
         }
     }
@@ -6348,10 +6387,15 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     Need.bProtect = C.NeedProtection();
     Need.bChase = D.Flaw == ELDOpponentDuelFlaw::EdgeChase;
     Need.bDuelKeepDash = D.Flaw != ELDOpponentDuelFlaw::EdgeChase;
-    Need.bDuelHold = D.Flaw != ELDOpponentDuelFlaw::DrySpell && !DuelOpening(C, Foe);
+    Need.bDuelHold = D.Flaw != ELDOpponentDuelFlaw::DrySpell && !bPress && !DuelOpening(C, Foe);
     double CloseInCm = 0;
-    if (TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Need, &CloseInCm)) { return Cast.GetValue(); }
-    if (D.Flaw == ELDOpponentDuelFlaw::StaysHome)
+    if (TOptional<FLDOpponentBodyIntent> Cast = PickActivation(C, Need, &CloseInCm))
+    {
+        if (Cast->Source != ELDOpponentSourceSlot::Dash) { M.CastAtMs = C.Now; }
+        return Cast.GetValue();
+    }
+    // stays_home fights whoever comes onto its ground like any ranged body; for one who stays off it, it goes back and waits.
+    if (D.Flaw == ELDOpponentDuelFlaw::StaysHome && !bPress && M.HomeFarSinceMs >= 0)
     {
         if (FVector::Dist2D(C.Self.FootCm, M.HomeCm) > 150.)
         {
@@ -6370,7 +6414,7 @@ FLDOpponentBodyIntent DuelEngage(const FContext& C, const FLDOpponentUnit& Foe)
     case ELDOpponentDuelFamily::Element:
     case ELDOpponentDuelFamily::Zone:
     case ELDOpponentDuelFamily::Tempo:
-        return DuelKeepDistance(C, Foe, false);
+        return DuelRanged(C, Foe, Need, bPress);
     case ELDOpponentDuelFamily::Push:
     {
         // 钉人的: it comes at the rival from the ring's middle, so its pushes go toward the edge. A rival holding the middle
