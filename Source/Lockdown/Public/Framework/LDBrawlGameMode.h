@@ -70,6 +70,9 @@ protected:
         int32 PendingScorer = INDEX_NONE;
         // The victim's remaining life is 0; the scorer's is read when the ball is scored.
         int32 PendingVictim = INDEX_NONE;
+        // The last scored ball (FLDBrawlBoardRing::LastEnd / LastScorerSide).
+        uint8 LastEnd = 0;
+        uint8 LastScorerSide = 255;
     };
     bool AdvanceFlow(const FLDGameplayWritePermit& Permit, FString& Error);
     bool StartRound(int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Framework/LDCaptureTypes.h"
 #include "LDBrawlBoard.generated.h"
 
 // 淫人王 plan v2: one seat's line on the brawl board (public: names, records and the current duel are seen by everyone).
@@ -26,6 +27,28 @@ struct FLDBrawlBoardRow
     UPROPERTY() uint8 Target = 0;
     UPROPERTY() bool bDuelDone = false;
     UPROPERTY() bool bLostLast = false;
+    // Round-robin results by seed bit: the seeds this seat beat and lost to.
+    UPROPERTY() uint8 BeatMask = 0;
+    UPROPERTY() uint8 LostMask = 0;
+    // The seat's public build (installed cards and Q/W/E deliveries), in the result page's format (FLDResultBuild).
+    UPROPERTY() TArray<FLDResultBuildCard> Cards;
+    UPROPERTY() TArray<FLDResultBuildActive> Actives;
+};
+
+// One ring's ball as the rules see it (ALDBrawlGameMode::EBall and FRing).
+USTRUCT()
+struct FLDBrawlBoardRing
+{
+    GENERATED_BODY()
+    // 0 Idle, 1 Placing, 2 Reset, 3 Live, 4 Done.
+    UPROPERTY() uint8 Ball = 0;
+    // Server ms the ball goes live (Reset), and the ms it went live (Live).
+    UPROPERTY() int64 LiveAtMs = 0;
+    UPROPERTY() int64 BallStartMs = 0;
+    UPROPERTY() uint8 Balls = 0;
+    // How the last ball ended: 0 none, 1 ko, 2 cap, 3 cap_tie, 4 left; and the side that scored it (255: none).
+    UPROPERTY() uint8 LastEnd = 0;
+    UPROPERTY() uint8 LastScorerSide = 255;
 };
 
 USTRUCT()
@@ -41,6 +64,11 @@ struct FLDBrawlBoardView
     UPROPERTY() int64 StageEndsMs = 0;
     UPROPERTY() int64 ServerNowMs = 0;
     UPROPERTY() TArray<FLDBrawlBoardRow> Rows;
+    UPROPERTY() TArray<FLDBrawlBoardRing> RingViews;
+    // Rule constants the HUD times against (RailDropMs 0: the rails never drop in step 1).
+    UPROPERTY() int32 BallCapMs = 0;
+    UPROPERTY() int32 RailDropMs = 0;
+    UPROPERTY() int32 BallResetMs = 0;
     // The champion's row after the tournament (255 before).
     UPROPERTY() uint8 Champion = 255;
     UPROPERTY() uint32 Serial = 0;

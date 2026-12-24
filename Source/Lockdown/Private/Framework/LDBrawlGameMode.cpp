@@ -410,6 +410,9 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
     const bool bDecided = Table.ScoreBall(Ring, Scorer, Life, Error);
     if (!Error.IsEmpty()) { return false; }
     const FLDBrawlDuel& Duel = Table.Duels()[Ring];
+    const FString End(How);
+    State.LastEnd = End == TEXT("ko") ? 1 : End == TEXT("cap") ? 2 : End == TEXT("cap_tie") ? 3 : End == TEXT("left") ? 4 : 0;
+    State.LastScorerSide = Scorer == INDEX_NONE ? 255 : uint8(Scorer);
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d"),
         Table.Round(), Ring, Duel.Balls, How, Now - State.BallStartMs,
         Scorer == INDEX_NONE ? TEXT("none") : *LDLog::Id(SeedId(Duel.Side[Scorer])), *LDLog::Id(SeedId(Duel.Side[0])),
@@ -572,6 +575,32 @@ void ALDBrawlGameMode::PublishBoard()
         Row.Contender = SeedId(Seed);
         Row.Name = SeatName(Seed);
         if (const FLDBrawlRosterEntry* Entry = LDBrawlRoster::Of(GetWorld(), Row.Contender)) { Row.Family = Entry->Family; }
+        for (int32 Other = 0; Other < Table.Seats(); ++Other)
+        {
+            if (Table.Beat(Seed, Other)) { Row.BeatMask |= uint8(1u << Other); }
+            if (Table.Beat(Other, Seed)) { Row.LostMask |= uint8(1u << Other); }
+        }
+        if (const FLDGrowthBuild* Build = Development ? Development->FindBuild(Row.Contender) : nullptr)
+        {
+            for (const FLDLearnedActive& Active : Build->Actives)
+            {
+                FLDResultBuildActive& Out = Row.Actives.AddDefaulted_GetRef();
+                Out.DefinitionId = Active.Id;
+                Out.Slot = Active.Slot;
+            }
+            // As ALDGrowthDirector::ReadResultBuild: installed cards only, by serial.
+            for (const FLDCardInstance& Card : Build->Cards)
+            {
+                if (!Card.IsInstalled()) { continue; }
+                FLDResultBuildCard& Out = Row.Cards.AddDefaulted_GetRef();
+                Out.DefinitionId = Card.Id;
+                Out.TargetId = Card.Target.Active;
+                Out.Element = Card.Target.Element;
+                Out.Target = Card.Target.Kind == ELDCardTargetKind::Skill ? ELDResultBuildTarget::Active
+                    : Card.Target.Kind == ELDCardTargetKind::Dash ? ELDResultBuildTarget::Dash
+                    : Card.Target.Active.IsNone() ? ELDResultBuildTarget::Body : ELDResultBuildTarget::BodySkill;
+            }
+        }
         Row.Wins = uint8(Standing.Wins);
         Row.Played = uint8(Standing.Played);
         Row.NetKOs = int8(FMath::Clamp(Standing.NetKOs(), -127, 127));
@@ -591,24 +620,24 @@ void ALDBrawlGameMode::PublishBoard()
         }
     }
     if (Table.IsOver() && !Ranked.IsEmpty()) { View.Champion = uint8(Ranked[0]); }
+    View.BallCapMs = int32(Rules.BallCapMs);
+    View.RailDropMs = 0;
+    View.BallResetMs = int32(Rules.BallResetMs);
+    for (const FRing& Ring : RingStates)
+    {
+        FLDBrawlBoardRing& Out = View.RingViews.AddDefaulted_GetRef();
+        Out.Ball = uint8(Ring.Ball);
+        Out.LiveAtMs = Ring.Ball == EBall::Placing ? Ring.PlaceProtectUntilMs : Ring.LiveAtMs;
+        Out.BallStartMs = Ring.BallStartMs;
+        Out.LastEnd = Ring.LastEnd;
+        Out.LastScorerSide = Ring.LastScorerSide;
+    }
+    for (int32 Ring = 0; Ring < View.RingViews.Num() && Ring < Table.Duels().Num(); ++Ring) { View.RingViews[Ring].Balls = uint8(Table.Duels()[Ring].Balls); }
     // Republish only on change (the clock alone does not count).
     FLDBrawlBoardView Compare = Board->GetView();
-    Compare.ServerNowMs = View.ServerNowMs;
-    Compare.Serial = 0;
-    View.Serial = 0;
-    if (Compare.Rows.Num() == View.Rows.Num() && Compare.Stage == View.Stage
-        && Compare.Round == View.Round && Compare.StageEndsMs == View.StageEndsMs && Compare.Champion == View.Champion)
-    {
-        bool bSame = true;
-        for (int32 I = 0; I < View.Rows.Num() && bSame; ++I)
-        {
-            const FLDBrawlBoardRow& X = Compare.Rows[I];
-            const FLDBrawlBoardRow& Y = View.Rows[I];
-            bSame = X.Contender == Y.Contender && X.Name == Y.Name && X.Wins == Y.Wins && X.Played == Y.Played && X.NetKOs == Y.NetKOs
-                && X.Rank == Y.Rank && X.Ring == Y.Ring && X.Opponent == Y.Opponent && X.KOs == Y.KOs && X.OpponentKOs == Y.OpponentKOs
-                && X.Target == Y.Target && X.bDuelDone == Y.bDuelDone && X.bLostLast == Y.bLostLast && X.Family == Y.Family;
-        }
-        if (bSame) { return; }
-    }
+    // A running countdown (the pick window, a reset, a live ball) still refreshes the clock once a second.
+    if (View.ServerNowMs - Compare.ServerNowMs < 1000) { Compare.ServerNowMs = View.ServerNowMs; }
+    Compare.Serial = View.Serial;
+    if (FLDBrawlBoardView::StaticStruct()->CompareScriptStruct(&Compare, &View, PPF_None)) { return; }
     Board->Publish(MoveTemp(View));
 }

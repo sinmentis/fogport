@@ -3138,10 +3138,12 @@ bool ProjectRulesetContent(const FValue& ContentValue, const FLDDemoContentIdent
 {
     Error.Reset();
     FCheck Check(Error);
-    FLDDemoContentDefinitions Candidate;
-    if (!Content(ContentValue, Candidate, Check) || !ValidateNumbers(Candidate, Check)) { return false; }
     // A ruleset's catalog is derived from the classic one: it answers to the classic root (the handshake digest) and keeps
-    // its approval; only the projected tables come from the ruleset payload.
+    // its approval and its display table (the reader checks the display against this identity); only the projected tables
+    // come from the ruleset payload.
+    FLDDemoContentDefinitions Candidate;
+    Candidate.Identity = ClassicIdentity;
+    if (!Content(ContentValue, Candidate, Check) || !ValidateNumbers(Candidate, Check)) { return false; }
     Candidate.Identity = ClassicIdentity;
     Out = MoveTemp(Candidate);
     return true;
