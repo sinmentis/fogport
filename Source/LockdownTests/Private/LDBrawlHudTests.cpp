@@ -56,6 +56,27 @@ bool FLDBrawlHudModelTest::RunTest(const FString&)
     In.View = &Final;
     const LDBrawlHud::FModel F = LDBrawlHud::Build(In);
     TestTrue(TEXT("Ring 0 of the placement round is the championship"), F.bPlacement && F.bFinal && LDBrawlHud::RoundTitle(F) == TEXT("冠军战"));
+    // The championship waits while its ring stands idle in the fight; its finalist watches another ring.
+    Final.RingViews[1].Ball = 3;
+    Final.RingViews[2].Ball = 4;
+    In.WatchFocus = Final.Rows[4].Contender;
+    const LDBrawlHud::FModel Waits = LDBrawlHud::Build(In), Seen = LDBrawlHud::BuildWatched(In);
+    TestTrue(TEXT("The waiting championship says so and counts the open ring"), Waits.bFinalWaiting && Waits.OpenDuels == 1);
+    TestTrue(TEXT("The watched duel keeps its sides whichever is followed, and neither is the player"), Seen.bWatched && Seen.OwnRing == 1 && Seen.Me.Row == 1
+        && Seen.Foe.Row == 4 && !Seen.Me.bSelf && !Seen.Foe.bSelf && !Seen.bFinalWaiting && Seen.bBallLive);
+    Final.RingViews[0].Ball = 1;
+    TestFalse(TEXT("It no longer waits once its bodies are placed"), LDBrawlHud::Build(In).bFinalWaiting);
+    In.WatchFocus = FGuid();
+    TestTrue(TEXT("Nobody watched: no second model"), LDBrawlHud::BuildWatched(In).Stage == LDBrawlHud::EStage::Hidden);
+    // The closed match pairs nobody: the placement scores stay as last seen.
+    FLDBrawlBoardView Closed = BoardOf(4, 5);
+    for (FLDBrawlBoardRow& Row : Closed.Rows) { Row.Ring = 255; Row.Opponent = 255; }
+    In.View = &Closed;
+    In.Placed.SetNum(6);
+    In.Placed[0].Foe = 3; In.Placed[0].KOs = 3; In.Placed[0].FoeKOs = 1; In.Placed[0].Ring = 0;
+    const LDBrawlHud::FModel Over = LDBrawlHud::Build(In);
+    TestTrue(TEXT("The results carry the last duel's score"), Over.Table[0].FoeRow == 3 && Over.Table[0].KOs == 3 && Over.Table[0].FoeKOs == 1);
+    In.Placed.Reset();
     In.View = nullptr;
     TestTrue(TEXT("No board hides the brawl HUD"), LDBrawlHud::Build(In).Stage == LDBrawlHud::EStage::Hidden);
     return true;

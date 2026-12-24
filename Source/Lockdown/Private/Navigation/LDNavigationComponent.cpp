@@ -1627,7 +1627,7 @@ void ULDNavigationComponent::UpdateLocalCamera(float Delta)
     UpdateOutlines(*PC,Delta);
     // Dead in the running match, the owner's waiting camera keeps this same camera state over the static map:
     // it pans and zooms, never follows anyone and never moves a body (MOVEMENT_INPUT_AND_CAMERA camera).
-    ACameraActor* DeathView=!Body && bCameraCentreKnown && PC->IsAwaitingRespawn()
+    ACameraActor* DeathView=!Body && bCameraCentreKnown && PC->IsAwaitingRespawn() && !PC->IsWatching()
         ? Cast<ACameraActor>(PC->GetViewTarget()) : nullptr;
     UpdateDeathGlide(*PC,DeathView!=nullptr);
     if (!Body && !DeathView) { return; }

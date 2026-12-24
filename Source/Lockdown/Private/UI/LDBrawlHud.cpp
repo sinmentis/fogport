@@ -174,6 +174,11 @@ namespace
             // The pick window: its countdown stands where the score will.
             const int32 Left = LDBrawlHud::CeilSeconds(M.StageLeft);
             const bool bLate = M.StageLeft >= 0.f && M.StageLeft <= 5.f;
+            if (M.bWaitingForLoad)
+            {
+                Text(P, L + 2, TEXT("等待加载"), Heavy(24.f), FVector2D(Cx, Top + 54.), LDBroadcast::Orange, FVector2D(.5, .5));
+                return;
+            }
             Text(P, L + 2, TEXT("选牌"), Heavy(18.f), FVector2D(Cx - 14., Top + 54.), LDBroadcast::White, FVector2D(1., .5));
             Text(P, L + 2, M.StageLeft >= 0.f ? FString::FromInt(Left) : FString(TEXT("—")), FigureFont(40.f), FVector2D(Cx - 4., Top + 54.),
                 bLate ? LDBroadcast::LiveRed : LDBroadcast::Orange, FVector2D(0., .5));
@@ -186,7 +191,7 @@ namespace
         Text(P, L + 2, FString::FromInt(M.Me.KOs), FigureFont(Px), FVector2D(Cx - 16., Top + 50.), LDBroadcast::White, FVector2D(1., .5));
         Text(P, L + 2, TEXT(":"), FigureFont(36.f), FVector2D(Cx, Top + 48.), LDBroadcast::Grey, FVector2D(.5, .5));
         Text(P, L + 2, FString::FromInt(M.Foe.KOs), FigureFont(Px), FVector2D(Cx + 16., Top + 50.), LDBroadcast::White, FVector2D(0., .5));
-        PaintPips(P, L + 3, FVector2D(Cx - 12., Top + H - 18.), M.Target, M.Me.KOs, LDBroadcast::Orange, false,
+        PaintPips(P, L + 3, FVector2D(Cx - 12., Top + H - 18.), M.Target, M.Me.KOs, M.bWatched ? SeatInkOf(M.Me) : LDBroadcast::Orange, false,
             Moments.LastScorer() == 0 ? FMath::Max(ForAge, WonAge) : -1.);
         PaintPips(P, L + 3, FVector2D(Cx + 12., Top + H - 18.), M.Target, M.Foe.KOs, SeatInkOf(M.Foe), true,
             Moments.LastScorer() == 1 ? FMath::Max(AgainstAge, LostAge) : -1.);
@@ -206,7 +211,7 @@ namespace
             Text(P, L + 2, FString::Printf(TEXT("%d"), LDBrawlHud::CeilSeconds(Left)), FigureFont(22.f), FVector2D(Clock.Max.X - 8., Clock.GetCenter().Y - 1.),
                 bLate ? LDBroadcast::LiveRed : LDBroadcast::White, FVector2D(1., .5));
         }
-        else if (M.bDuelDone)
+        else if (M.bDuelDone && !M.bWatched)
         {
             const bool bWon = M.Outcome == LDBrawlHud::EOutcome::Won, bDrawn = M.Outcome == LDBrawlHud::EOutcome::Drawn;
             const FBox2D Tag(FVector2D(Cx - 70., Top + H + 4.), FVector2D(Cx + 70., Top + H + 30.));
@@ -358,7 +363,7 @@ namespace
         switch (Kind)
         {
         case EMoment::BallLive:
-            Word = M.bBallClock ? TEXT("开打") : TEXT("上擂台");
+            Word = M.bBallClock ? M.bFinal && M.Ball == 0 ? TEXT("冠军战") : TEXT("开打") : TEXT("上擂台");
             Sub = M.bBallClock && M.Ball > 0 ? FString::Printf(TEXT("第 %d 球"), M.Ball + 1) : FString();
             break;
         case EMoment::ScoreFor:
@@ -397,6 +402,17 @@ namespace
             break;
         default: break;
         }
+        // Someone else's duel: the names say who it went to, in the chrome's own ink.
+        if (M.bWatched && Kind != EMoment::BallLive && !Word.IsEmpty())
+        {
+            const bool bFirst = Kind == EMoment::ScoreFor || Kind == EMoment::DuelWon, bOver = Kind == EMoment::DuelWon || Kind == EMoment::DuelLost;
+            const LDBrawlHud::FSide& Taker = bFirst ? M.Me : M.Foe;
+            Slab = LDBroadcast::Ink; Ink = LDBroadcast::White; Edge = SeatInkOf(Taker); Px = 48.f;
+            Sub.Reset();
+            if (bOver) { Word = Taker.Name + (M.bFinal ? TEXT(" 赢下冠军战") : TEXT(" 赢了")); Sub = FString::Printf(TEXT("%d : %d"), M.Me.KOs, M.Foe.KOs); }
+            else if (Kind == EMoment::ScoreFor || Kind == EMoment::ScoreAgainst) { Word = Taker.Name + TEXT(" 拿下一球"); }
+            else { Edge = LDBroadcast::White; }
+        }
         // The ball countdown is its own big figure (3, 2, 1) before 开打.
         if (M.bBallClock && !M.bBallLive && M.LiveInSec > 0.f && M.LiveInSec <= 3.f && !M.bDuelDone && M.Stage == LDBrawlHud::EStage::Fight)
         {
@@ -405,7 +421,7 @@ namespace
             const float Fig = FMath::RoundToFloat(FMath::Lerp(150.f, 120.f, LDTween::Ease(LDTween::ECurve::EaseOut, Within * 3.f)) / 4.f) * 4.f;
             Text(P.WithOpacity(1.f - Within * .6f), L, FString::FromInt(N), FigureFont(Fig), FVector2D(Cx, Cy), LDBroadcast::White, FVector2D(.5, .5));
             // The callout gives way to the figure after a second, too soon to read a ruling: it stays under the countdown.
-            const FString Ruled = M.Ball > 0 ? LDBrawlHud::Ruling(M, Moments.LastScorer()) : FString();
+            const FString Ruled = M.Ball > 0 && !M.bWatched ? LDBrawlHud::Ruling(M, Moments.LastScorer()) : FString();
             if (!Ruled.IsEmpty()) { PaintNote(P, L, Ruled, FVector2D(Cx, Cy + 104.), LDBroadcast::White); }
             return;
         }
@@ -547,7 +563,7 @@ namespace
     }
 
     // While the own duel is over and the round is not: the other rings' scores.
-    void PaintOthers(const FContext& P, const LDBrawlHud::FModel& M, FVector2D Size)
+    void PaintOthers(const FContext& P, const LDBrawlHud::FModel& M, FVector2D Size, bool bWatching)
     {
         if (M.Others.IsEmpty()) { return; }
         const int32 L = P.Layer + 20;
@@ -559,11 +575,46 @@ namespace
             Parts.Add(FString::Printf(TEXT("%s %d : %d %s%s"), *Duel.Side[0].Name, Duel.Side[0].KOs, Duel.Side[1].KOs, *Duel.Side[1].Name,
                 !Duel.bDone ? TEXT("") : Duel.bDrawn ? TEXT("（平）") : TEXT("（完）")));
         }
-        const FString Line = TEXT("等另外两场    ") + FString::Join(Parts, TEXT("    "));
+        int32 Left = 0;
+        for (const LDBrawlHud::FDuel& Duel : M.Others) { Left += Duel.bDone ? 0 : 1; }
+        FString Line = (M.bFinalWaiting ? FString(TEXT("名次战打完就轮到你    ")) : Left > 0 ? FString::Printf(TEXT("还有 %d 场在打    "), Left) : FString())
+            + FString::Join(Parts, TEXT("    "));
+        if (bWatching && M.OpenDuels > 1) { Line += TEXT("    ←  →  换一场看"); }
         const FVector2D TextSize = Measure(Line, Plain(20.f));
         const FBox2D Box(FVector2D(Cx - TextSize.X * .5 - 24., Y - 22.), FVector2D(Cx + TextSize.X * .5 + 24., Y + 22.));
         FillSlab(P, L, Box, LDBroadcast::Ink.CopyWithNewOpacity(.85f));
         Text(P, L + 1, Line, Plain(20.f), Box.GetCenter(), LDBroadcast::White, FVector2D(.5, .5));
+    }
+
+    // ---- the championship's card while it waits ----
+    void PaintFinalCard(const FContext& P, const LDBrawlHud::FModel& M, double Now, FVector2D Size)
+    {
+        const int32 L = P.Layer + 24;
+        const FBox2D Card = LDBrawlHud::FinalCardBox(Size);
+        P.Panel(L, Card, true);
+        Rule(P, L + 1, Card.Min, FVector2D(Card.Max.X, Card.Min.Y), LDBrawlStyle::Neon, 3.f);
+        // The two finalists over the left two thirds; the opponent's build (ULDUIRoot) beside them.
+        const double Left = Card.Min.X + 28., Right = Card.Max.X - 500., Cx = (Left + Right) * .5, Mid = Card.Min.Y + 104.;
+        constexpr double Plate = 92.;
+        const FBox2D Mine(FVector2D(Left, Mid - Plate * .5), FVector2D(Left + Plate, Mid + Plate * .5));
+        const FBox2D His(FVector2D(Right - Plate, Mid - Plate * .5), FVector2D(Right, Mid + Plate * .5));
+        SeatPlate(P, L + 2, Mine, M.Me.Seat);
+        SeatPlate(P, L + 2, His, M.Foe.Seat);
+        const float Room = float(Cx - 70. - Mine.Max.X - 18.);
+        float MyPx = 34.f, HisPx = 34.f;
+        const FString MyName = Fitted(M.Me.Name, 34.f, Room, MyPx), HisName = Fitted(M.Foe.Name, 34.f, Room, HisPx);
+        Text(P, L + 2, MyName, Heavy(MyPx), FVector2D(Mine.Max.X + 18., Mid - 16.), LDBroadcast::Orange, FVector2D(0., .5));
+        Text(P, L + 2, LDBrawlHud::Record(M.Me), Plain(19.f), FVector2D(Mine.Max.X + 18., Mid + 20.), LDBroadcast::Grey, FVector2D(0., .5));
+        Text(P, L + 2, HisName, Heavy(HisPx), FVector2D(His.Min.X - 18., Mid - 16.), LDBroadcast::White, FVector2D(1., .5));
+        const FString Family = M.Foe.Family.IsEmpty() ? FString() : M.Foe.Family + TEXT("  ·  ");
+        Text(P, L + 2, Family + LDBrawlHud::Record(M.Foe), Plain(19.f), FVector2D(His.Min.X - 18., Mid + 20.), LDBroadcast::Grey, FVector2D(1., .5));
+        NeonText(P, L + 3, TEXT("冠军战"), 34.f, FVector2D(Cx, Card.Min.Y + 30.), NeonFlicker(10., Now));
+        Text(P, L + 2, TEXT("VS"), FigureFont(36.f), FVector2D(Cx, Mid), LDBrawlStyle::NeonCore, FVector2D(.5, .5));
+        FString Foot = FString::Printf(TEXT("先拿 %d 次击倒"), M.Target);
+        if (M.Me.KOs > 0) { Foot += TEXT("  ·  你是榜首，带 1 次领先"); } else if (M.Foe.KOs > 0) { Foot += TEXT("  ·  他是榜首，带 1 次领先"); }
+        if (M.Me.LostTo(M.Foe)) { Foot += TEXT("  ·  循环赛里他赢过你"); } else if (M.Me.Beat(M.Foe)) { Foot += TEXT("  ·  循环赛里你赢过他"); }
+        Text(P, L + 2, Foot, Plain(18.f), FVector2D(Cx, Card.Max.Y - 24.), LDBroadcast::White, FVector2D(.5, .5));
+        Block(P, L + 1, FBox2D(FVector2D(Right + 24., Card.Min.Y + 20.), FVector2D(Right + 26., Card.Max.Y - 20.)), LDBroadcast::White.CopyWithNewOpacity(.15f));
     }
 
     // ---- the crown ----
@@ -725,6 +776,43 @@ FString LDBrawlHud::RoundTitle(const FModel& Model)
     return FString::Printf(TEXT("第 %d / %d 回合"), Model.Round + 1, FMath::Max(1, Model.Rounds - 1));
 }
 
+namespace
+{
+    // The ball of ring Index on M: its clock, count and last ruling.
+    void ReadRing(const LDBrawlHud::FInputs& In, int32 Index, LDBrawlHud::FModel& M)
+    {
+        const FLDBrawlBoardView* View = In.View;
+        if (!View->RingViews.IsValidIndex(Index) || View->BallCapMs <= 0) { return; }
+        const FLDBrawlBoardRing& Ring = View->RingViews[Index];
+        M.bBallClock = In.bClock;
+        M.bBallLive = Ring.Ball == BallLive;
+        M.BallCapSec = Seconds(View->BallCapMs);
+        M.Ball = Ring.Balls;
+        M.LastEnd = Ring.LastEnd;
+        if (M.bBallLive && In.bClock) { M.BallSec = FMath::Max(0.f, Seconds(In.NowMs - Ring.BallStartMs)); }
+        if ((Ring.Ball == BallReset || Ring.Ball == BallPlacing) && In.bClock && Ring.LiveAtMs > 0) { M.LiveInSec = Seconds(Ring.LiveAtMs - In.NowMs); }
+    }
+}
+
+LDBrawlHud::FModel LDBrawlHud::BuildWatched(const FInputs& In)
+{
+    FModel M;
+    if (!In.View || !In.WatchFocus.IsValid() || In.View->Stage != 2) { return M; }
+    const int32 Focus = In.View->Rows.IndexOfByPredicate([&In](const FLDBrawlBoardRow& Row) { return Row.Contender == In.WatchFocus; });
+    if (Focus == INDEX_NONE || !In.View->Rows.IsValidIndex(In.View->Rows[Focus].Opponent)) { return M; }
+    // Seen from the lower row, so the sides keep their places whichever of the two is followed.
+    FInputs Seen = In;
+    Seen.Self = In.View->Rows[FMath::Min<int32>(Focus, In.View->Rows[Focus].Opponent)].Contender;
+    Seen.bParry = false;
+    M = Build(Seen);
+    M.bWatched = true;
+    M.bFinalWaiting = false;
+    // Neither side is the player's.
+    M.Me.bSelf = false;
+    for (FSide& Row : M.Table) { Row.bSelf = Row.Id == In.Self && In.Self.IsValid(); }
+    return M;
+}
+
 LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
 {
     FModel M;
@@ -750,6 +838,8 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
         if (End == 6 || Row.KOs == Row.OpponentKOs) { return EOutcome::Drawn; }
         return Row.KOs > Row.OpponentKOs ? EOutcome::Won : EOutcome::Lost;
     };
+    // The closed match pairs nobody: the placement round's scores stay as last seen.
+    const auto PlacedOf = [&](int32 Index) { return View->Stage == 4 && In.Placed.Num() == View->Rows.Num() ? &In.Placed[Index] : nullptr; };
     // The records and the order are the server's alone: it enters a round as its settle starts (FLDBrawlTournament::TallyRound),
     // with the remaining life the board does not carry already counted in Rank.
     const bool bAnyPlayed = View->Rows.ContainsByPredicate([](const FLDBrawlBoardRow& Row) { return Row.Played > 0; });
@@ -771,6 +861,10 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
         Side.FoeRow = View->Rows.IsValidIndex(Row.Opponent) ? int32(Row.Opponent) : INDEX_NONE;
         Side.FoeKOs = Row.OpponentKOs;
         Side.Ring = Row.Ring == 255 ? INDEX_NONE : int32(Row.Ring);
+        if (const FInputs::FPlaced* Placed = Side.FoeRow == INDEX_NONE ? PlacedOf(Index) : nullptr; Placed && Placed->Foe != INDEX_NONE)
+        {
+            Side.KOs = Placed->KOs; Side.FoeRow = Placed->Foe; Side.FoeKOs = Placed->FoeKOs; Side.Ring = Placed->Ring;
+        }
         Side.WasRank = In.PairedRanks.IsValidIndex(Index) ? int32(In.PairedRanks[Index]) : Row.Rank;
         Side.Life = In.LifeOf ? In.LifeOf(Row.Contender) : -1.f;
         Side.bSelf = Row.Contender == In.Self && In.Self.IsValid();
@@ -798,18 +892,14 @@ LDBrawlHud::FModel LDBrawlHud::Build(const FInputs& In)
             M.bDuelDone = Row.bDuelDone;
             M.Outcome = OutcomeOf(Mine);
             M.bFinal = M.bPlacement && Row.Ring == 0;
-            if (View->RingViews.IsValidIndex(Row.Ring) && View->BallCapMs > 0)
-            {
-                const FLDBrawlBoardRing& Ring = View->RingViews[Row.Ring];
-                M.bBallClock = In.bClock;
-                M.bBallLive = Ring.Ball == BallLive;
-                M.BallCapSec = Seconds(View->BallCapMs);
-                M.Ball = Ring.Balls;
-                M.LastEnd = Ring.LastEnd;
-                if (M.bBallLive && In.bClock) { M.BallSec = FMath::Max(0.f, Seconds(In.NowMs - Ring.BallStartMs)); }
-                if ((Ring.Ball == BallReset || Ring.Ball == BallPlacing) && In.bClock && Ring.LiveAtMs > 0) { M.LiveInSec = Seconds(Ring.LiveAtMs - In.NowMs); }
-            }
+            ReadRing(In, Row.Ring, M);
+            M.bFinalWaiting = M.bFinal && M.Stage == EStage::Fight && !M.bDuelDone && View->RingViews.IsValidIndex(0) && View->RingViews[0].Ball == 0;
         }
+    }
+    M.bWaitingForLoad = View->bWaitingForLoad;
+    if (M.Stage == EStage::Fight)
+    {
+        for (const FLDBrawlBoardRing& Ring : View->RingViews) { M.OpenDuels += Ring.Ball != 0 && Ring.Ball != BallDone ? 1 : 0; }
     }
     // The other rings of the round.
     for (int32 I = 0; I < View->Rows.Num(); ++I)
@@ -1080,7 +1170,14 @@ void LDBrawlHud::FMoments::Observe(const FModel& M, double Now, TArray<ELDAudioC
 
 // ---------------------------------------------------------------- paint
 
-void LDBrawlHud::Paint(const LDUIPaint::FContext& P, const FModel& M, const FMoments& Moments, double Now, bool bTableHeld)
+FBox2D LDBrawlHud::FinalCardBox(const FVector2D& Size)
+{
+    const double W = FMath::Min(1480., Size.X - 48.), H = 208.;
+    return FBox2D(FVector2D((Size.X - W) * .5, Size.Y - H - 20.), FVector2D((Size.X + W) * .5, Size.Y - 20.));
+}
+
+void LDBrawlHud::Paint(const LDUIPaint::FContext& P, const FModel& M, const FMoments& Moments, double Now, bool bTableHeld, const FModel* Watched,
+    const FMoments* WatchedMoments)
 {
     if (M.Stage == EStage::Hidden) { return; }
     const FVector2D Size(P.Geometry.GetLocalSize());
@@ -1093,19 +1190,26 @@ void LDBrawlHud::Paint(const LDUIPaint::FContext& P, const FModel& M, const FMom
         return;
     }
     const bool bTable = bTableHeld || M.Stage == EStage::Settle || M.Stage == EStage::Waiting;
-    if (M.bHasDuel) { PaintDuelBar(P, M, Moments, Now, Cx); }
+    // The own duel is over or still waits: the bar shows the one being watched.
+    const bool bWatching = Watched && WatchedMoments && Watched->Stage == EStage::Fight && (M.bDuelDone || M.bFinalWaiting || !M.bHasDuel);
+    if (bWatching) { PaintDuelBar(P, *Watched, *WatchedMoments, Now, Cx); }
+    else if (M.bHasDuel) { PaintDuelBar(P, M, Moments, Now, Cx); }
     // The fight has the screen to itself: the standings stand beside it only while the own duel does not run.
     if (!bTable && (M.Stage == EStage::Pick || M.bDuelDone || !M.bHasDuel)) { PaintStrip(P, M, Size); }
-    if (M.Stage == EStage::Fight && M.bDuelDone) { PaintOthers(P, M, Size); }
+    if (M.Stage == EStage::Fight && (M.bDuelDone || M.bFinalWaiting || bWatching)) { PaintOthers(P, M, Size, bWatching); }
+    if (M.bFinalWaiting && !bTable) { PaintFinalCard(P, M, Now, Size); }
+    if (M.Stage == EStage::Pick && M.bWaitingForLoad) { PaintNote(P, P.Layer + 40, TEXT("有玩家还在加载，马上开打"), FVector2D(Cx, Size.Y * .23), LDBroadcast::White); }
     if (M.Stage == EStage::Pick && M.bHasDuel)
     {
         const EMoment Kind = M.bFinal ? EMoment::FinalIntro : EMoment::Reveal;
         PaintReveal(P, M, Moments.Age(Kind, Now), M.bFinal, Size);
     }
     if (bTable) { PaintTable(P, M, bTableHeld ? -1. : Moments.Age(EMoment::Table, Now), Size); }
-    if (M.Stage == EStage::Fight || M.Stage == EStage::Settle) { PaintCallout(P, M, Moments, Now, Size); }
+    // The own duel's last word first, then the watched one's.
+    if (bWatching && Moments.Current(Now) == EMoment::None) { PaintCallout(P, *Watched, *WatchedMoments, Now, Size); }
+    else if (M.Stage == EStage::Fight || M.Stage == EStage::Settle) { PaintCallout(P, M, Moments, Now, Size); }
     PaintParryWord(P, M);
-    if (M.bParry && (M.Stage == EStage::Pick || M.Stage == EStage::Fight)) { PaintParry(P, M, Moments, Now, Size); }
+    if (M.bParry && !bWatching && !M.bFinalWaiting && (M.Stage == EStage::Pick || M.Stage == EStage::Fight)) { PaintParry(P, M, Moments, Now, Size); }
 }
 
 FString LDBrawlHud::LobbyRuleLine()

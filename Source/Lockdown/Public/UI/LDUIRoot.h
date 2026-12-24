@@ -346,6 +346,13 @@ private:
     void SkipBrawlSettle();
     LDBrawlHud::FModel BrawlModel;
     LDBrawlHud::FMoments BrawlMoments;
+    // The duel this machine watches while its own is decided or waits, with moments of its own; the ring they belong to.
+    LDBrawlHud::FModel BrawlWatched;
+    LDBrawlHud::FMoments BrawlWatchedMoments;
+    int32 BrawlWatchedRing=INDEX_NONE;
+    bool bBrawlWatchKeyDown=false;
+    // The placement round's duels as last seen (LDBrawlHud::FInputs::Placed).
+    TArray<LDBrawlHud::FInputs::FPlaced> BrawlPlaced;
     bool bBrawlTableHeld=false;
     double BrawlProbeAskedAt=-10.;
     int64 BrawlPreviewStartMs=-1;

@@ -82,6 +82,8 @@ public:
 
     // The own camera this frame: what it looks at and its arm factor. False until a ring is known (the old camera then).
     bool Frame(const ALDPlayerController& PC, const ALDCharacter* Body, float DeltaSeconds, FVector& OutFocusCm);
+    // The same framing for a watcher: on the fighter of seat Seat, last reported at FollowedCm, and whoever it fights.
+    bool FrameWatched(uint8 Seat, const FVector& FollowedCm, float DeltaSeconds, FVector& OutFocusCm);
     float ArmFactor() const { return ShownArm; }
     // The word over a caught parry: where, how long ago, whose. False when none shows.
     bool ReadParryWord(FVector& OutAtCm, float& OutAge, bool& bOutOwn) const;
@@ -89,12 +91,17 @@ public:
     double FallAge() const { return FallAt < 0. ? -1. : Clock - FallAt; }
     int32 ShownRing() const { return Ring; }
     static UAnimSequence* DanceClip();
+    // The outfit of the opponent in lobby seat Seat; null for a human.
+    const LDBrawlLooks::FLook* LookOfSeat(uint8 Seat) const;
+    // The champion's own light, from the crown camera's side, while the closed match shows them (the ring's key is down then).
+    void LightCrown(const FVector& FeetCm);
 private:
+    UPROPERTY(Transient) TObjectPtr<class ASpotLight> CrownLight;
+    bool FrameOwn(float DeltaSeconds, uint8 OwnSeat, FVector& OutFocusCm);
     void HoldRing(float Seconds);
     void PoseFighters();
     // Every opponent in sight wears its family's outfit (LDBrawlLooks), the thrown body too.
     void DressFighters();
-    const LDBrawlLooks::FLook* LookOfSeat(uint8 Seat) const;
     struct FFallen
     {
         TWeakObjectPtr<ALDBodyPuppet> Puppet;

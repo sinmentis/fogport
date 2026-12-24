@@ -19,6 +19,8 @@
 #include "Vision/LDWorldViewRelay.h"
 #include "World/LDBrawlArena.h"
 #include "World/LDBrawlCrowd.h"
+#include "Components/SpotLightComponent.h"
+#include "Engine/SpotLight.h"
 #include "Character/LDBrawlLooks.h"
 
 namespace LDBrawlStageDetail
@@ -133,6 +135,7 @@ void ULDBrawlStage::Tick(float DeltaSeconds)
         if (ALDBodyPuppet* Puppet = Each.Puppet.Get()) { Puppet->Destroy(); }
         Fallen.RemoveAt(I);
     }
+    if (View.Stage != 4 && IsValid(CrownLight)) { CrownLight->Destroy(); CrownLight = nullptr; }
     DressFighters();
     PoseFighters();
     SeatCrowd();
@@ -228,6 +231,31 @@ void ULDBrawlStage::PoseFighters()
     Posed = MoveTemp(Now);
 }
 
+void ULDBrawlStage::LightCrown(const FVector& Feet)
+{
+    if (!FApp::CanEverRender()) { return; }
+    if (!IsValid(CrownLight))
+    {
+        FActorSpawnParameters Params;
+        Params.ObjectFlags |= RF_Transient;
+        CrownLight = GetWorld()->SpawnActor<ASpotLight>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+        USpotLightComponent* Light = CrownLight ? Cast<USpotLightComponent>(CrownLight->GetLightComponent()) : nullptr;
+        if (!Light) { return; }
+        Light->SetMobility(EComponentMobility::Movable);
+        Light->SetIntensityUnits(ELightUnits::Candelas);
+        Light->SetIntensity(1700.f);
+        Light->SetLightColor(FLinearColor(1.f, .86f, .66f));
+        Light->SetInnerConeAngle(12.f);
+        Light->SetOuterConeAngle(24.f);
+        Light->SetAttenuationRadius(1100.f);
+        Light->SetSourceRadius(25.f);
+    }
+    // High on the camera's side and off to its left, so the face is lit and the folds still read.
+    const FRotator Side(0., LDCamera::Yaw - 14. + 34., 0.);
+    const FVector At = Feet - Side.Vector() * 430. + FVector(0, 0, 440.);
+    CrownLight->SetActorLocationAndRotation(At, (Feet + FVector(0, 0, 110.) - At).Rotation());
+}
+
 void ULDBrawlStage::HoldRing(float Seconds)
 {
     const auto Hold = [this, Seconds](AActor& Actor)
@@ -318,6 +346,28 @@ bool ULDBrawlStage::Frame(const ALDPlayerController& PC, const ALDCharacter* Bod
         OwnCm = Body->PresentedLocation();
         bOwnKnown = true;
     }
+    return FrameOwn(DeltaSeconds, MAX_uint8, OutFocus);
+}
+
+bool ULDBrawlStage::FrameWatched(uint8 Seat, const FVector& FollowedCm, float DeltaSeconds, FVector& OutFocus)
+{
+    OwnCm = FollowedCm;
+    bOwnKnown = true;
+    // The followed body as drawn moves every frame; the report only at its own rate.
+    for (TActorIterator<ALDObservedEntityProxy> It(GetWorld()); It; ++It)
+    {
+        const ULDHumanoidVisualComponent* Body = It->PresentedBody();
+        if (!It->IsHidden() && Body && Seat != MAX_uint8 && Body->PaletteSlot() == Seat && FVector::Dist2D(It->GetActorLocation(), FollowedCm) < LDBrawlStageDetail::RingReachCm)
+        {
+            OwnCm = It->GetActorLocation();
+            break;
+        }
+    }
+    return FrameOwn(DeltaSeconds, Seat, OutFocus);
+}
+
+bool ULDBrawlStage::FrameOwn(float DeltaSeconds, uint8 OwnSeat, FVector& OutFocus)
+{
     const ALDBrawlArena* Arena = bOwnKnown ? LDBrawlStageDetail::RingNear(GetWorld(), OwnCm) : nullptr;
     if (!Arena) { return false; }
     if (Arena->GetArenaIndex() != Ring) { Ring = Arena->GetArenaIndex(); bFoeKnown = false; bShown = false; FallAt = -1.; }
@@ -327,7 +377,7 @@ bool ULDBrawlStage::Frame(const ALDPlayerController& PC, const ALDCharacter* Bod
     for (TActorIterator<ALDObservedEntityProxy> It(GetWorld()); It; ++It)
     {
         const ULDHumanoidVisualComponent* Other = It->PresentedBody();
-        if (It->IsHidden() || !Other || Other->PaletteSlot() == MAX_uint8 || FVector::Dist2D(It->GetActorLocation(), Centre) > LDBrawlStageDetail::RingReachCm) { continue; }
+        if (It->IsHidden() || !Other || Other->PaletteSlot() == MAX_uint8 || Other->PaletteSlot() == OwnSeat || FVector::Dist2D(It->GetActorLocation(), Centre) > LDBrawlStageDetail::RingReachCm) { continue; }
         const double Distance = FVector::DistSquared2D(It->GetActorLocation(), OwnCm);
         if (Distance < Best) { Best = Distance; FoeCm = It->GetActorLocation(); bFoeKnown = true; }
     }

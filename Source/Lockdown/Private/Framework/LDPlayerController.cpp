@@ -704,10 +704,12 @@ bool ALDPlayerController::UpdateWinnerCamera(float DeltaSeconds)
     if (bBrawl)
     {
         WinnerCamera->SetActorTransform(LDBrawlShow::CrownPose(Moment->WinnerAtCm,WinnerCameraAge));
+        if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld())) { Stage->LightCrown(Moment->WinnerAtCm); }
         if (GetViewTarget()!=WinnerCamera) { SetViewTarget(WinnerCamera); }
         ShowWinnerBody(*Moment);
         ALDCharacter* Own=IsValid(WinnerBody)?nullptr:Cast<ALDCharacter>(GetPawn());
         ULDHumanoidVisualComponent* Visual=IsValid(WinnerBody)?WinnerBody->FindComponentByClass<ULDHumanoidVisualComponent>():Own?Own->Body.Get():nullptr;
+        if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld()); Stage && Visual && IsValid(WinnerBody)) { Visual->DressBrawl(Stage->LookOfSeat(Visual->PaletteSlot())); }
         // The champion faces the camera (south) and dances.
         if (Own) { Own->SetFacing(90.f); }
         if (UAnimSequence* Dance=ULDBrawlStage::DanceClip(); Visual && Dance && Dance->GetPlayLength()>0.f)
@@ -786,10 +788,14 @@ bool ALDPlayerController::UpdateBenchCamera()
     const ALDWorldViewRelay* Relay=LocalView();
     const FLDObservedFrameRead Read=Relay?Relay->ReadObservedFrame():FLDObservedFrameRead();
     if (!Read.Frame || Read.Status==ELDObservedViewStatus::Unavailable
-        || Read.Frame->Footprint.SourceStatus!=ELDObservationSource::ActiveBody) { return false; }
+        || Read.Frame->Footprint.SourceStatus!=ELDObservationSource::ActiveBody)
+    {
+        // 淫人王: between two balls the followed body is gone for a moment; the picture stays on its ring.
+        return ULDBrawlStage::Get(GetWorld()) && IsValid(BenchCamera) && GetViewTarget()==BenchCamera;
+    }
     const float ArmLength=Controls?Controls->Zoom:LDCamera::DefaultArmLength;
     const float HalfHeight=GetDefault<ALDCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
-    const FTransform Target=ALDCharacter::DefaultArmCameraPose(FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),ArmLength);
+    FTransform Target=ALDCharacter::DefaultArmCameraPose(FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),ArmLength);
     if (!IsValid(BenchCamera))
     {
         BenchCamera=GetWorld()->SpawnActor<ACameraActor>();
@@ -809,6 +815,20 @@ bool ALDPlayerController::UpdateBenchCamera()
     }
     // Frames arrive at the publication rate: the view glides after the focus instead of stepping; a new focus jumps.
     const float Delta=GetWorld()?GetWorld()->GetDeltaSeconds():0.f;
+    // 淫人王 frames both fighters for a watcher as for themselves, with its own glide.
+    if (ULDBrawlStage* Stage=ULDBrawlStage::Get(GetWorld()))
+    {
+        const ALDGameState* Public=GetWorld()->GetGameState<ALDGameState>();
+        const int32 Seat=Public?LDHUD::SeatOf(Public->DemoLobby,BenchFocus):int32(INDEX_NONE);
+        FVector Framed;
+        if (Stage->FrameWatched(Seat==INDEX_NONE?MAX_uint8:uint8(Seat),FVector(Read.Frame->Footprint.SourceFeetCm)+FVector(0,0,HalfHeight),Delta,Framed))
+        {
+            Target=ALDCharacter::DefaultArmCameraPose(Framed,ArmLength*Stage->ArmFactor());
+            BenchCamera->SetActorLocationAndRotation(Target.GetLocation(),Target.GetRotation());
+            if (GetViewTarget()!=BenchCamera) { SetViewTarget(BenchCamera); }
+            return true;
+        }
+    }
     const FVector From=BenchCamera->GetActorLocation();
     const bool bJump=FVector::Dist2D(From,Target.GetLocation())>ArmLength*2.f;
     BenchCamera->SetActorLocationAndRotation(bJump?Target.GetLocation():FMath::VInterpTo(From,Target.GetLocation(),Delta,8.f),Target.GetRotation());

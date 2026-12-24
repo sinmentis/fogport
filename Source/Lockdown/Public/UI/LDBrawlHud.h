@@ -88,6 +88,14 @@ namespace LDBrawlHud
         // standing, can end on equal ones.
         EOutcome Outcome = EOutcome::None;
         bool bFinal = false;
+        // The own duel is the championship and waits for the other placement duels.
+        bool bFinalWaiting = false;
+        // The pick window is over, but a player's machine still loads: no countdown runs.
+        bool bWaitingForLoad = false;
+        // Someone else's duel, seen by a watcher (BuildWatched): Me and Foe are its two sides, neither of them the player.
+        bool bWatched = false;
+        // Duels being fought now that a watcher can turn to.
+        int32 OpenDuels = 0;
         // The other rings' duels of this round.
         TArray<FDuel> Others;
         // Every row, best first.
@@ -139,8 +147,15 @@ namespace LDBrawlHud
         // Each row's rank when the round was paired (empty: the ranks on the board now). A championship decided by standing
         // reads these, since knockouts move the live ranks while it is played.
         TArray<uint8> PairedRanks;
+        // The placement round's duels as last seen, by row (the closed match's board pairs nobody): the results page's scores.
+        struct FPlaced { int32 Foe = INDEX_NONE; int32 KOs = 0, FoeKOs = 0, Ring = INDEX_NONE; };
+        TArray<FPlaced> Placed;
+        // Whom this machine watches (ALDPlayerController::IsWatching, BenchFocus); invalid: nobody.
+        FGuid WatchFocus;
     };
     LOCKDOWN_API FModel Build(const FInputs& Inputs);
+    // The duel the watched one stands in, as a model of its own; Stage Hidden when nobody is watched.
+    LOCKDOWN_API FModel BuildWatched(const FInputs& Inputs);
 
     // Dev capture (-LDBrawlUIPreview): the real board's rows replayed through a scripted minute: pick with the reveal, a
     // duel, the table, the championship's intro and duel, the crown. Every second minute ends its duels on the rulings nobody
@@ -236,7 +251,11 @@ namespace LDBrawlHud
 
     // Everything the brawl paints, over the whole HUD (1080p reference units, centred on the layer). bTableHeld: the
     // standings are held open (Tab).
-    LOCKDOWN_API void Paint(const LDUIPaint::FContext& P, const FModel& Model, const FMoments& Moments, double Now, bool bTableHeld);
+    // Watched (with its own moments) takes the duel bar and the callouts while the player watches someone else.
+    LOCKDOWN_API void Paint(const LDUIPaint::FContext& P, const FModel& Model, const FMoments& Moments, double Now, bool bTableHeld,
+        const FModel* Watched = nullptr, const FMoments* WatchedMoments = nullptr);
+    // The championship's card at the bottom of the screen while it waits; the opponent's build stands in its right part.
+    LOCKDOWN_API FBox2D FinalCardBox(const FVector2D& Size);
     // The room page while 淫人王 is chosen: the arena's neon sign switched on OnAge seconds ago over the key art's harbour sky,
     // with the mode's rules in one line under it (OnAge negative: off, nothing painted).
     LOCKDOWN_API void PaintLobbySign(const LDUIPaint::FContext& P, double OnAge, double Now);

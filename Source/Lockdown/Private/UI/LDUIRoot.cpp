@@ -859,7 +859,7 @@ void ULDUIRoot::BuildWorld(UCanvasPanel& Canvas)
     {
         // 淫人王 (docs/systems/BRAWL_UI.md): one painted layer over the whole HUD, and the next opponent's build under the
         // reveal while a pick window is open.
-        BrawlLayer=PaintLayer(WidgetTree,[this](const LDUIPaint::FContext& Paint){LDBrawlHud::Paint(Paint,BrawlModel,BrawlMoments,FPlatformTime::Seconds(),bBrawlTableHeld);});
+        BrawlLayer=PaintLayer(WidgetTree,[this](const LDUIPaint::FContext& Paint){LDBrawlHud::Paint(Paint,BrawlModel,BrawlMoments,FPlatformTime::Seconds(),bBrawlTableHeld,&BrawlWatched,&BrawlWatchedMoments);});
         UCanvasPanelSlot* LayerSlot=Canvas.AddChildToCanvas(BrawlLayer);
         LayerSlot->SetAnchors(FAnchors(0,0,1,1));LayerSlot->SetOffsets(FMargin(0));LayerSlot->SetZOrder(-1);
         BrawlLayer->SetVisibility(ESlateVisibility::Collapsed);
@@ -1865,7 +1865,22 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
         for(const FLDBrawlBoardRow& Row:View->Rows){BrawlPairedRanks.Add(Row.Rank);}
     }
     In.PairedRanks=BrawlPairedRanks;
+    // The placement round's scores outlive its pairings: the results page shows them.
+    if(View&&View->Round+1==View->Rounds&&(View->Stage==2||View->Stage==3))
+    {
+        BrawlPlaced.Reset();
+        for(const FLDBrawlBoardRow& Row:View->Rows)
+        {
+            LDBrawlHud::FInputs::FPlaced& Placed=BrawlPlaced.AddDefaulted_GetRef();
+            if(!View->Rows.IsValidIndex(Row.Opponent)){continue;}
+            Placed.Foe=Row.Opponent;Placed.KOs=Row.KOs;Placed.FoeKOs=Row.OpponentKOs;Placed.Ring=Row.Ring;
+        }
+    }
+    else if(View&&View->Stage!=4){BrawlPlaced.Reset();}
+    In.Placed=BrawlPlaced;
     BrawlModel=LDBrawlHud::Build(In);
+    if(PC.IsWatching()){In.WatchFocus=PC.BenchFocus;}
+    BrawlWatched=LDBrawlHud::BuildWatched(In);
     if(PC.HUDUI){BrawlModel.ParryAnchor=PC.HUDUI->RightmostActionSlotBox();}
     bBrawlTableHeld=PC.HUDUI&&PC.HUDUI->IsScoreboardHeld();
     const double Now=FPlatformTime::Seconds();
@@ -1878,6 +1893,27 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     }
     TArray<ELDAudioCue> Cues;
     BrawlMoments.Observe(BrawlModel,Now,Cues);
+    // Another ring's duel starts clean: what happened there before is no news.
+    if(BrawlWatched.OwnRing!=BrawlWatchedRing){BrawlWatchedMoments.Reset();BrawlWatchedRing=BrawlWatched.OwnRing;}
+    {
+        TArray<ELDAudioCue> Heard;
+        BrawlWatchedMoments.Observe(BrawlWatched,Now,Heard);
+        for(const ELDAudioCue Cue:Heard)
+        {
+            // Nobody the player roots for: a ball and a duel sound the same whoever takes them.
+            if(Cue==ELDAudioCue::BrawlBell||Cue==ELDAudioCue::CountdownTick){Cues.Add(Cue);}
+            else if(Cue==ELDAudioCue::BrawlScoreFor||Cue==ELDAudioCue::BrawlScoreAgainst||Cue==ELDAudioCue::BrawlDuelWon||Cue==ELDAudioCue::BrawlDuelLost){Cues.Add(ELDAudioCue::BrawlScoreFor);}
+        }
+    }
+    // While watching, the left and right arrows turn to the other ring still fighting.
+    {
+        const bool bNextKey=PC.IsInputKeyDown(EKeys::Right),bBackKey=PC.IsInputKeyDown(EKeys::Left);
+        if((bNextKey||bBackKey)&&!bBrawlWatchKeyDown&&BrawlWatched.Stage==LDBrawlHud::EStage::Fight&&BrawlModel.OpenDuels>1&&!PC.IsWorldInputCaptured())
+        {
+            if(auto* Owner=Cast<ALDPlayerController>(GetOwningPlayer())){Owner->CycleBrawlWatch(bNextKey);}
+        }
+        bBrawlWatchKeyDown=bNextKey||bBackKey;
+    }
     for(const ELDAudioCue Cue:Cues)
     {
         const bool bSting=Cue==ELDAudioCue::BrawlScoreFor||Cue==ELDAudioCue::BrawlScoreAgainst||Cue==ELDAudioCue::BrawlDuelWon||Cue==ELDAudioCue::BrawlDuelLost;
@@ -1906,7 +1942,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     {
         // The big-card pick page stands in for the build page through the pick window.
         const auto RowOf=[View](int32 Row)->const FLDBrawlBoardRow*{return View&&View->Rows.IsValidIndex(Row)?&View->Rows[Row]:nullptr;};
-        const bool bPicking=bShown&&BrawlModel.Stage==LDBrawlHud::EStage::Pick&&(BrawlModel.StageLeft<0.f||BrawlModel.StageLeft>.3f)
+        const bool bPicking=bShown&&BrawlModel.Stage==LDBrawlHud::EStage::Pick&&!BrawlModel.bWaitingForLoad&&(BrawlModel.StageLeft<0.f||BrawlModel.StageLeft>.3f)
             &&ActiveMainPanel()==ELDUIMainPanel::Choices;
         PC.HUDUI->PresentBrawlPick(bPicking,bBrawlTableHeld,ResultDefinitions(),RowOf(BrawlModel.Me.Row),BrawlModel.Me.Seat,RowOf(BrawlModel.Foe.Row),BrawlModel.Foe.Seat);
     }
@@ -1917,7 +1953,7 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
     const bool bCrownBuild=BrawlModel.ResultsAge>=.4;
     const int32 BuildRow=bCrownBuild?BrawlModel.Champion.Row:BrawlModel.Foe.Row;
     const bool bBuild=Wanted!=ESlateVisibility::Collapsed&&!bBrawlTableHeld&&!(PC.HUDUI&&PC.HUDUI->IsBrawlPickShown())&&View&&View->Rows.IsValidIndex(BuildRow)
-        &&(bCrownBuild||(BrawlModel.Stage==LDBrawlHud::EStage::Pick&&BrawlModel.bHasDuel));
+        &&(bCrownBuild||BrawlModel.bFinalWaiting||(BrawlModel.Stage==LDBrawlHud::EStage::Pick&&BrawlModel.bHasDuel));
     if(bBuild)
     {
         const FLDBrawlBoardRow& Foe=View->Rows[BuildRow];
@@ -1938,7 +1974,12 @@ void ULDUIRoot::TickBrawlBoard(const ALDPlayerController& PC,bool bShown)
             Column->AddChildToVerticalBox(LDResultBuild::Make(WidgetTree,Build,Content,420.f,64.f,AppliedTextScale));
             BrawlFoeBuild->SetContent(Column);
         }
-        if(auto* BuildSlot=Cast<UCanvasPanelSlot>(BrawlFoeBuild->Slot)){BuildSlot->SetPosition(bCrownBuild?FVector2D(40.,240.):FVector2D(260.,128.));}
+        if(auto* BuildSlot=Cast<UCanvasPanelSlot>(BrawlFoeBuild->Slot))
+        {
+            const FVector2D Layer(BrawlLayer->GetCachedGeometry().GetLocalSize());
+            const FBox2D Card=LDBrawlHud::FinalCardBox(Layer);
+            BuildSlot->SetPosition(bCrownBuild?FVector2D(40.,240.):BrawlModel.bFinalWaiting?FVector2D(Card.Max.X-240.-Layer.X*.5,Card.Min.Y+22.):FVector2D(260.,128.));
+        }
     }
     const ESlateVisibility BuildWanted=bBuild?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed;
     if(BrawlFoeBuild->GetVisibility()!=BuildWanted){BrawlFoeBuild->SetVisibility(BuildWanted);}
@@ -1971,7 +2012,7 @@ void ULDUIRoot::TickBrawlPick(const ALDPlayerController& PC,double Now)
     ULDPanel* Page=Index==INDEX_NONE?nullptr:MainPanels[Index].Get();
     if(!Page){return;}
     // No page stands over a fight, and the last moment of the window belongs to the entry.
-    const bool bPicking=BrawlModel.Stage==LDBrawlHud::EStage::Pick&&(BrawlModel.StageLeft<0.f||BrawlModel.StageLeft>.3f);
+    const bool bPicking=BrawlModel.Stage==LDBrawlHud::EStage::Pick&&!BrawlModel.bWaitingForLoad&&(BrawlModel.StageLeft<0.f||BrawlModel.StageLeft>.3f);
     if(!bPicking)
     {
         BrawlPickEmptySince=-1.;
