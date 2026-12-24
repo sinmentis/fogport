@@ -56,13 +56,15 @@ public:
 
 protected:
     // One ring's ball: Reset (both bodies stand protected at their entry points) until LiveAtMs, then Live until a
-    // knockout or the BallCap; Done once its duel is decided.
+    // knockout or a ring-out (the BallCap is a technical stop); Done once its duel is decided.
     enum class EBall : uint8 { Idle, Placing, Reset, Live, Done };
     struct FRing
     {
         EBall Ball = EBall::Idle;
         int64 LiveAtMs = 0;
         int64 BallStartMs = 0;
+        // When this live ball's rails drop; at once when the other two duels are done (0 outside a live ball).
+        int64 RailDropAtMs = 0;
         // Protection end and the ball state to enter once both bodies stand again (Placing).
         int64 PlaceProtectUntilMs = 0;
         EBall AfterPlace = EBall::Reset;
@@ -83,6 +85,14 @@ protected:
     // Places the ring's bodies jointly once both are bodiless and free to stand; bPlaced false to retry next boundary.
     bool TryPlaceRing(int32 Ring, const FLDGameplayWritePermit& Permit, bool& bPlaced, FString& Error);
     bool ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int64 Now, const FLDGameplayWritePermit& Permit, FString& Error);
+    // The live boundary (cm from the ring's centre) of ring Ring at Now.
+    double BoundaryOf(int32 Ring, int64 Now) const;
+    // Every duel but ring Ring's is decided: the last one still played hurries (its rails drop at once).
+    bool IsLastDuel(int32 Ring) const;
+    // Judges the edge of a live ball: the side out of the ring (INDEX_NONE: neither), logged with how it left.
+    int32 JudgeRingOut(int32 Ring, int64 Now) const;
+    // The entry point side Side of ring Ring stands on this ball: the two swap ends every ball.
+    int32 EntrySideOf(int32 Ring, int32 Side) const;
     // Remaining life ratio (bp) of side Side of ring Ring; 0 without a living body.
     int32 LifeBpOf(int32 Ring, int32 Side) const;
     FGuid SeedId(int32 Seed) const { return RosterOrder.IsValidIndex(Seed) ? RosterOrder[Seed] : FGuid(); }

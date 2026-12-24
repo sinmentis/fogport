@@ -100,7 +100,7 @@ bool ProjectBrawlRules(const TSharedPtr<FJsonObject>& Rules, FLDBrawlRules& Out,
     FCheck Check(Error);
     FLDBrawlRules R;
     int64 Seats = 0, Level = 0, DuelWins = 0, FinalWins = 0, Head = 0, FirstPicks = 0, Picks = 0, Offer = 0, LoserOffer = 0,
-        Rerolls = 0, LoserRerolls = 0, ArenaCm = 0, EntryCm = 0;
+        Rerolls = 0, LoserRerolls = 0, ArenaCm = 0, EntryCm = 0, ShrunkCm = 0;
     const bool bRead = ReadRule(Rules, TEXT("BRAWL.Seats"), TEXT("count"), Seats, 6, 6, Check)
         && ReadRule(Rules, TEXT("BRAWL.Level"), TEXT("count"), Level, 1, 16, Check)
         && ReadRule(Rules, TEXT("BRAWL.PickFirstSec"), TEXT("ms"), R.PickFirstMs, 5000, 120000, Check)
@@ -121,14 +121,20 @@ bool ProjectBrawlRules(const TSharedPtr<FJsonObject>& Rules, FLDBrawlRules& Out,
         && ReadRule(Rules, TEXT("BRAWL.FamilyBias"), TEXT("ratio"), R.FamilyBiasBp, 0, 10000, Check)
         && ReadRule(Rules, TEXT("BRAWL.ArenaRadius"), TEXT("cm"), ArenaCm, 300, 2000, Check)
         && ReadRule(Rules, TEXT("BRAWL.EntryRadius"), TEXT("cm"), EntryCm, 100, 1900, Check)
-        && Check.Require(Rules->Values.Num() == 20, TEXT("ruleset.rules"), TEXT("unexpected rule"))
+        && ReadRule(Rules, TEXT("BRAWL.RailDropSec"), TEXT("ms"), R.RailDropMs, 5000, 60000, Check)
+        && ReadRule(Rules, TEXT("BRAWL.ShrinkSec"), TEXT("ms"), R.ShrinkMs, 5000, 60000, Check)
+        && ReadRule(Rules, TEXT("BRAWL.ShrunkRadius"), TEXT("cm"), ShrunkCm, 0, 700, Check)
+        && Check.Require(Rules->Values.Num() == 23, TEXT("ruleset.rules"), TEXT("unexpected rule"))
         && Check.Require(EntryCm < ArenaCm, TEXT("ruleset.rules"), TEXT("the entry points stand inside the arena"))
+        && Check.Require(ShrunkCm < ArenaCm && R.RailDropMs + R.ShrinkMs < R.BallCapMs, TEXT("ruleset.rules"),
+            TEXT("the ring shrinks, and ends its shrink before the technical cap"))
         && Check.Require(FinalWins > Head, TEXT("ruleset.rules"), TEXT("the final's head start leaves a ball to play"));
     if (!bRead) { return false; }
     R.Seats = int32(Seats); R.Level = int32(Level); R.DuelWins = int32(DuelWins); R.FinalWins = int32(FinalWins);
     R.FinalLeaderHead = int32(Head); R.FirstRoundPicks = int32(FirstPicks); R.RoundPicks = int32(Picks); R.OfferSize = int32(Offer);
     R.LoserOfferSize = int32(LoserOffer); R.PickRerolls = int32(Rerolls); R.LoserExtraRerolls = int32(LoserRerolls);
     R.ArenaRadiusCm = double(ArenaCm); R.EntryRadiusCm = double(EntryCm);
+    R.ShrunkRadiusCm = double(ShrunkCm);
     Out = R;
     return true;
 }

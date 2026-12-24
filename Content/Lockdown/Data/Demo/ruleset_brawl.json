@@ -14690,7 +14690,7 @@
       "unit": "cm"
     },
     "BRAWL.BallCapSec": {
-      "ms": 35000,
+      "ms": 60000,
       "unit": "ms"
     },
     "BRAWL.BallResetSec": {
@@ -14726,12 +14726,24 @@
       "ms": 30000,
       "unit": "ms"
     },
+    "BRAWL.RailDropSec": {
+      "ms": 18000,
+      "unit": "ms"
+    },
     "BRAWL.RoundPicks": 2,
     "BRAWL.RoundSettleSec": {
       "ms": 8000,
       "unit": "ms"
     },
-    "BRAWL.Seats": 6
+    "BRAWL.Seats": 6,
+    "BRAWL.ShrinkSec": {
+      "ms": 17000,
+      "unit": "ms"
+    },
+    "BRAWL.ShrunkRadius": {
+      "cm": 120,
+      "unit": "cm"
+    }
   },
   "ruleset": "brawl"
 }

@@ -70,6 +70,11 @@ class RulesetOverlayTests(unittest.TestCase):
         self.overlay(lambda d: d["rules"]["BRAWL.BallCapSec"].update({"value": 500}))
         with self.assertRaises(ContentError):
             DemoRulesets.compile_ruleset("brawl", self.root)
+        # The shrink must end before the technical cap.
+        self.setUp()
+        self.overlay(lambda d: d["rules"]["BRAWL.BallCapSec"].update({"value": 35}))
+        with self.assertRaises(ContentError):
+            DemoRulesets.compile_ruleset("brawl", self.root)
 
     def test_combat_switches_are_exactly_declared_and_bounded(self):
         _, document = DemoRulesets.compile_ruleset("brawl", self.root)

@@ -15,11 +15,11 @@
 | 柱子 | 4 根，半径 60 cm，在四条对角线上离圈心 350 cm，高 210 cm | `PillarRadiusCm`、`PillarRingCm`、`PillarCentre` |
 | 入场点 | 边 0 西南、边 1 东北，离圈心 550 cm；两点连线穿过两根柱子，身后是栏杆 | `EntryRingCm`、`EntryPoint`、`EntryYaw` |
 | 栏杆 | 高 100 cm，碰撞板厚 12 cm，内表面在 700 cm；每块弦长不超过 75 cm，贴圆误差约 1 cm | `RailHeightCm`、`RailSlabs` |
-| 缩圈终点 | 350 cm（柱子正好在边上） | `ShrunkRadiusCm` |
+| 自己走能到的最远处 | 672 cm（700 减胶囊半径 28）：栏杆在时走、冲、跳、闪都出不去，被推才会穿过缺口 | `HoldRadiusCm`、`HoldInside` |
 | 院子 | 每块擂台在一个 29 m × 29 m 的院子里，四面墙挡住被推出去的人 | `CourtHalfCm` |
 | 三块擂台 | 沿 `+X` 相隔 90 m，互相看不见、打不着 | `SiteSpacingCm`、`SiteCount` |
 
-纯函数 `IsInside`（点在不在某半径的圈里）和 `ExitGap`（一段位移从圈内穿到圈外时是不是穿过缺口、穿过哪个）给规则层判出界用。
+纯函数 `BoundaryAt`（落栏后任一时刻的边界）、`OutsideCm`（圆心离边界多远）和 `RingOutVictim`（谁算出界）给规则层判出界用；缩圈的时刻和终点是规则（`brawl.json` 的 `BRAWL.RailDropSec` / `ShrinkSec` / `ShrunkRadius`），不在这里写。
 
 ## 2. 碰撞与弹道
 
@@ -43,9 +43,9 @@
 - `ALDBrawlArena::Find(World, Index)` 取某块擂台。`CentreWorld()`、`EntryWorld(Side)`、`EntryRotation(Side)`、`ToLocal(World)` 给位置。
 - `SetState(const FLDBrawlArenaState&)`：在权威端调用，擂台自己复制给客户端（`bReplicates`、`bAlwaysRelevant`，`OnRep` 后应用）。客户端若从规则层自己的视图读到状态，也可以直接本地调用。
 - `FLDBrawlArenaState` 各字段：
-  - `bGaps`、`bPillars`：第 4 步的两件构件，分开开关。第 1 步两者都是 `false`，就是栏杆围成的平圈。
+  - `bGaps`、`bPillars`：第 4 步的两件构件，分开开关。对局里两者一直是 `true`。
   - `bRailsDown`：开打 18 秒落栏杆。
-  - `BoundaryRadiusCm`：地面画出的实时边界；小于 700 时显示缩圈的亮线和圈外的斜线。
+  - `BoundaryRadiusCm`：地面画出的实时边界；小于 700 时显示缩圈的亮线和圈外的斜线。规则层每 5 cm 推一次（向里取整），地面自己平滑过渡。
   - `SeatA`、`SeatB`：站在入场点 0 / 1 的席位（0..7，用座位色），255 表示该角不上色。
   - `bLive`：正在打（全亮）还是空闲（压暗）。
 - 每个入场点有一个 `PlayerStart`，`PlayerStartTag` 为 `brawl_<擂台>_<边>`。

@@ -246,9 +246,59 @@ bool ALDBrawlGameMode::ModeSpawnPoint(const FGuid& Contender, FVector& OutFootCm
         Side = Index % 2;
     }
     FVector Centre;
-    if (!EntryPoint(Ring, Side, OutFootCm, OutSurface) || !RingCentre(Ring, Centre)) { return false; }
+    if (!EntryPoint(Ring, EntrySideOf(Ring, Side), OutFootCm, OutSurface) || !RingCentre(Ring, Centre)) { return false; }
     OutRotation = (Centre - OutFootCm).GetSafeNormal2D().Rotation();
     return true;
+}
+
+int32 ALDBrawlGameMode::EntrySideOf(int32 Ring, int32 Side) const
+{
+    const bool bSwapped = Table.Duels().IsValidIndex(Ring) && Table.Duels()[Ring].Balls % 2 == 1;
+    return bSwapped ? 1 - Side : Side;
+}
+
+double ALDBrawlGameMode::BoundaryOf(int32 Ring, int64 Now) const
+{
+    if (!RingStates.IsValidIndex(Ring) || RingStates[Ring].Ball != EBall::Live) { return LDBrawlArena::RingRadiusCm; }
+    return LDBrawlArena::BoundaryAt(Now - RingStates[Ring].RailDropAtMs, Rules.ShrinkMs, Rules.ShrunkRadiusCm);
+}
+
+bool ALDBrawlGameMode::IsLastDuel(int32 Ring) const
+{
+    for (int32 Other = 0; Other < Table.Duels().Num(); ++Other)
+    {
+        if (Other != Ring && !Table.Duels()[Other].IsDone()) { return false; }
+    }
+    return Table.Duels().Num() > 1;
+}
+
+int32 ALDBrawlGameMode::JudgeRingOut(int32 Ring, int64 Now) const
+{
+    const ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring);
+    if (!Arena || !Table.Duels().IsValidIndex(Ring)) { return INDEX_NONE; }
+    const double Boundary = BoundaryOf(Ring, Now);
+    double Outside[2] = {-LDBrawlArena::RingRadiusCm, -LDBrawlArena::RingRadiusCm};
+    const int32 Life[2] = {LifeBpOf(Ring, 0), LifeBpOf(Ring, 1)};
+    FVector2D At[2] = {FVector2D::ZeroVector, FVector2D::ZeroVector};
+    bool bPushed[2] = {false, false};
+    for (int32 Side = 0; Side < 2; ++Side)
+    {
+        FLDCombatBodyRef Body;
+        FVector Foot;
+        if (!ReadLivingBody(SeedId(Table.Duels()[Ring].Side[Side]), Body, Foot)) { continue; }
+        At[Side] = Arena->ToLocal(Foot);
+        Outside[Side] = LDBrawlArena::OutsideCm(At[Side], Boundary);
+        bPushed[Side] = Combat && Combat->IsForcedPushed(Body, Now);
+    }
+    const int32 Victim = LDBrawlArena::RingOutVictim(Outside, Life);
+    if (Victim == INDEX_NONE) { return INDEX_NONE; }
+    const bool bRailsDown = Now >= RingStates[Ring].RailDropAtMs;
+    UE_LOG(LogLDMatch, Display,
+        TEXT("LD_BRAWL_RINGOUT round=%d ring=%d victim=%s rails=%s gap=%d pushed=%d boundary_cm=%.0f outside_cm=%.0f both=%d life_bp=%d ball_ms=%lld"),
+        Table.Round(), Ring, *LDLog::Id(SeedId(Table.Duels()[Ring].Side[Victim])), bRailsDown ? TEXT("down") : TEXT("up"),
+        LDBrawlArena::GapAt(FMath::Atan2(At[Victim].Y, At[Victim].X)), bPushed[Victim] ? 1 : 0, Boundary, Outside[Victim],
+        Outside[0] > 0. && Outside[1] > 0. ? 1 : 0, Life[Victim], Now - RingStates[Ring].BallStartMs);
+    return Victim;
 }
 
 bool ALDBrawlGameMode::ModeIsolationGroup(const FGuid& Contender, FGuid& OutGroup) const
@@ -322,7 +372,11 @@ int64 ALDBrawlGameMode::NextModeDueMs() const
     {
         if (Ring.Ball == EBall::Placing || Ring.PendingScorer != INDEX_NONE) { Due = FMath::Min(Due, Soon); }
         if (Ring.Ball == EBall::Reset) { Due = FMath::Min(Due, Ring.LiveAtMs); }
-        if (Ring.Ball == EBall::Live) { Due = FMath::Min(Due, Ring.BallStartMs + Rules.BallCapMs); }
+        if (Ring.Ball == EBall::Live)
+        {
+            Due = FMath::Min(Due, Ring.BallStartMs + Rules.BallCapMs);
+            if (Ring.RailDropAtMs > AuthorityNowMs) { Due = FMath::Min(Due, Ring.RailDropAtMs); }
+        }
     }
     return Due;
 }
@@ -468,6 +522,7 @@ bool ALDBrawlGameMode::BeginRingPlacement(int32 Ring, int64 ProtectUntil, EBall 
     State.Ball = EBall::Placing;
     State.PlaceProtectUntilMs = ProtectUntil;
     State.AfterPlace = After;
+    State.RailDropAtMs = 0;
     State.PendingScorer = INDEX_NONE;
     State.PendingVictim = INDEX_NONE;
     return true;
@@ -549,7 +604,8 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
     Scorer = Awarded;
     const FString End(How);
     State.LastEnd = End == TEXT("ko") ? 1 : End == TEXT("cap") ? 2 : End == TEXT("cap_tie") ? 3 : End == TEXT("left") ? 4
-        : End == TEXT("tie_damage") ? 5 : End == TEXT("tie_draw") ? 6 : End == TEXT("tie_seed") ? 7 : 0;
+        : End == TEXT("tie_damage") ? 5 : End == TEXT("tie_draw") ? 6 : End == TEXT("tie_seed") ? 7
+        : End == TEXT("ring_out") ? 8 : 0;
     State.LastScorerSide = Scorer == INDEX_NONE ? 255 : uint8(Scorer);
     UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_BALL round=%d ring=%d ball=%d end=%s duration_ms=%lld scorer=%s a=%s b=%s ko=%d-%d life_bp=%d-%d"),
         Table.Round(), Ring, Duel.Balls, How, Now - State.BallStartMs,
@@ -558,6 +614,7 @@ bool ALDBrawlGameMode::ScoreRing(int32 Ring, int32 Scorer, const TCHAR* How, int
     if (bDecided)
     {
         State.Ball = EBall::Done;
+        State.RailDropAtMs = 0;
         State.PendingScorer = INDEX_NONE;
         State.PendingVictim = INDEX_NONE;
         const int32 W = Duel.IsDraw() ? 0 : Duel.Winner;
@@ -589,6 +646,7 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
     {
         State.Ball = EBall::Live;
         State.BallStartMs = Now;
+        State.RailDropAtMs = Now + Rules.RailDropMs;
     }
     if (State.Ball != EBall::Live) { return true; }
     if (State.PendingScorer != INDEX_NONE) { return ScoreRing(Ring, State.PendingScorer, TEXT("ko"), Now, Permit, Error); }
@@ -598,11 +656,35 @@ bool ALDBrawlGameMode::AdvanceRing(int32 Ring, int64 Now, const FLDGameplayWrite
     {
         if (!IsMemberPresent(SeedId(Duel.Side[Side]))) { State.PendingVictim = Side; return ScoreRing(Ring, 1 - Side, TEXT("left"), Now, Permit, Error); }
     }
+    // The last duel still played hurries: whoever is done waits for this one.
+    if (State.RailDropAtMs > Now && IsLastDuel(Ring))
+    {
+        State.RailDropAtMs = Now;
+        UE_LOG(LogLDMatch, Display, TEXT("LD_BRAWL_HURRY round=%d ring=%d ball_ms=%lld"), Table.Round(), Ring, Now - State.BallStartMs);
+    }
+    if (const int32 Out = JudgeRingOut(Ring, Now); Out != INDEX_NONE)
+    {
+        // Out of the ring is a knockout: the ball goes to the other side whatever life is left.
+        State.PendingVictim = Out;
+        return ScoreRing(Ring, 1 - Out, TEXT("ring_out"), Now, Permit, Error);
+    }
     if (Now >= State.BallStartMs + Rules.BallCapMs)
     {
-        // 35 s: the higher remaining life ratio takes the ball; equal ratios (equal damage from full) replay it unscored.
+        // The shrunk ring ends every ball long before this. Reaching it is a fault worth a log line, not a rule: the ball
+        // goes to the side with more life, then to the one nearer the centre, so the match can still end.
         const int32 A = LifeBpOf(Ring, 0), B = LifeBpOf(Ring, 1);
-        return ScoreRing(Ring, A == B ? INDEX_NONE : (A > B ? 0 : 1), A == B ? TEXT("cap_tie") : TEXT("cap"), Now, Permit, Error);
+        double Off[2] = {0., 0.};
+        const ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring);
+        for (int32 Side = 0; Side < 2; ++Side)
+        {
+            FLDCombatBodyRef Body;
+            FVector Foot;
+            if (Arena && ReadLivingBody(SeedId(Duel.Side[Side]), Body, Foot)) { Off[Side] = Arena->ToLocal(Foot).Size(); }
+        }
+        const int32 Scorer = A != B ? (A > B ? 0 : 1) : (Off[1] < Off[0] ? 1 : 0);
+        UE_LOG(LogLDMatch, Error, TEXT("LD_BRAWL_BALL_CAP round=%d ring=%d a=%s b=%s life_bp=%d-%d centre_cm=%.0f-%.0f"), Table.Round(), Ring,
+            *LDLog::Id(SeedId(Duel.Side[0])), *LDLog::Id(SeedId(Duel.Side[1])), A, B, Off[0], Off[1]);
+        return ScoreRing(Ring, Scorer, TEXT("cap"), Now, Permit, Error);
     }
     return true;
 }
@@ -694,14 +776,17 @@ void ALDBrawlGameMode::PushArenaStates()
         ALDBrawlArena* Arena = ALDBrawlArena::Find(GetWorld(), Ring);
         if (!Arena) { continue; }
         FLDBrawlArenaState State = Arena->GetState();
-        // Step 1: a flat ring inside its rails (no gaps, no pillars, no drop or shrink yet).
-        State.bGaps = false;
-        State.bPillars = false;
-        State.bRailsDown = false;
-        State.BoundaryRadiusCm = float(LDBrawlArena::RingRadiusCm);
+        // The gaps and pillars always stand; a live ball drops its rails and shrinks, every other state has them up again.
+        const bool bLiveBall = RingStates.IsValidIndex(Ring) && RingStates[Ring].Ball == EBall::Live;
+        State.bGaps = true;
+        State.bPillars = true;
+        State.bRailsDown = bLiveBall && AuthorityNowMs >= RingStates[Ring].RailDropAtMs;
+        // Shown in 5 cm steps, rounded in: a body on the shown line is never already out. The rules judge the exact radius.
+        const double Boundary = BoundaryOf(Ring, AuthorityNowMs);
+        State.BoundaryRadiusCm = float(FMath::FloorToDouble(Boundary / 5.) * 5.);
         const bool bPaired = Table.Duels().IsValidIndex(Ring);
-        State.SeatA = bPaired ? uint8(Table.Duels()[Ring].Side[0]) : 255;
-        State.SeatB = bPaired ? uint8(Table.Duels()[Ring].Side[1]) : 255;
+        State.SeatA = bPaired ? uint8(Table.Duels()[Ring].Side[EntrySideOf(Ring, 0)]) : 255;
+        State.SeatB = bPaired ? uint8(Table.Duels()[Ring].Side[EntrySideOf(Ring, 1)]) : 255;
         State.bLive = RingStates.IsValidIndex(Ring) && RingStates[Ring].Ball == EBall::Live;
         if (State != Arena->GetState()) { Arena->SetState(State); }
     }
@@ -770,7 +855,9 @@ void ALDBrawlGameMode::PublishBoard()
     }
     if (Table.IsOver() && !Ranked.IsEmpty()) { View.Champion = uint8(Ranked[0]); }
     View.BallCapMs = int32(Rules.BallCapMs);
-    View.RailDropMs = 0;
+    View.RailDropMs = int32(Rules.RailDropMs);
+    View.ShrinkMs = int32(Rules.ShrinkMs);
+    View.ShrunkRadiusCm = int32(Rules.ShrunkRadiusCm);
     View.BallResetMs = int32(Rules.BallResetMs);
     for (const FRing& Ring : RingStates)
     {
@@ -780,6 +867,7 @@ void ALDBrawlGameMode::PublishBoard()
         Out.BallStartMs = Ring.BallStartMs;
         Out.LastEnd = Ring.LastEnd;
         Out.LastScorerSide = Ring.LastScorerSide;
+        Out.RailDropAtMs = Ring.Ball == EBall::Live ? Ring.RailDropAtMs : 0;
     }
     for (int32 Ring = 0; Ring < View.RingViews.Num() && Ring < Table.Duels().Num(); ++Ring) { View.RingViews[Ring].Balls = uint8(Table.Duels()[Ring].Balls); }
     // Republish only on change (the clock alone does not count).

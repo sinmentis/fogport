@@ -1536,6 +1536,8 @@ public:
     int64 DuelParryReadyAt(const FGuid& Entity) const;
     // Until when this body can start no basic or skill after a whiff or a parry that caught nothing (0: none).
     int64 DuelActLockUntil(const FGuid& Entity) const;
+    // Whether a push, a pull or a knockback moves this body now (a ring-out's record tells it from walking out).
+    bool IsForcedPushed(const FLDCombatBodyRef& Ref, int64 NowMs) const;
     // The share of its momentum cost a locked miss pays (rounded up); the receipt text reads it (CB-04).
     static constexpr int64 LockMissMomentumShareBp=5000;
     // A reflected flight: at most this many reflections, each keeping ReflectKeepBp of the payload.

@@ -2,7 +2,8 @@
 
 Reads the LD_BRAWL_* lines of every *.log in the evidence folder: one log is one tournament. Per roster opponent it counts
 duels, wins, knockouts, balls by how they ended, ball length and placements; per tournament it keeps the champion and the
-places. It describes the runs and judges nothing (no balance verdict).
+places. Over all runs it adds the 15 pairings (balls, ends, median length, who takes the balls) and the ring-outs (rails up
+or down, pushed or walked). It describes the runs and judges nothing (no balance verdict).
 """
 from __future__ import annotations
 
@@ -21,6 +22,9 @@ def fields(line: str, tag: str) -> dict[str, str]:
 
 def summarize(folder: Path) -> dict:
     tournaments = []
+    pairings: dict[tuple[str, str], dict] = {}
+    outs: list[dict[str, str]] = []
+    ball_wins: dict[str, list[int]] = {}
     seats: dict[str, dict] = {}
     for log in sorted(folder.glob("*.log")):
         names: dict[str, str] = {}
@@ -41,6 +45,8 @@ def summarize(folder: Path) -> dict:
                 starts.append(line.split("LD_BRAWL_START_STATS", 1)[1].split(" ", 2)[2].strip())
             elif "LD_BRAWL_KO " in line:
                 kos += 1
+            elif "LD_BRAWL_RINGOUT " in line:
+                outs.append(fields(line, "LD_BRAWL_RINGOUT"))
             elif "LD_BRAWL_RESULT " in line:
                 result = fields(line, "LD_BRAWL_RESULT")
         if not names:
@@ -72,6 +78,18 @@ def summarize(folder: Path) -> dict:
         for b in balls:
             ends[b["end"]] = ends.get(b["end"], 0) + 1
         lengths = [int(b["duration_ms"]) for b in balls]
+        for b in balls:
+            a_name, b_name = name(b["a"]), name(b["b"])
+            pair = tuple(sorted((a_name, b_name)))
+            row = pairings.setdefault(pair, {"balls": 0, "ends": {}, "ms": [], "first_wins": 0})
+            row["balls"] += 1
+            row["ends"][b["end"]] = row["ends"].get(b["end"], 0) + 1
+            row["ms"].append(int(b["duration_ms"]))
+            if b["scorer"] == "none":
+                continue
+            row["first_wins"] += name(b["scorer"]) == pair[0]
+            for who in pair:
+                ball_wins.setdefault(who, []).append(int(name(b["scorer"]) == who))
         tournaments.append({
             "log": log.name,
             "completed": result is not None,
@@ -91,7 +109,34 @@ def summarize(folder: Path) -> dict:
     for row in seats.values():
         row["win_rate"] = round(row["wins"] / row["duels"], 3) if row["duels"] else None
         row["mean_place"] = round(statistics.mean(row["places"]), 2) if row["places"] else None
-    return {"tournaments": tournaments, "seats": seats}
+        won = ball_wins.get(next((n for n, r in seats.items() if r is row), ""), [])
+        row["ball_win_rate"] = round(sum(won) / len(won), 3) if won else None
+    every = [ms for row in pairings.values() for ms in row["ms"]]
+    ends: dict[str, int] = {}
+    for row in pairings.values():
+        for end, count in row["ends"].items():
+            ends[end] = ends.get(end, 0) + count
+    count = max(len(every), 1)
+    overall = {
+        "balls": len(every),
+        "ends": ends,
+        "cap_share": round(ends.get("cap", 0) / count, 3),
+        "ring_out_share": round(ends.get("ring_out", 0) / count, 3),
+        "ball_ms_median": statistics.median(every) if every else None,
+        "ball_ms_p90": sorted(every)[min(len(every) - 1, int(len(every) * .9))] if every else None,
+        "ball_ms_max": max(every) if every else None,
+        "past_18s_share": round(sum(ms > 18000 for ms in every) / count, 3),
+        "ring_outs": {kind: sum(1 for o in outs if test(o)) for kind, test in {
+            "rails_up": lambda o: o["rails"] == "up",
+            "rails_down_pushed": lambda o: o["rails"] == "down" and o["pushed"] == "1",
+            "rails_down_walked": lambda o: o["rails"] == "down" and o["pushed"] == "0",
+            "both_out": lambda o: o["both"] == "1",
+            "from_full_life": lambda o: int(o["life_bp"]) >= 9500}.items()},
+    }
+    table = [{"pair": list(pair), "balls": row["balls"], "ends": row["ends"],
+              "cap_share": round(row["ends"].get("cap", 0) / row["balls"], 3), "ball_ms_median": statistics.median(row["ms"]),
+              "first_ball_win_rate": round(row["first_wins"] / row["balls"], 3)} for pair, row in sorted(pairings.items())]
+    return {"overall": overall, "tournaments": tournaments, "seats": seats, "pairings": table}
 
 
 def main() -> int:
@@ -102,8 +147,12 @@ def main() -> int:
     for t in summary["tournaments"]:
         print(f"{t['log']}: completed={t['completed']} champion={t['champion']} duels={t['duels']} balls={t['balls']} "
               f"ends={t['ball_ends']} ball_ms_median={t['ball_ms_median']}")
+    print("all: " + json.dumps(summary["overall"], ensure_ascii=False))
+    for row in summary["pairings"]:
+        print(f"{row['pair'][0]} v {row['pair'][1]}: balls={row['balls']} ends={row['ends']} "
+              f"ball_ms_median={row['ball_ms_median']} first_ball_win_rate={row['first_ball_win_rate']}")
     for seat, row in sorted(summary["seats"].items(), key=lambda kv: -(kv[1]["win_rate"] or 0)):
-        print(f"{seat}（{row['family']}）: duels={row['duels']} win_rate={row['win_rate']} ko={row['kos_for']}-{row['kos_against']} "
+        print(f"{seat}（{row['family']}）: duels={row['duels']} win_rate={row['win_rate']} ball_win_rate={row['ball_win_rate']} ko={row['kos_for']}-{row['kos_against']} "
               f"mean_place={row['mean_place']} titles={row['championships']}")
     if not summary["tournaments"] or not all(t["completed"] for t in summary["tournaments"]):
         print("Not every log reached LD_BRAWL_RESULT.")

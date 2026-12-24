@@ -242,6 +242,8 @@ public:
     const FLDObjectiveState& GetObjective() const { return Objective; }
     // The one-way rail applies to contender bodies on the field, never to projectiles, monsters or read-only traces.
     const FLDObjectiveView* ArenaFenceFor(const FLDCombatBodyRef& Body) const;
+    // Where Body's own leap or reel From -> To may go: held by the one-way rail, and in 淫人王 by the ring's standing rails.
+    FVector BoundTravel(const FLDCombatBodyRef& Body, const FVector& From, const FVector& To) const;
     bool ArenaBlocksTeleport(const FLDCombatBodyRef& Body, const FVector& FromFoot, const FVector& ToFoot) const;
     const FLDLockerState& GetLockers() const { return Lockers; }
     const FLDPeddlerPlan& GetPeddler() const { return Peddler; }

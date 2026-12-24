@@ -38,7 +38,7 @@
     },
     "BRAWL.BallCapSec": {
       "unit": "s",
-      "value": 35
+      "value": 60
     },
     "BRAWL.RoundSettleSec": {
       "unit": "s",
@@ -91,6 +91,18 @@
     "BRAWL.EntryRadius": {
       "unit": "cm",
       "value": 550
+    },
+    "BRAWL.RailDropSec": {
+      "unit": "s",
+      "value": 18
+    },
+    "BRAWL.ShrinkSec": {
+      "unit": "s",
+      "value": 17
+    },
+    "BRAWL.ShrunkRadius": {
+      "unit": "cm",
+      "value": 120
     }
   },
   "combat": {

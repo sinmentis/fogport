@@ -47,10 +47,12 @@ struct FLDBrawlBoardRing
     UPROPERTY() int64 BallStartMs = 0;
     UPROPERTY() uint8 Balls = 0;
     // How the last ball ended: 0 none, 1 ko, 2 cap, 3 cap_tie (replayed), 4 left, 5 tie_damage (a second tie, given to the
-    // side with more duel damage), 6 tie_draw (the duel drawn), 7 tie_seed (the championship to the higher standing); and the
+    // side with more duel damage), 6 tie_draw (the duel drawn), 7 tie_seed (the championship to the higher standing), 8 ring_out; and the
     // side that scored it (255: none).
     UPROPERTY() uint8 LastEnd = 0;
     UPROPERTY() uint8 LastScorerSide = 255;
+    // Server ms this live ball's rails drop (0 outside a live ball); the ring then shrinks over ShrinkMs to ShrunkRadiusCm.
+    UPROPERTY() int64 RailDropAtMs = 0;
 };
 
 USTRUCT()
@@ -67,9 +69,12 @@ struct FLDBrawlBoardView
     UPROPERTY() int64 ServerNowMs = 0;
     UPROPERTY() TArray<FLDBrawlBoardRow> Rows;
     UPROPERTY() TArray<FLDBrawlBoardRing> RingViews;
-    // Rule constants the HUD times against (RailDropMs 0: the rails never drop in step 1).
+    // Rule constants the HUD times against. BallCapMs is a technical stop a ball never reaches; the clock to show is the
+    // ring's RailDropAtMs, then the shrink (ShrinkMs from there).
     UPROPERTY() int32 BallCapMs = 0;
     UPROPERTY() int32 RailDropMs = 0;
+    UPROPERTY() int32 ShrinkMs = 0;
+    UPROPERTY() int32 ShrunkRadiusCm = 0;
     UPROPERTY() int32 BallResetMs = 0;
     // The champion's row after the tournament (255 before).
     UPROPERTY() uint8 Champion = 255;

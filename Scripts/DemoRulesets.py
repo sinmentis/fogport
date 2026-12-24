@@ -65,6 +65,9 @@ RULES = {
         "BRAWL.FamilyBias": ("ratio", 0, 1),
         "BRAWL.ArenaRadius": ("cm", 300, 2000),
         "BRAWL.EntryRadius": ("cm", 100, 1900),
+        "BRAWL.RailDropSec": ("s", 5, 60),
+        "BRAWL.ShrinkSec": ("s", 5, 60),
+        "BRAWL.ShrunkRadius": ("cm", 0, 700),
     },
 }
 
@@ -197,6 +200,9 @@ def compile_ruleset(name, root=ROOT):
     if name == "brawl":
         require(projected["BRAWL.EntryRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"], "RulesetRule", source,
                 "the entry points stand inside the arena")
+        require(projected["BRAWL.ShrunkRadius"]["cm"] < projected["BRAWL.ArenaRadius"]["cm"]
+                and projected["BRAWL.RailDropSec"]["ms"] + projected["BRAWL.ShrinkSec"]["ms"] < projected["BRAWL.BallCapSec"]["ms"],
+                "RulesetRule", source, "the ring shrinks, and ends its shrink before the technical cap")
     document = canonical({
         "format": FORMAT,
         "format_revision": FORMAT_REVISION,

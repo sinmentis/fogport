@@ -126,6 +126,13 @@ int64 ALDCombatDirector::DuelParryReadyAt(const FGuid& Entity) const
     return Body ? Body->DuelParryReadyAtMs : 0;
 }
 
+bool ALDCombatDirector::IsForcedPushed(const FLDCombatBodyRef& Ref, int64 NowMs) const
+{
+    const FLDBodyCombatState* Body=FindEntityBody(Ref.Victim.EntityId);
+    return Body && (NowMs<=Body->ForcedPushUntilMs
+        || Body->Knockbacks.ContainsByPredicate([NowMs](const FLDCombatRoot& Row) { return NowMs<=Row.ExpiresAtMs; }));
+}
+
 int64 ALDCombatDirector::DuelActLockUntil(const FGuid& Entity) const
 {
     if (!DuelRules().AnyOn()) { return 0; }
