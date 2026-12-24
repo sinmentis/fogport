@@ -131,7 +131,7 @@ namespace LDBrawlLooksDetail
     }
 }
 
-const TArray<FLook>& LDBrawlLooks::All()
+const TArray<LDBrawlLooks::FLook>& LDBrawlLooks::All()
 {
     static const TArray<FLook> Looks = LDBrawlLooksDetail::MakeLooks();
     return Looks;
