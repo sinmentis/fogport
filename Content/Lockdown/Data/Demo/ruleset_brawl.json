@@ -77,6 +77,12 @@
       "ms": 100,
       "unit": "ms"
     },
+    "DUEL.Feint": 1,
+    "DUEL.FeintMomentum": 5,
+    "DUEL.FeintRecastSec": {
+      "ms": 1000,
+      "unit": "ms"
+    },
     "DUEL.GroundDelay": 1,
     "DUEL.GroundDelaySec": {
       "ms": 500,
@@ -97,7 +103,7 @@
       "unit": "cm"
     },
     "DUEL.LockWindupSec": {
-      "ms": 300,
+      "ms": 400,
       "unit": "ms"
     },
     "DUEL.Parry": 1,
@@ -114,7 +120,7 @@
       "unit": "ms"
     },
     "DUEL.ParryWhiffSec": {
-      "ms": 350,
+      "ms": 850,
       "unit": "ms"
     },
     "DUEL.ParryWindowSec": {
@@ -159,8 +165,12 @@
     },
     "DUEL.Whiff": 1,
     "DUEL.WhiffESec": {
-      "ms": 400,
+      "ms": 750,
       "unit": "ms"
+    },
+    "DUEL.WhiffMoveScale": {
+      "bp": 5000,
+      "unit": "ratio"
     },
     "DUEL.WhiffQWSec": {
       "ms": 250,

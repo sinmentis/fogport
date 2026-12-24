@@ -401,6 +401,9 @@ int64 ALDCombatDirector::NextMechanicsDueMs(int64 NowMs) const
         if (Body.bPendingDeath) { continue; }
         for (const auto& Row : Body.Knockbacks) { Consider(Row.ExpiresAtMs); }
         for (const auto& Row : Body.AttackSlows) { Consider(Row.ExpiresAtMs); }
+        Consider(Body.DuelStaggerUntilMs);
+        Consider(Body.DuelRecoverUntilMs);
+        Consider(Body.DuelActLockUntilMs);
         if (Body.DashContact) { Consider(Body.DashContact->EndMs); }
     }
     for (const FLDCombatZone& Zone : Zones)

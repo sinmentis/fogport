@@ -1429,7 +1429,7 @@ bool ALDCombatDirector::BuildOwnerView(const FLDCombatCaller& Caller, FLDCombatO
         {
             Out.DuelParryReadyAtMs=Body->DuelParryReadyAtMs;
             Out.DuelParryUntilMs=Body->bDuelParryOpen ? Body->DuelParryUntilMs : 0;
-            Out.DuelActLockUntilMs=Body->DuelActLockUntilMs;
+            Out.DuelActLockUntilMs=DuelOpenUntil(*Body,NowMs);
         }
     }
     if (Body)

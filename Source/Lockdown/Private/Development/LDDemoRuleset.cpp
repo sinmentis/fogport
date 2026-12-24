@@ -196,6 +196,12 @@ bool ProjectBrawlCombat(const TSharedPtr<FJsonObject>& Combat, FLDBrawlCombat& O
     Switch(TEXT("DUEL.Whiff"), C.bWhiff);
     Num(TEXT("DUEL.WhiffQWSec"), TEXT("ms"), C.WhiffQWMs, 0, 2000);
     Num(TEXT("DUEL.WhiffESec"), TEXT("ms"), C.WhiffEMs, 0, 2000);
+    Num(TEXT("DUEL.WhiffMoveScale"), TEXT("ratio"), C.WhiffMoveBp, 1000, 10000);
+    Switch(TEXT("DUEL.Feint"), C.bFeint);
+    Num(TEXT("DUEL.FeintRecastSec"), TEXT("ms"), C.FeintRecastMs, 0, 10000);
+    int64 FeintMomentum = 0;
+    Num(TEXT("DUEL.FeintMomentum"), TEXT("count"), FeintMomentum, 0, 100);
+    C.FeintMomentumP2 = FeintMomentum * 100;
     Switch(TEXT("DUEL.Stagger"), C.bStagger);
     Num(TEXT("DUEL.StaggerSec"), TEXT("ms"), C.StaggerMs, 10, 1000);
     Num(TEXT("DUEL.StaggerSlow"), TEXT("ratio"), C.StaggerSlowBp, 0, 9000);
@@ -302,7 +308,7 @@ FString LDDemoRuleset::DescribeCombat(const FLDBrawlCombat& C)
     const auto Add = [&Out](const TCHAR* Name, bool bOn) { if (bOn) { Out += Out.IsEmpty() ? Name : FString(TEXT(",")) + Name; } };
     Add(TEXT("projectile"), C.bProjectile); Add(TEXT("ground_delay"), C.bGroundDelay); Add(TEXT("lock"), C.bLock);
     Add(TEXT("basic_reach"), C.bBasicReach); Add(TEXT("dash_guard"), C.bDashGuard); Add(TEXT("parry"), C.bParry);
-    Add(TEXT("whiff"), C.bWhiff); Add(TEXT("stagger"), C.bStagger); Add(TEXT("push"), C.bPush); Add(TEXT("health"), C.bHealth);
+    Add(TEXT("whiff"), C.bWhiff); Add(TEXT("feint"), C.bFeint); Add(TEXT("stagger"), C.bStagger); Add(TEXT("push"), C.bPush); Add(TEXT("health"), C.bHealth);
     Add(TEXT("brain"), C.bBrain);
     return Out.IsEmpty() ? FString(TEXT("none")) : Out;
 }

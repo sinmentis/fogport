@@ -500,9 +500,20 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
     if (Ended.bRootsChanged || Ended.bShieldChanged || bShieldBroken) { ++Body->StateRevision; }
     // A positive mitigated hit is combat even when the barrier absorbed all of it.
     if (Damage.DamageP2>0) { MarkEngaged(*Body,NowMs); }
-    // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff).
-    if (Damage.DamageP2>0 && Hit.CastLedger && Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId)
-    { Hit.CastLedger->bDuelStruck=true; }
+    // 淫人王 step 2: the release struck an enemy contender (its cast is no whiff and its recovery ends), and the first blow a
+    // body takes while it stands open is a punished whiff (telemetry).
+    if (Damage.DamageP2>0 && Body->Victim.Kind==ELDVictimKind::Contender && Hit.SourceEntity!=Body->Victim.EntityId && DuelRules().AnyOn())
+    {
+        if (Hit.CastLedger && Source) { NoteDuelStrike(*Source,Hit,NowMs); }
+        if (!Body->bDuelPunished && !Hit.bPeriodic && !Hit.bBurnTick && !Hit.bDotTick && !Hit.bStatusSettle && !Hit.bRider && !Hit.bReflect
+            && DuelOpenUntil(*Body,NowMs)>0)
+        {
+            Body->bDuelPunished=true;
+            UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PUNISH t=%lld body=%s by=%s source=%s basic=%d left_ms=%lld"),NowMs,
+                *LDLog::Id(Body->Victim.EntityId),*LDLog::Id(Hit.SourceEntity),*LDLog::Source(Hit.Source),
+                int32(Hit.Source.Kind==ELDCombatSourceKind::Basic),DuelOpenUntil(*Body,NowMs)-NowMs);
+        }
+    }
     // #198 build safe window: hostile positive damage marks its victim and the contender credited with it (burn ticks
     // and zone pulses included); a self-inflicted hit marks nobody.
     if (Damage.DamageP2>0 && Hit.SourceEntity!=Body->Victim.EntityId)
@@ -570,14 +581,17 @@ bool ALDCombatDirector::ApplyHit(const FLDCombatHit& InHit, FString& Error)
         }
         if (Hit.SlowDurationMs>0 && Hit.SlowBp>0 && !Control(ELDControlKind::Slow,Hit.SlowDurationMs,Hit.SlowBp,bApplied))
         { return false; }
-        // 淫人王 step 2 (DUEL.Stagger): a heavy move's hit, a third punch or a crit stops the target for a beat (a short root:
-        // it counts in the hard-control chain and budget and never interrupts a windup) and slows it unless it is slowed already.
+        // 淫人王 step 2 (DUEL.Stagger): a heavy move's hit, a third punch or a crit holds the target's walk for a beat and slows it
+        // unless it is slowed already. It is no control: the next stun keeps its whole length and the dash stays free.
         if (Damage.DamageP2>0 && ShouldDuelStagger(*Body,Hit,NowMs))
         {
             const FLDBrawlCombat& Duel=DuelRules();
             Body->DuelStaggerReadyAtMs=NowMs+Duel.StaggerGapMs;
-            bool bHeld=false, bSlowed=false;
-            if (!Control(ELDControlKind::Root,Duel.StaggerMs,0,bHeld)) { return false; }
+            const bool bHeld=true;
+            bool bSlowed=false;
+            Body->DuelStaggerUntilMs=NowMs+Duel.StaggerMs;
+            ++Body->StateRevision;
+            MarkViewChanged(Body->Victim.EntityId);
             if (Duel.StaggerSlowBp>0 && Duel.StaggerSlowMs>0 && LDTactical::StrongestSlowBp(Body->Slows,NowMs)<=0
                 && !Control(ELDControlKind::Slow,Duel.StaggerSlowMs,Duel.StaggerSlowBp,bSlowed)) { return false; }
             UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_STAGGER t=%lld body=%s by=%s heavy=%d third=%d crit=%d held=%d slowed=%d"),NowMs,

@@ -57,7 +57,8 @@ namespace LDObservation
     // 51 widens the cue flags and the observer's own flags to 16 bits (the byte was full) and adds the ReflectWindow cue flag
     // (reflect_stance, also own); a unit's high cue byte travels only when set (the event byte's HasHighCues bit).
     // 52: FlightVisual bit 32 is BasicFlight, the only flag a chalk flight carries (one bit on the wire).
-    constexpr uint32 Schema = 52;
+    // 53: the DuelOpen cue flag (淫人王: a body in the recovery of a whiffed E or parry, also own).
+    constexpr uint32 Schema = 53;
     constexpr double SkillFlightHeightAboveFeetCm = 126.895144;
     constexpr double SkillFlightCoreSpeedCmPerSecond = 9000.;
     constexpr double SkillFlightCoreLifetimeSeconds = .35;
@@ -153,13 +154,16 @@ namespace LDObservation
     // this body now, so it is shown pushed, never dashing. Presentation only.
     // ReflectWindow (schema 51): the body's reflect_stance window is open (FLDBodyCombatState::ReflectUntilMs), so enemy flights
     // reaching it turn back. Any body kind (it changes how others play against it); also own.
+    // DuelOpen (schema 53): the body stands in the recovery of an E or a parry that caught nothing and can start nothing
+    // (ALDCombatDirector::DuelOpenUntil): everyone sees that it can be punished now. Only in a brawl; also own.
     enum ECueFlags : uint16 { CommitWindup = 1, ProtoAgencyGuard = 2, ControlImmune = 4, PushSteady = 8, MendAura = 16, ChaseRing = 32,
-        Reconnecting = 64, Shoved = 128, ReflectWindow = 256 };
+        Reconnecting = 64, Shoved = 128, ReflectWindow = 256, DuelOpen = 512 };
     constexpr uint16 CardAuraMask = MendAura | ChaseRing;
     constexpr uint16 CueFlagsMask = CommitWindup | ProtoAgencyGuard | ControlImmune | PushSteady | CardAuraMask | Reconnecting | Shoved
-        | ReflectWindow;
+        | ReflectWindow | DuelOpen;
     // The bits FLDWorldView::OwnProtoFlags may carry about the observer's own body.
-    constexpr uint16 OwnFlagsMask = ProtoAgencyGuard | ControlImmune | PushSteady | CardAuraMask | Shoved | ReflectWindow;
+    constexpr uint16 OwnFlagsMask = ProtoAgencyGuard | ControlImmune | PushSteady | CardAuraMask | Shoved | ReflectWindow
+        | DuelOpen;
     // P1-D 免控霸体: a body whose new hard controls do not take hold now (the C-10 prototype's 急眼了 guard or the ST-01 budget
     // immunity), from its cue flags or the observer's own flags. Presentation reads it; no new wire bit.
     constexpr bool HoldsControlImmunity(uint16 CueFlags) { return (CueFlags & (ProtoAgencyGuard | ControlImmune)) != 0; }

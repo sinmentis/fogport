@@ -128,7 +128,7 @@
     },
     "DUEL.LockWindupSec": {
       "unit": "s",
-      "value": 0.3
+      "value": 0.4
     },
     "DUEL.LockSlack": {
       "unit": "cm",
@@ -168,7 +168,7 @@
     },
     "DUEL.ParryWhiffSec": {
       "unit": "s",
-      "value": 0.35
+      "value": 0.85
     },
     "DUEL.ParrySlow": {
       "unit": "ratio",
@@ -188,7 +188,23 @@
     },
     "DUEL.WhiffESec": {
       "unit": "s",
-      "value": 0.4
+      "value": 0.75
+    },
+    "DUEL.WhiffMoveScale": {
+      "unit": "ratio",
+      "value": 0.5
+    },
+    "DUEL.Feint": {
+      "unit": "switch",
+      "value": 1
+    },
+    "DUEL.FeintRecastSec": {
+      "unit": "s",
+      "value": 1
+    },
+    "DUEL.FeintMomentum": {
+      "unit": "count",
+      "value": 5
     },
     "DUEL.Stagger": {
       "unit": "switch",

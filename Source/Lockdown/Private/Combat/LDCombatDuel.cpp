@@ -1,6 +1,7 @@
 #include "Combat/LDCombatDuel.h"
 #include "Combat/LDCombatDirector.h"
 #include "Combat/LDCombatSourceRules.h"
+#include "Combat/LDTacticalRules.h"
 #include "Core/LDLog.h"
 #include "Development/LDDemoContentCatalog.h"
 #include "Framework/LDGameMode.h"
@@ -93,6 +94,39 @@ int64 LDCombatDuel::WhiffMs(const FLDBrawlCombat& Combat, int32 Slot)
     return Slot==FLDDemoSlotParameters::AceSlot ? Combat.WhiffEMs : Combat.WhiffQWMs;
 }
 
+int64 LDCombatDuel::RecoverMs(const FLDBrawlCombat& Combat, int32 Slot, int64 PassMs, bool bLaid)
+{
+    const int64 Whiff=WhiffMs(Combat,Slot);
+    if (Whiff<=0 || Slot!=FLDDemoSlotParameters::AceSlot) { return Whiff; }
+    return bLaid ? FMath::Min(Whiff,Combat.WhiffQWMs) : FMath::Max<int64>(PassMs,0)+Whiff;
+}
+
+int64 LDCombatDuel::PassMs(double GapCm, double RangeCm, double SpeedCm)
+{
+    if (!(SpeedCm>0.) || !(RangeCm>0.)) { return 0; }
+    const double Cm=GapCm>=0. ? FMath::Min(GapCm+FlightMarginCm,RangeCm) : RangeCm;
+    return FMath::RoundToInt64(Cm/SpeedCm*1000.);
+}
+
+bool LDCombatDuel::Lays(ELDDemoTargetMode Mode, const FLDDemoAbilityValues& Values)
+{
+    if (Mode==ELDDemoTargetMode::DirectionProjectile || Mode==ELDDemoTargetMode::Unit) { return false; }
+    bool bLays=false;
+    for (const FLDDemoEffectDefinition& Effect : Values.Effects)
+    {
+        switch (Effect.GetOp())
+        {
+        case ELDDemoEffectOp::GroundImpact: case ELDDemoEffectOp::SelfArea: case ELDDemoEffectOp::Dash: case ELDDemoEffectOp::Leap:
+            return false;
+        case ELDDemoEffectOp::Zone: case ELDDemoEffectOp::ContactTrap: case ELDDemoEffectOp::Bag: case ELDDemoEffectOp::Tape:
+            bLays=true;
+            break;
+        default: break;
+        }
+    }
+    return bLays;
+}
+
 // ---------------------------------------------------------------- the director's duel rules
 
 bool ALDCombatDirector::StartDuelParry(const FLDCombatCaller& Caller, FString& Reason)
@@ -108,6 +142,15 @@ bool ALDCombatDirector::StartDuelParry(const FLDCombatCaller& Caller, FString& R
     const int64 Now=Mode->GetAuthorityNowMs();
     if (Now<Body->DuelParryReadyAtMs) { Reason=TEXT("架招还没好"); return false; }
     if (IsActionBlocked(*Body,ELDCombatControlAction::Skill)) { Reason=TEXT("被控制时不能架招"); return false; }
+    // The stance takes the whole body: an own windup ends (a skill's as any cancel does, DUEL.Feint) and nothing starts until
+    // the window closes (the action lock below; a caught blow opens it at once for the answer).
+    if (Body->Action.IsSet())
+    {
+        const FLDCombatAction Cut=Body->Action.GetValue();
+        AbandonAction(*Body,ELDCombatReject::Cancelled);
+        if (FLDCombatEntityRecord* Record=FindRecord(Caller.EntityId)) { PayDuelFeint(*Record,*Body,Cut,Now,TEXT("parry")); }
+    }
+    Body->DuelActLockUntilMs=FMath::Max(Body->DuelActLockUntilMs,Now+Duel.ParryWindowMs);
     Body->DuelParryStartedAtMs=Now;
     Body->DuelParryUntilMs=Now+Duel.ParryWindowMs;
     Body->DuelParryReadyAtMs=Now+Duel.ParryCooldownMs;
@@ -137,7 +180,87 @@ int64 ALDCombatDirector::DuelActLockUntil(const FGuid& Entity) const
 {
     if (!DuelRules().AnyOn()) { return 0; }
     const FLDBodyCombatState* Body=FindEntityBody(Entity);
-    return Body ? Body->DuelActLockUntilMs : 0;
+    return Body ? FMath::Max(Body->DuelActLockUntilMs,Body->DuelRecoverUntilMs) : 0;
+}
+
+int64 ALDCombatDirector::DuelOpenUntil(const FLDBodyCombatState& Body, int64 NowMs)
+{
+    int64 Until=0;
+    if (Body.bDuelRecoverHeavy && NowMs<Body.DuelRecoverUntilMs) { Until=Body.DuelRecoverUntilMs; }
+    if (!Body.bDuelParryOpen && NowMs<Body.DuelActLockUntilMs) { Until=FMath::Max(Until,Body.DuelActLockUntilMs); }
+    return Until;
+}
+
+void ALDCombatDirector::SlowDuelRecovery(FLDBodyCombatState& Body, int64 UntilMs, int64 NowMs)
+{
+    const FLDBrawlCombat& Duel=DuelRules();
+    if (Duel.WhiffMoveBp<=0 || Duel.WhiffMoveBp>=10000) { return; }
+    EndDuelRecoverySlow(Body);
+    FLDCombatSlow Slow;
+    Slow.EffectId=FGuid::NewGuid();
+    Slow.SourceEntity=Body.Victim.EntityId;
+    Slow.RatioBp=10000-Duel.WhiffMoveBp;
+    Slow.ExpiresAtMs=UntilMs;
+    if (LDTactical::ApplySlow(Body.Slows,Slow,NowMs)) { Body.DuelRecoverSlowId=Slow.EffectId; }
+}
+
+void ALDCombatDirector::EndDuelRecoverySlow(FLDBodyCombatState& Body)
+{
+    if (!Body.DuelRecoverSlowId.IsValid()) { return; }
+    const FGuid Id=Body.DuelRecoverSlowId;
+    Body.Slows.RemoveAll([&Id](const FLDCombatSlow& Row) { return Row.EffectId==Id; });
+    Body.DuelRecoverSlowId.Invalidate();
+}
+
+void ALDCombatDirector::StartDuelRecovery(FLDBodyCombatState& Body, const FLDCombatSourceRef& Exit, ELDCombatEntry Entry, int64 PassMs,
+    bool bLaid, int64 NowMs)
+{
+    const int32 Slot=LDCombatDuelDetail::SlotOf(Entry);
+    const int64 Ms=LDCombatDuel::RecoverMs(DuelRules(),Slot,PassMs,bLaid);
+    if (Ms<=0 || Body.Victim.Kind!=ELDVictimKind::Contender) { return; }
+    Body.DuelRecoverUntilMs=NowMs+Ms;
+    Body.DuelRecoverExit=Exit;
+    Body.bDuelRecoverHeavy=Slot==FLDDemoSlotParameters::AceSlot && !bLaid;
+    Body.bDuelPunished=false;
+    if (Body.bDuelRecoverHeavy) { SlowDuelRecovery(Body,Body.DuelRecoverUntilMs,NowMs); }
+    ++Body.StateRevision;
+    MarkViewChanged(Body.Victim.EntityId);
+    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_RECOVER t=%lld src=%s active=%s slot=%d pass_ms=%lld laid=%d until=%lld"),NowMs,
+        *LDLog::Id(Body.Victim.EntityId),*Exit.DefinitionId.ToString(),Slot,PassMs,int32(bLaid),Body.DuelRecoverUntilMs);
+}
+
+void ALDCombatDirector::NoteDuelStrike(FLDBodyCombatState& Caster, const FLDCombatHit& Hit, int64 NowMs)
+{
+    if (!Hit.CastLedger) { return; }
+    Hit.CastLedger->bDuelStruck=true;
+    if (!DuelRules().bWhiff) { return; }
+    // Any strike of the skill counts for the cast being judged: a barrage's later shot, a repeat, a flight on its way back or a
+    // zone it left (each may carry a ledger of its own).
+    for (FDuelCastWatch& Watch : DuelCasts)
+    {
+        if (Watch.Caster==FLDCombatBodyRef{Caster.Victim,Caster.Identity} && Watch.Active==Hit.CastLedger->Exit.DefinitionId) { Watch.bStruck=true; }
+    }
+    if (NowMs>=Caster.DuelRecoverUntilMs || Caster.DuelRecoverExit!=Hit.CastLedger->Exit) { return; }
+    Caster.DuelRecoverUntilMs=NowMs;
+    Caster.bDuelRecoverHeavy=false;
+    EndDuelRecoverySlow(Caster);
+    ++Caster.StateRevision;
+    MarkViewChanged(Caster.Victim.EntityId);
+}
+
+void ALDCombatDirector::PayDuelFeint(FLDCombatEntityRecord& Record, FLDBodyCombatState& Body, const FLDCombatAction& Cut, int64 NowMs,
+    const TCHAR* Via)
+{
+    const FLDBrawlCombat& Duel=DuelRules();
+    if (!Duel.bFeint || Record.bUnlimitedSkills || Body.Victim.Kind!=ELDVictimKind::Contender || Cut.Kind!=ELDCombatActionKind::Ability
+        || LDCombatDuelDetail::SlotOf(Cut.Entry)==INDEX_NONE || NowMs>=Cut.ReleaseAtMs) { return; }
+    if (FLDCombatTrack* Track=TrackFor(Record,Cut.Entry)) { Track->ReadyAtMs=FMath::Max(Track->ReadyAtMs,NowMs+Duel.FeintRecastMs); }
+    const int64 PaidP2=FMath::Min(FMath::Max<int64>(Body.Resources.MomentumP2,0),Duel.FeintMomentumP2);
+    if (PaidP2>0) { GrantMomentum(Body,-PaidP2,ELDMomentumBook::Spent); }
+    ++Body.StateRevision;
+    MarkViewChanged(Body.Victim.EntityId);
+    UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_FEINT t=%lld src=%s slot=%d via=%s left_ms=%lld paid=%s"),NowMs,*LDLog::Id(Body.Victim.EntityId),
+        LDCombatDuelDetail::SlotOf(Cut.Entry),Via,Cut.ReleaseAtMs-NowMs,*LDLog::P2(PaidP2));
 }
 
 bool ALDCombatDirector::TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatHit& Hit, int64 NowMs, bool& bVoided, FString& Error)
@@ -158,6 +281,7 @@ bool ALDCombatDirector::TryDuelAnswer(FLDBodyCombatState& Body, const FLDCombatH
     if (!Duel.bParry || NowMs>=Body.DuelParryUntilMs || !Body.bDuelParryOpen || !Catches(Hit)) { return true; }
     // The parry catches this one blow (no damage, no control, no push), closes, and slows the attacker.
     Body.DuelParryUntilMs=NowMs;
+    Body.DuelActLockUntilMs=NowMs;
     Body.bDuelParryOpen=false;
     ++Body.StateRevision;
     MarkViewChanged(Body.Victim.EntityId);
@@ -189,14 +313,15 @@ bool ALDCombatDirector::ShouldDuelStagger(const FLDBodyCombatState& Body, const 
     const FLDBrawlCombat& Duel=DuelRules();
     if (!Duel.bStagger || Body.Victim.Kind!=ELDVictimKind::Contender || NowMs<Body.DuelStaggerReadyAtMs
         || !Hit.SourceEntity.IsValid() || Hit.SourceEntity==Body.Victim.EntityId || Hit.SourceBody.Victim.Kind!=ELDVictimKind::Contender
-        || Hit.bPeriodic || Hit.bBurnTick || Hit.bDotTick || Hit.bStatusSettle || Hit.bRider || Hit.bDerived || Hit.bReflect)
+        || Hit.bPeriodic || Hit.bBurnTick || Hit.bDotTick || Hit.bStatusSettle || Hit.bRider || Hit.bDerived || Hit.bReflect
+        || NowMs<Body.ControlBudget.ImmuneUntilMs)
     { return false; }
     const bool bThird=Hit.HitClass==ELDCombatHitClass::BasicPrimary && Hit.ComboStep==3;
     return Hit.bDuelHeavy || bThird || Hit.bCritical;
 }
 
 void ALDCombatDirector::WatchDuelCast(const FLDBodyCombatState& Body, const TSharedPtr<FLDCombatCastLedger>& Ledger,
-    ELDCombatEntry Entry, FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs)
+    ELDCombatEntry Entry, FName Active, ELDDemoTargetMode Mode, int64 NowMs, int64 ResolveMs, int64 RecoverMs, bool bLaid)
 {
     using namespace LDCombatDuelDetail;
     if (!Ledger || Body.Victim.Kind!=ELDVictimKind::Contender || SlotOf(Entry)==INDEX_NONE) { return; }
@@ -208,6 +333,8 @@ void ALDCombatDirector::WatchDuelCast(const FLDBodyCombatState& Body, const TSha
     Watch.Mode=uint8(Mode);
     Watch.ReleasedAtMs=NowMs;
     Watch.JudgeAtMs=NowMs+FMath::Max<int64>(ResolveMs,0);
+    Watch.RecoverMs=RecoverMs;
+    Watch.bLaid=bLaid;
 }
 
 bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
@@ -222,6 +349,8 @@ bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
         if (!Body.bDuelParryOpen || NowMs<Body.DuelParryUntilMs) { continue; }
         Body.bDuelParryOpen=false;
         Body.DuelActLockUntilMs=FMath::Max(Body.DuelActLockUntilMs,Body.DuelParryUntilMs+Duel.ParryWhiffMs);
+        Body.bDuelPunished=false;
+        SlowDuelRecovery(Body,Body.DuelActLockUntilMs,NowMs);
         ++Body.StateRevision;
         MarkViewChanged(Body.Victim.EntityId);
         UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_PARRY t=%lld body=%s outcome=whiff lock_until=%lld"),NowMs,*LDLog::Id(Body.Victim.EntityId),
@@ -232,24 +361,10 @@ bool ALDCombatDirector::AdvanceDuel(int64 NowMs, FString& Error)
         const FDuelCastWatch& Watch=DuelCasts[Index];
         if (NowMs<Watch.JudgeAtMs) { continue; }
         const TSharedPtr<FLDCombatCastLedger> Ledger=Watch.Ledger;
-        const bool bStruck=Ledger && Ledger->bDuelStruck;
+        const bool bStruck=Watch.bStruck || (Ledger && Ledger->bDuelStruck);
         const TCHAR* Outcome=bStruck ? TEXT("hit") : Ledger && Ledger->bDuelParried ? TEXT("parried")
-            : Ledger && Ledger->bDuelGuarded ? TEXT("dashed") : TEXT("missed");
-        int64 LockMs=0;
-        if (!bStruck)
-        {
-            ALDCharacter* Actor=nullptr;
-            if (FLDBodyCombatState* Caster=FindBody(Watch.Caster,&Actor); Caster && !Caster->bPendingDeath)
-            {
-                LockMs=LDCombatDuel::WhiffMs(Duel,Watch.Slot);
-                if (LockMs>0)
-                {
-                    Caster->DuelActLockUntilMs=FMath::Max(Caster->DuelActLockUntilMs,NowMs+LockMs);
-                    ++Caster->StateRevision;
-                    MarkViewChanged(Caster->Victim.EntityId);
-                }
-            }
-        }
+            : Ledger && Ledger->bDuelGuarded ? TEXT("dashed") : Watch.bLaid ? TEXT("laid") : TEXT("missed");
+        const int64 LockMs=bStruck ? 0 : Watch.RecoverMs;
         UE_LOG(LogLDCombat,Log,TEXT("LD_DUEL_CAST t=%lld src=%s active=%s slot=%d face=%s outcome=%s took_ms=%lld whiff_ms=%lld"),NowMs,
             *LDLog::Id(Watch.Caster.Victim.EntityId),*Watch.Active.ToString(),Watch.Slot,ModeName(Watch.Mode),Outcome,
             NowMs-Watch.ReleasedAtMs,LockMs);

@@ -449,7 +449,8 @@ bool FLDDemoVisionCodecTest::RunTest(const FString& Parameters)
     // Schema 51 widened the cue flags to 16 bits and allocated bit 256 (ReflectWindow): the low byte stays fully allocated and
     // the mask now covers exactly the nine known bits, so the pinned value moved from 0xFF to 0x1FF (unknown high bits are
     // refused in Lockdown.Rules.DemoVision.WideCueFlags).
-    static_assert(LDObservation::CueFlagsMask == 0x1FF, "Every low cue flag bit and ReflectWindow are allocated");
+    // Schema 53 allocated bit 512 (DuelOpen), so it moved again to 0x3FF.
+    static_assert(LDObservation::CueFlagsMask == 0x3FF, "Every low cue flag bit, ReflectWindow and DuelOpen are allocated");
     TestTrue(TEXT("A shoved body encodes on any body kind"), Encodes(Mutated([](FLDWorldView& V)
     { V.Units[0].CueFlags = LDObservation::Shoved; V.Units[1].CueFlags = LDObservation::Shoved; })));
     // The same mask check, where unknown bits still exist: the observer's own flag byte takes only OwnFlagsMask, so a cue-only
@@ -710,8 +711,18 @@ bool FLDDemoVisionWideCueFlagsTest::RunTest(const FString& Parameters)
     bGood &= TestTrue(FString::Printf(TEXT("Low flags only travel without the high byte (%lld vs %lld bytes)"), LowBytes, WideBytes),
         Wire(Low, LowRead, &LowBytes) && LowRead.Units[0].CueFlags == Low.Units[0].CueFlags && LowRead.Units[1].CueFlags == 0
         && LowBytes > 0 && LowBytes < WideBytes);
-    // Unknown bits: every bit above ReflectWindow on a unit and on the own flags, and a cue-only bit among the own flags.
-    for (int32 Bit = 9; Bit < 16; ++Bit)
+    // Schema 53: the open recovery travels in the same high byte, on a unit and as the own flag.
+    FLDWorldView Open = Frame([](FLDWorldView& V)
+    {
+        V.Units[0].CueFlags = LDObservation::DuelOpen | LDObservation::ReflectWindow;
+        V.OwnProtoFlags = LDObservation::DuelOpen;
+    });
+    FLDWorldView OpenRead;
+    int64 OpenBytes = 0;
+    bGood &= TestTrue(TEXT("The open recovery round-trips"), Wire(Open, OpenRead, &OpenBytes)
+        && OpenRead.Units[0].CueFlags == Open.Units[0].CueFlags && OpenRead.OwnProtoFlags == Open.OwnProtoFlags);
+    // Unknown bits: every bit above DuelOpen on a unit and on the own flags, and a cue-only bit among the own flags.
+    for (int32 Bit = 10; Bit < 16; ++Bit)
     {
         const uint16 Unknown = uint16(1u << Bit);
         bGood &= TestFalse(FString::Printf(TEXT("An unknown cue flag bit %d on a unit is refused"), Bit),

@@ -15,12 +15,13 @@
 | --- | --- | --- |
 | `DUEL.Projectile` | 方向弹飞行速度统一，牌的倍率保留 | 1400 cm/s |
 | `DUEL.GroundDelay` | 地面落点至少延迟 | 0.5 s |
-| `DUEL.Lock` | 锁定技能前摇至少 0.3 s，超出射程 60 cm 才落空，直接伤害 ×0.8 | |
+| `DUEL.Lock` | 锁定技能前摇至少 0.4 s（锁定大招 0.5 s），超出射程 60 cm 才落空，直接伤害 ×0.8 | |
 | `DUEL.BasicReach` | 普攻出手时目标超出射程 +30 cm 就挥空 | |
 | `DUEL.DashGuard` | 自带冲刺前 0.1 s 免伤 | |
-| `DUEL.Parry` | 人人都有的架招（F 键）：窗口 0.4 s 接一下，不吃伤害和控制，打人的减速 30% 0.6 s；冷却 12 s；什么都没接到则 0.35 s 不能出手 | |
-| `DUEL.Whiff` | Q/W 空招 0.25 s、E 空招 0.4 s 不能出手（能走） | |
-| `DUEL.Stagger` | 重击、第三拳、暴击让对手僵 0.15 s（计入硬控预算），减速 30% 0.4 s；同一目标 1.5 s 一次 | |
+| `DUEL.Parry` | 人人都有的架招（F 键）：窗口 0.4 s 接一下，不吃伤害和控制，打人的减速 30% 0.6 s；冷却 12 s；开着时自己不能出手，正在抬手的招会取消（按假动作收费）；接住立刻能还手；什么都没接到则 0.85 s 不能出手、移速减半 | |
+| `DUEL.Whiff` | 伤害技能一出手就进收招，命中立刻取消：Q/W 0.25 s；E 到飞过对手或落地爆开后 0.75 s，期间不能出手、不能冲刺、移速减半。只放地面物的 E 按 Q/W 算；连发、返程、地面物的晚到命中都算命中 | |
+| `DUEL.Feint` | 取消自己的技能前摇（S、冲刺、架招）：该技能 1 s 后才能再放，扣 5 点劲 | |
+| `DUEL.Stagger` | 重击、第三拳、暴击让对手停步 0.15 s（不算控制：不推进硬控递减，不挡冲刺，免控时无效），减速 30% 0.4 s；同一目标 1.5 s 一次 | |
 | `DUEL.Push` | E 自带 320 cm 推、第三拳 120 cm；推距 ×(0.5 + 1.5×掉血比例)，牌最多放大到 1.5 倍；梭哈不再放大距离 | |
 | `DUEL.Health` | 最终生命上限 ×0.8 | |
 | `DUEL.Brain` | 对手战斗脑（第 4 节） | |
@@ -30,8 +31,10 @@
 - `LD_DUEL_CAST t src active slot face outcome took_ms whiff_ms`：每次学会的 Q/W/E 伤害技能出手后判一次，`outcome` 是 hit、parried、dashed、missed、walked。命中率就从这里算。
 - `LD_DUEL_SWING outcome=walked|landed`：普攻出手时的距离复查。
 - `LD_DUEL_PARRY outcome=open|caught|whiff`、`LD_DUEL_PARRY_REFUSED`、`LD_DUEL_GUARD`、`LD_DUEL_DASH`、`LD_DUEL_STAGGER`、`LD_DUEL_PUSH`。
+- `LD_DUEL_RECOVER t src active slot pass_ms laid until`：收招开始。`LD_DUEL_PUNISH t body by source basic left_ms`：E 放空或架空的收招里挨的第一下，罚中率从这里算。`LD_DUEL_FEINT t src slot via left_ms paid`：取消前摇（via 是 stop、dash、parry）。
+- 公开标记 `LDObservation::DuelOpen`（schema 53）：E 收招和架空收招期间，双方都看得见（红圈、前倾的姿势、头顶“空”）。
 - `LD_AI_DUEL t contender answer threat flaw parry_refused`：对手每次回答一招（1 走出、2 冲刺、3 架招、4 毛病里的提前冲刺、5 来不及）。
-- 自己的 owner view（`FLDCombatOwnerView`，只在淫人王里有值，HUD 要显示）：`bDuelParry`（这个模式有架招）、`DuelParryReadyAtMs`（架招再次可用的权威时刻）、`DuelParryUntilMs`（窗口开着时到何时，关着为 0）、`DuelActLockUntilMs`（空招或架空后到何时不能出手，能走）。
+- 自己的 owner view（`FLDCombatOwnerView`，只在淫人王里有值，HUD 要显示）：`bDuelParry`（这个模式有架招）、`DuelParryReadyAtMs`（架招再次可用的权威时刻）、`DuelParryUntilMs`（窗口开着时到何时，关着为 0）、`DuelActLockUntilMs`（E 收招或架空后到何时不能出手，能走；命中会提前清零）。
 - 界面可用：架招开着时身体带公开的 `ReflectWindow` 标记；接住时放 `CardParry` 特效；服务器侧另有 `ALDCombatDirector::DuelParryReadyAt` / `DuelActLockUntil`（对手用）；架招键是 F（`LDCombatDuel::ParryKeyName`）。
 
 ## 4. 对手战斗脑（`LDOpponentPolicy.cpp` “the duel brain”）
@@ -55,8 +58,7 @@
 
 - `combat` 段和 `rules` 段分开，避免和主线的覆盖层格式改动打架。
 - 架招不是可改键位的新动作，F 键只在乱斗世界、F 上没有别的绑定时生效，所以经典的键位表和设置不变。
-- 僵直做成很短的定身，所以自动计入硬控递减和预算，不打断前摇。
-- 空招按每次出手定时判（弹道按射程/速度 +150 ms、地面按延迟 +150 ms、其余 150 ms），连发的后续弹不单判。
+- 空招的统计按每次出手定时判（弹道按射程/速度 +150 ms，返程加倍；地面按延迟、跳和冲按行程 +150 ms；其余 150 ms），连发的后续弹算在同一次里。收招不等这个判定。
 - E 带了自带推力就算重招，锁定 E 的前摇按已有规则到 0.5 s。
 - 对手看对方有没有冲刺是按速度判的（超过最高走速 2.5 倍、至少 900 cm/s），被推开也会被当成交了冲刺。
 
