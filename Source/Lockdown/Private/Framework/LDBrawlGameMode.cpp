@@ -122,9 +122,9 @@ void ALDBrawlGameMode::TryStartBrawl()
         Placement.Add(RosterOrder[Opening[Ring].Key], TPair<int32, int32>(Ring, 0));
         Placement.Add(RosterOrder[Opening[Ring].Value], TPair<int32, int32>(Ring, 1));
     }
-    // The opponent seats play the roster in slot order (their names came from it, OpponentAINames).
+    // The opponent seats play the roster entries their names came from (OpponentAINames).
     TMap<FGuid, int32> RosterSeats;
-    for (int32 Slot = 0; Slot < LockedAISlots.Num(); ++Slot) { RosterSeats.Add(LockedAISlots[Slot], Slot); }
+    for (int32 Slot = 0; Slot < LockedAISlots.Num(); ++Slot) { RosterSeats.Add(LockedAISlots[Slot], LDBrawlRoster::EntryOfSeat(Slot, LockedAISlots[0])); }
     LDBrawlRoster::Assign(GetWorld(), RosterSeats);
     for (const TPair<FGuid, int32>& Pair : RosterSeats)
     {

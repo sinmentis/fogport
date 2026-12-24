@@ -38,6 +38,9 @@ namespace LDBrawlRoster
     LOCKDOWN_API TConstArrayView<FLDBrawlRosterEntry> Entries();
     // Server: the roster entry each opponent seat plays this match (set by ALDBrawlGameMode at the start, cleared when the
     // world ends). Null for a human or outside a brawl.
+    // The roster entry of opponent seat Slot: the seats run through the roster from an entry the first seat's fresh id draws,
+    // so the one a human's seat leaves out changes from match to match. Every seat of a match passes the same FirstSeat.
+    LOCKDOWN_API int32 EntryOfSeat(int32 Slot, const FGuid& FirstSeat);
     LOCKDOWN_API void Assign(const UWorld* World, const TMap<FGuid, int32>& EntryOfContender);
     LOCKDOWN_API const FLDBrawlRosterEntry* Of(const UWorld* World, const FGuid& Contender);
     LOCKDOWN_API void Clear(const UWorld* World);

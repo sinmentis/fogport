@@ -7,7 +7,7 @@
 1. `.\Scripts\BuildEditor.ps1` 编译（或 `.\Scripts\Verify.ps1 -Rules Auto`）。
 2. `.\Scripts\OpenStandalone.ps1 -HostRoom` 开一个房间（直接进 `L_Demo` 的大厅）。
 3. 大厅底栏的 **淫人王** 开关点成“开”（房主才能切；人数超过 6 时不可选）。开始按钮变成“进入擂台”。
-4. 点“进入擂台”：整个房间切到 `/Game/Lockdown/Brawl/Maps/L_BrawlArena`，空位由名册对手补满 6 人。
+4. 点“进入擂台”：整个房间切到 `/Game/Lockdown/Brawl/Maps/L_BrawlArena`，空位由名册对手补满 6 人。有真人时坐不满六个对手，谁缺席每局抽一次（`LDBrawlRoster::EntryOfSeat`）；以前固定按名册顺序坐，单人开局永远碰不到快手。
 5. 打完冠军战出结算；“回到大厅”把房间带回 `L_Demo`，淫人王仍然选着。
 
 ## 2. 旧模式怎么保住
