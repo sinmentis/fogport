@@ -72,13 +72,23 @@ UMaterial* BuildFloorMaterial(FString& Error)
     if (!FFileHelper::LoadFileToString(Code, *Hlsl)) { Fail(Error, TEXT("Missing floor node code: ") + Hlsl); return nullptr; }
     Code.ReplaceInline(TEXT("\r\n"), TEXT("\n"));
     const FString PackageName = ULDBrawlArenaMapCommandlet::FloorPackage;
-    UPackage* Package = CreatePackage(*PackageName);
+    // An earlier build's asset is loaded whole first, so it is rebuilt in place and saves (a partly loaded package cannot).
+    UPackage* Package = FPackageName::DoesPackageExist(PackageName) ? LoadPackage(nullptr, *PackageName, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+    if (!Package) { Package = CreatePackage(*PackageName); }
+    Package->FullyLoad();
     const FString Name = FPackageName::GetShortName(PackageName);
     UMaterial* Material = FindObject<UMaterial>(Package, *Name);
     if (Material)
     {
-        // Start from an empty graph every run.
-        Material->GetExpressionCollection().Empty();
+        // Start from an empty graph every run; the old nodes leave the package.
+        FMaterialExpressionCollection& Collection = Material->GetExpressionCollection();
+        TArray<UObject*> Previous(Collection.Expressions);
+        Previous.Append(Collection.EditorComments);
+        for (UObject* Old : Previous)
+        {
+            if (Old) { Old->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional); }
+        }
+        Collection.Empty();
     }
     else { Material = NewObject<UMaterial>(Package, *Name, RF_Public | RF_Standalone | RF_Transactional); }
     Material->PreEditChange(nullptr);
@@ -194,7 +204,7 @@ void Atmosphere(UWorld& World)
         Post->bUnbound = true;
         FPostProcessSettings& S = Post->Settings;
         S.bOverride_AutoExposureMethod = true; S.AutoExposureMethod = AEM_Manual;
-        S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 1.4f;
+        S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 0.2f;
         S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
         S.bOverride_BloomIntensity = true; S.BloomIntensity = .9f;
         S.bOverride_BloomThreshold = true; S.BloomThreshold = 1.2f;

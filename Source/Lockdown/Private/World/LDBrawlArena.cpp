@@ -31,11 +31,11 @@ const FName WallTag(TEXT("LDBrawlWall"));
 
 // The colours of the 后街夜擂 look (docs/systems/BRAWL_ARENA.md §视觉): everything the fighters stand among is near grey, so
 // the eight seat tints are the only saturated colours in the ring; the warm bulbs and the one crimson sign live outside it.
-const FLinearColor RailPaint(.62f, .61f, .57f);
+const FLinearColor RailPaint(.42f, .415f, .39f);
 const FLinearColor PostPaint(.16f, .16f, .17f);
-const FLinearColor PillarPaint(.20f, .20f, .21f);
-const FLinearColor TapePaint(.80f, .80f, .78f);
-const FLinearColor WallPaint(.075f, .074f, .08f);
+const FLinearColor PillarPaint(.07f, .07f, .075f);
+const FLinearColor TapePaint(.55f, .55f, .53f);
+const FLinearColor WallPaint(.06f, .058f, .062f);
 const FLinearColor TrimPaint(.14f, .135f, .13f);
 const FLinearColor ShutterPaint(.22f, .225f, .23f);
 const FLinearColor CableInk(.02f, .02f, .02f);
@@ -44,6 +44,32 @@ const FLinearColor CapGlow(6.f, 6.f, 6.2f);
 const FLinearColor NeonRed(1.f, .06f, .1f);
 const FLinearColor KeyColour(1.f, .94f, .86f);
 const FLinearColor MoonColour(.55f, .68f, 1.f);
+
+// Courtyard props: CC0 meshes the art catalog already imports (Quaternius Toon Shooter Game Kit, Kenney kits), placed in the
+// court's corners, well away from the gaps, each scaled so its largest plan or height size is SizeCm.
+struct FPropSpot { double X, Y, Yaw; };
+struct FPropKind
+{
+    const TCHAR* Name; const TCHAR* Mesh; const TCHAR* Material; double SizeCm; bool bByHeight;
+    TArray<FPropSpot> Spots;
+};
+const TArray<FPropKind>& PropKinds()
+{
+    static const TArray<FPropKind> Kinds = {
+        {TEXT("Car"), TEXT("/Game/Lockdown/Art/Props/broken_car/Broken_Car.Broken_Car"),
+            TEXT("/Game/Lockdown/Art/Props/broken_car/MI_broken_car_Black.MI_broken_car_Black"), 430., false, {{-1060., -1010., 32.}}},
+        {TEXT("Container"), TEXT("/Game/Lockdown/Art/Props/shipping_container/Shipping_Container.Shipping_Container"),
+            TEXT("/Game/Lockdown/Art/Props/shipping_container/MI_shipping_container_Grey.MI_shipping_container_Grey"), 610., false, {{1180., -980., 90.}}},
+        {TEXT("Crate"), TEXT("/Game/Lockdown/Art/Props/crate/Crate.Crate"), nullptr, 90., false,
+            {{-1180., 1060., 8.}, {-1070., 1150., -14.}, {-1170., 1170., 31.}, {1080., -360., 20.}}},
+        {TEXT("SmallContainer"), TEXT("/Game/Lockdown/Art/Props/container_small/Container_Small.Container_Small"),
+            TEXT("/Game/Lockdown/Art/Props/container_small/MI_container_small_Grey.MI_container_small_Grey"), 260., false, {{1230., -520., 90.}}},
+        {TEXT("Bin"), TEXT("/Game/Lockdown/Art/Props/trash_bin/trash.trash"), nullptr, 100., true,
+            {{-1330., 260., 0.}, {-1330., 390., 12.}, {1330., 640., -20.}, {-420., 1330., 0.}}},
+        {TEXT("Lamp"), TEXT("/Game/Lockdown/Art/Props/street_lamp/light-curved.light-curved"), nullptr, 560., true, {{1240., 1180., -135.}}},
+    };
+    return Kinds;
+}
 
 UInstancedStaticMeshComponent* MakeInstances(AActor& Owner, USceneComponent* Parent, FName Name, UStaticMesh* Mesh)
 {
@@ -177,7 +203,7 @@ ALDBrawlArena::ALDBrawlArena()
     bReplicates = true;
     bAlwaysRelevant = true;
     SetReplicatingMovement(false);
-    NetUpdateFrequency = 10.f;
+    SetNetUpdateFrequency(10.f);
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
     SetCanBeDamaged(false);
@@ -237,6 +263,22 @@ ALDBrawlArena::ALDBrawlArena()
     Bulbs->SetCastShadow(false);
     Signs = MakeInstances(*this, Root, TEXT("Signs"), Cube.Object);
     Signs->SetCastShadow(false);
+    for (const FPropKind& Kind : PropKinds())
+    {
+        auto* Part = MakeInstances(*this, Root, FName(*(FString(TEXT("Prop")) + Kind.Name)), nullptr);
+        MakeBlocker(*Part, false, true);
+        Part->ComponentTags.Add(ULDArtCatalog::FadeableTag);
+        Props.Add(Part);
+    }
+    Windows = MakeInstances(*this, Root, TEXT("Windows"), Cube.Object);
+    Windows->SetCastShadow(false);
+    for (int32 I = 0; I < 4; ++I)
+    {
+        auto* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("StringLight%d"), I));
+        Light->SetupAttachment(Root);
+        Light->SetMobility(EComponentMobility::Movable);
+        StringLights.Add(Light);
+    }
 
     SignText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("SignText"));
     SignText->SetupAttachment(Root);
@@ -250,6 +292,9 @@ ALDBrawlArena::ALDBrawlArena()
     SignLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("SignLight"));
     SignLight->SetupAttachment(Root);
     SignLight->SetMobility(EComponentMobility::Movable);
+    LampLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("LampLight"));
+    LampLight->SetupAttachment(Root);
+    LampLight->SetMobility(EComponentMobility::Movable);
     BackLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BackLight"));
     BackLight->SetupAttachment(Root);
     BackLight->SetMobility(EComponentMobility::Movable);
@@ -363,6 +408,44 @@ void ALDBrawlArena::BuildStatic()
         WallTrim->AddInstance(Box(FVector(Side * (Court - 2.), 0, H - 8.), 0., FVector(16., Court * 2., 16.)));
         WallTrim->AddInstance(Box(FVector(Side * (Court - 10.), 0, 4.), 0., FVector(20., Court * 2., 8.)));
     }
+    // Upper floor: a row of windows over the shops, a few lit warm behind blinds, the rest dark glass.
+    Windows->ClearInstances();
+    for (int32 I = 0; I < 8; ++I)
+    {
+        const double X = -1225. + I * 350.;
+        if (I == 3 || I == 4) { continue; }
+        const bool bLit = I == 0 || I == 2 || I == 6;
+        (bLit ? Windows : WallTrim)->AddInstance(Box(FVector(X, Face + (bLit ? 3. : 6.), 520.), 0., FVector(170., 4., 110.)));
+    }
+    // Backdrop: the taller blocks behind the north wall and the side walls, dark against the night, so the court sits in a
+    // street and not in a void; a few of their windows are lit.
+    const struct { double X, Y, W, D, H; } Blocks[] = {
+        {-1100., -Court - 700., 1300., 1300., 1250.}, {450., -Court - 900., 1500., 1700., 1650.}, {1500., -Court - 600., 700., 1100., 980.},
+        {-Court - 650., -300., 1200., 2400., 1100.}, {Court + 650., -500., 1200., 2200., 1350.},
+        {-Court - 600., 1100., 1100., 900., 760.}, {Court + 600., 1150., 1100., 900., 700.},
+    };
+    for (const auto& B : Blocks)
+    {
+        Walls->AddInstance(Box(FVector(B.X, B.Y, B.H * .5), 0., FVector(B.W, B.D, B.H)));
+        // Lit windows on the face towards the court (south faces of the northern blocks, inner faces of the side ones).
+        const bool bNorth = B.Y < -Court;
+        const int32 Rows = int32(B.H / 320.), Cols = int32((bNorth ? B.W : B.D) / 300.);
+        for (int32 R = 1; R < Rows; ++R)
+        {
+            for (int32 C = 0; C < Cols; ++C)
+            {
+                if (((R * 7 + C * 3 + int32(B.X)) % 5) != 0) { continue; }
+                const double Along = -0.5 * (bNorth ? B.W : B.D) + 150. + C * 300.;
+                const double Z = R * 320. + 60.;
+                if (bNorth) { Windows->AddInstance(Box(FVector(B.X + Along, B.Y + B.D * .5 + 2., Z), 0., FVector(120., 4., 90.))); }
+                else
+                {
+                    const double Inner = B.X < 0. ? B.X + B.W * .5 + 2. : B.X - B.W * .5 - 2.;
+                    Windows->AddInstance(Box(FVector(Inner, B.Y + Along, Z), 90., FVector(120., 4., 90.)));
+                }
+            }
+        }
+    }
     // The sign board above the middle shutters and its neon tube frame.
     Signs->AddInstance(Box(FVector(0, Face + 6., 470.), 0., FVector(560., 10., 150.)));
     for (const double Side : {-1., 1.})
@@ -405,14 +488,53 @@ void ALDBrawlArena::BuildStatic()
         }
     }
 
-    // Pillars: grey concrete posts, two pale tape bands each.
+    // Corner props, scaled to their designed size from their mesh bounds whatever their import scale.
+    for (int32 K = 0; K < PropKinds().Num() && K < Props.Num(); ++K)
+    {
+        const FPropKind& Kind = PropKinds()[K];
+        UInstancedStaticMeshComponent* Part = Props[K];
+        Part->ClearInstances();
+        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Kind.Mesh);
+        Part->SetStaticMesh(Mesh);
+        if (!Mesh) { continue; }
+        const FBox Bounds = Mesh->GetBoundingBox();
+        const FVector Size = Bounds.GetSize();
+        const double Measure = Kind.bByHeight ? Size.Z : FMath::Max(Size.X, Size.Y);
+        const double Scale = Measure > 1. ? Kind.SizeCm / Measure : 1.;
+        for (const FPropSpot& Spot : Kind.Spots)
+        {
+            // Stand the mesh on the floor whatever its pivot.
+            const FVector Base(Spot.X, Spot.Y, -Bounds.Min.Z * Scale);
+            Part->AddInstance(FTransform(FRotator(0., Spot.Yaw, 0.), Base, FVector(Scale)));
+        }
+    }
+    LampLight->SetRelativeLocation(FVector(1120., 1060., 470.));
+    LampLight->SetIntensityUnits(ELightUnits::Candelas);
+    LampLight->SetLightColor(FLinearColor(1.f, .55f, .22f));
+    LampLight->SetAttenuationRadius(1100.f);
+    LampLight->SetSourceRadius(20.f);
+    LampLight->SetCastShadows(true);
+
+    // Two warm lights hang on each bulb string, so the apron outside the ring is lit a little, warm against the cold fog.
+    for (int32 I = 0; I < StringLights.Num(); ++I)
+    {
+        if (!StringLights[I]) { continue; }
+        StringLights[I]->SetRelativeLocation(FVector(I % 2 == 0 ? -700. : 700., I < 2 ? -1020. : 1020., 480.));
+        StringLights[I]->SetIntensityUnits(ELightUnits::Candelas);
+        StringLights[I]->SetLightColor(FLinearColor(1.f, .62f, .3f));
+        StringLights[I]->SetAttenuationRadius(900.f);
+        StringLights[I]->SetSourceRadius(30.f);
+        StringLights[I]->SetCastShadows(false);
+    }
+
+    // Pillars: dark concrete posts, two pale tape bands each.
     Pillars->ClearInstances(); PillarBands->ClearInstances();
     for (int32 I = 0; I < PillarCount; ++I)
     {
         const FVector Base(PillarCentre(I), 0.);
         Pillars->AddInstance(Rod(Base, PillarRadiusCm, PillarHeightCm));
-        PillarBands->AddInstance(Rod(Base + FVector(0, 0, 150.), PillarRadiusCm + 1.5, 14.));
-        PillarBands->AddInstance(Rod(Base + FVector(0, 0, 40.), PillarRadiusCm + 1.5, 14.));
+        PillarBands->AddInstance(Rod(Base + FVector(0, 0, 160.), PillarRadiusCm + 1.5, 9.));
+        PillarBands->AddInstance(Rod(Base + FVector(0, 0, 45.), PillarRadiusCm + 1.5, 9.));
     }
 
     // Lights: one warm key straight above the ring; a cool back light behind the north rail for rims; the sign's spill.
@@ -434,9 +556,9 @@ void ALDBrawlArena::BuildStatic()
     SignLight->SetRelativeLocation(FVector(0, Face + 140., 430.));
     SignLight->SetIntensityUnits(ELightUnits::Candelas);
     SignLight->SetLightColor(NeonRed);
-    SignLight->SetAttenuationRadius(900.f);
+    SignLight->SetAttenuationRadius(1500.f);
     SignLight->SetCastShadows(false);
-    SignLight->SetIntensity(60.f);
+    SignLight->SetIntensity(260.f);
 
     LayRails(State.bGaps);
 }
@@ -449,6 +571,14 @@ void ALDBrawlArena::PaintAll()
     Paint(*Shutters, ShutterPaint, .45f, FLinearColor::Black, true);
     Paint(*Signs, FLinearColor(.02f, .02f, .02f), .5f, NeonRed * 4.f, false);
     Paint(*Cables, CableInk, .9f, FLinearColor::Black, false);
+    for (int32 K = 0; K < PropKinds().Num() && K < Props.Num(); ++K)
+    {
+        if (PropKinds()[K].Material)
+        {
+            if (auto* Mat = LoadObject<UMaterialInterface>(nullptr, PropKinds()[K].Material)) { Props[K]->SetMaterial(0, Mat); }
+        }
+    }
+    Paint(*Windows, FLinearColor(.2f, .16f, .1f), .4f, FLinearColor(1.6f, 1.05f, .5f), false);
     BulbPaint = Paint(*Bulbs, FLinearColor(.9f, .8f, .6f), .3f, BulbGlow, false);
     Paint(*Pillars, PillarPaint, .85f, FLinearColor::Black, true);
     Paint(*PillarBands, TapePaint, .35f, FLinearColor(.05f, .05f, .05f), true);
@@ -549,6 +679,8 @@ void ALDBrawlArena::Apply(bool bAnimate)
     // Lights: a live ring is lit; an idle one keeps a dim key so it still reads as a place.
     KeyLight->SetIntensity(State.bLive ? 5200.f : 1300.f);
     BackLight->SetIntensity(State.bLive ? 320.f : 120.f);
+    LampLight->SetIntensity(State.bLive ? 900.f : 400.f);
+    for (UPointLightComponent* Light : StringLights) { if (Light) { Light->SetIntensity(State.bLive ? 380.f : 120.f); } }
     if (BulbPaint) { BulbPaint->SetVectorParameterValue(ULDArtCatalog::FlashParameter, State.bLive ? BulbGlow : BulbGlow * .35f); }
 
     if (FloorPaint)

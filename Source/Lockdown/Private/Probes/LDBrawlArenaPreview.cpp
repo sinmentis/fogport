@@ -19,6 +19,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "NavigationSystem.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "World/LDBrawlArena.h"
@@ -178,6 +179,23 @@ void ALDBrawlArenaPreview::Probe()
             bPassed &= bOk;
             Checks.Add(Check(FString::Printf(TEXT("arena%d_sweep_%s"), I, Ray.Name), bOk,
                 FString::Printf(TEXT("%s; capsule centre reached %.1f cm (want %.1f..%.1f), hit %s"), *Expect, Reach, Lo, Hi, *What)));
+        }
+        // Baked navigation under the centre and both entry points (opponent AI walks the ring on it).
+        if (const auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+        {
+            int32 OnNav = 0;
+            for (const FVector& At : {Arena->CentreWorld(), Arena->EntryWorld(0), Arena->EntryWorld(1)})
+            {
+                FNavLocation Out;
+                OnNav += Nav->ProjectPointToNavigation(At, Out, FVector(50., 50., 150.)) ? 1 : 0;
+            }
+            bPassed &= OnNav == 3;
+            Checks.Add(Check(FString::Printf(TEXT("arena%d_navigation"), I), OnNav == 3, FString::Printf(TEXT("%d of 3 points on the navmesh"), OnNav)));
+        }
+        else
+        {
+            bPassed = false;
+            Checks.Add(Check(FString::Printf(TEXT("arena%d_navigation"), I), false, TEXT("no navigation system")));
         }
         // Flight and sight policy of the parts (LDVisionDirector: a flight stops only at LDFadeable statics; sight at LDVision).
         const auto* Rails = Arena->GetRailCollision();

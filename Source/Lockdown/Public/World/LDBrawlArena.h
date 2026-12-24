@@ -176,10 +176,15 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Bulbs;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Cables;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Signs;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Windows;
+    UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UPointLightComponent>> StringLights;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> SignText;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USpotLightComponent> KeyLight;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> SignLight;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> BackLight;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> LampLight;
+    // Courtyard props, one instanced component per kind (LDBrawlArena.cpp PropKinds).
+    UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Props;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FloorPaint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CapPaint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BulbPaint;
