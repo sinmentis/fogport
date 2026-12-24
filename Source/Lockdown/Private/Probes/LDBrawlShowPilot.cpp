@@ -188,7 +188,7 @@ void StartShowPilot()
 }
 const struct FShowPilotStart
 {
-    FShowPilotStart() { FCoreDelegates::OnPostEngineInit.AddStatic(&StartShowPilot); }
+    FShowPilotStart() { FCoreDelegates::GetOnPostEngineInit().AddStatic(&StartShowPilot); }
 } GShowPilotStart;
 }
 }

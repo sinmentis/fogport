@@ -191,8 +191,8 @@ bool FLDBrawlHudTiesTest::RunTest(const FString&)
         TestTrue(TEXT("Both down is a replayed ball"), Apart.Current(2.) == EMoment::BallTied && Cues.IsEmpty()
             && LDBrawlHud::Ruling(Down, INDEX_NONE) == TEXT("两人同时倒下，这一球重打"));
     }
-    // Equal damage draws the duel, whatever the knockouts were: neither won nor lost, and both records say so at once,
-    // though the server enters the round only when the settle ends.
+    // Equal damage draws the duel, whatever the knockouts were: neither won nor lost. The records are the server's: they
+    // stand as they are until it enters the round (FLDBrawlTournament::TallyRound, as the settle starts).
     FLDBrawlBoardView Drawn = Damage;
     Drawn.RingViews[0].LastEnd = 6;
     Drawn.RingViews[0].Balls = 3;
@@ -201,8 +201,8 @@ bool FLDBrawlHudTiesTest::RunTest(const FString&)
     M = See(Drawn);
     TestTrue(TEXT("A drawn duel is neither won nor lost"), M.Outcome == EOutcome::Drawn && Moments.Current(Now) == EMoment::DuelDrawn
         && Cues == TArray<ELDAudioCue>({ELDAudioCue::BrawlBell}));
-    TestTrue(TEXT("The draw is in both records"), LDBrawlHud::Record(M.Me) == TEXT("0胜1平0负") && LDBrawlHud::Record(M.Foe) == TEXT("0胜1平0负"));
-    // The settle's table already holds the round: rows 1 and 2 beat 4 and 5, and the order follows.
+    TestTrue(TEXT("The records wait for the server"), LDBrawlHud::Record(M.Me) == TEXT("0胜0负") && LDBrawlHud::Record(M.Foe) == TEXT("0胜0负"));
+    // The settle: rows 1 and 2 beat 4 and 5, all of it entered by the server, its order taken as it is.
     FLDBrawlBoardView Settle = Drawn;
     Settle.Stage = 3;
     for (const int32 Winner : {1, 2})
@@ -212,20 +212,20 @@ bool FLDBrawlHudTiesTest::RunTest(const FString&)
         Settle.Rows[Winner].NetKOs = 2; Settle.Rows[Loser].NetKOs = -2;
         Settle.Rows[Winner].bDuelDone = Settle.Rows[Loser].bDuelDone = true;
     }
-    M = See(Settle);
-    TestTrue(TEXT("The settle's table counts this round"), M.Table[0].Row == 1 && M.Table[1].Row == 2 && M.Table[0].Wins == 1 && M.Table[0].Beat(M.Table[4])
-        && M.Table[5].Losses == 1 && M.Table[2].Draws == 1);
-    // Once the server entered it, it is not counted twice.
     FLDBrawlBoardView Entered = Settle;
-    for (int32 I = 0; I < 6; ++I) { Entered.Rows[I].Played = 1; }
+    // Row 2 ahead of row 1 on the life left over, which only the server knows.
+    const uint8 Entry[6] = {2, 1, 0, 3, 4, 5};
+    for (int32 I = 0; I < 6; ++I) { Entered.Rows[I].Played = 1; Entered.Rows[I].Rank = Entry[I]; }
     for (const int32 Winner : {1, 2})
     {
         Entered.Rows[Winner].Wins = 1;
         Entered.Rows[Winner].BeatMask = uint8(1u << (Winner + 3)); Entered.Rows[Winner + 3].LostMask = uint8(1u << Winner);
     }
     M = See(Entered);
+    TestTrue(TEXT("The settle's table counts this round in the server's order"), M.Table[0].Row == 2 && M.Table[1].Row == 1 && M.Table[0].Wins == 1
+        && M.Table[0].Beat(M.Table[5]) && M.Table[5].Losses == 1 && M.Table[2].Draws == 1);
     const LDBrawlHud::FSide* First = M.Table.FindByPredicate([](const LDBrawlHud::FSide& Side) { return Side.Row == 1; });
-    TestTrue(TEXT("An entered round is counted once"), First && First->Wins == 1 && First->Losses == 0 && First->Draws == 0 && LDBrawlHud::Record(M.Me) == TEXT("0胜1平0负"));
+    TestTrue(TEXT("An entered round is counted once"), First && First->Wins == 1 && First->Losses == 0 && First->Draws == 0 && LDBrawlHud::Record(M.Me) == TEXT("0胜1平0负") && LDBrawlHud::Record(M.Foe) == TEXT("0胜1平0负"));
     // The championship never draws: the higher standing when it was paired takes it, not the live ranks its knockouts moved.
     FLDBrawlBoardView Final = BoardOf(2, 5);
     Final.RingViews[0].LastEnd = 7;

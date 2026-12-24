@@ -4,6 +4,8 @@
 #include "Framework/LDBrawlBoard.h"
 #include "Framework/LDCaptureTypes.h"
 #include "UI/LDBrawlHud.h"
+#include "World/LDBrawlArena.h"
+#include "World/LDBrawlCrowd.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -27,6 +29,29 @@ bool FLDBrawlShowCurvesTest::RunTest(const FString&)
     TestTrue(TEXT("The crown's shot ends close and looks at the champion"),
         FMath::IsNearlyEqual(FVector::Dist(Near.GetLocation(), Feet + FVector(0, 0, 118.)), CrownToCm, 1.)
         && FVector::DotProduct(Near.GetRotation().GetForwardVector(), (Feet + FVector(0, 0, 118.) - Near.GetLocation()).GetSafeNormal()) > .999);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLDBrawlCrowdTest, "Lockdown.Rules.Brawl.Crowd",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLDBrawlCrowdTest::RunTest(const FString&)
+{
+    double Highest = 0.;
+    for (int32 I = 0; I < LDBrawlCrowd::Count; ++I)
+    {
+        const FVector2D At = LDBrawlCrowd::Spot(I);
+        TestTrue(TEXT("Onlookers stand outside the rail and inside the court"), At.Size() > LDBrawlArena::RingRadiusCm + 100. && At.Size() < LDBrawlArena::CourtHalfCm - 200.);
+        for (int32 Gap = 0; Gap < LDBrawlArena::GapCount; ++Gap)
+        {
+            const FVector2D Out(FMath::Cos(LDBrawlArena::GapAngle(Gap)), FMath::Sin(LDBrawlArena::GapAngle(Gap)));
+            TestTrue(TEXT("No onlooker stands in a gap's way out"), FVector2D::DotProduct(At, Out) < 0.
+                || FMath::Abs(FVector2D::CrossProduct(Out, At)) > LDBrawlArena::GapWidthCm * .5 + 50.);
+        }
+        for (int32 Other = 0; Other < I; ++Other) { TestTrue(TEXT("No two share a spot"), FVector2D::Distance(At, LDBrawlCrowd::Spot(Other)) > 45.); }
+        TestTrue(TEXT("Feet are down before and after a cheer"), LDBrawlCrowd::HopCm(I, 0.f) == 0. && LDBrawlCrowd::HopCm(I, LDBrawlCrowd::CheerSeconds) == 0.);
+        for (float Age = 0.f; Age < LDBrawlCrowd::CheerSeconds; Age += .05f) { Highest = FMath::Max(Highest, LDBrawlCrowd::HopCm(I, Age)); }
+    }
+    TestTrue(TEXT("Somebody jumps"), Highest > 15. && Highest < 40.);
     return true;
 }
 
